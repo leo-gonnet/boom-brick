@@ -1,0 +1,34 @@
+déplacements
+
+une vitesse, pas d'accélération, voir 2 vitesse x/y selon map orthonormale ou non
+
+
+déplacements libre selon 4 directions uniquement, hitbox cerlce (/!\ vitesse cste selon x/y) ?
+murs incassables
+briques cassables
+
+
+
+
+special briques
+
+tapis roulant
+
+
+
+
+item
+
+type arme {
+bombes cachées dans le sol - mines
+dynamite ? squib
+laser/lance flamme ?
+
+}
+
+
+explosions plus longues
+multiples bombes
+voiture
+
+

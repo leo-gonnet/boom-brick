@@ -1,0 +1,12 @@
+
+const en maj
+enum aussi
+
+_ pour les evenements ou var inutilisée
+
+nom de fonction phrase
+
+faire des commentaires
+
+mettre les types forcés dans les param des fonctions
+Et pour les var
