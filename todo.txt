@@ -1,34 +1,53 @@
-déplacements
+#outgame
+Connexion au serveur local
+Ou creation d'un serveur local (joueur maitre)
+
+
+salle d'attente
+stats, timer avant la partie suivante, pause possible
+
+2eme fenetre : avec les parametres de la partie affichés pour les joueurs, éditables pour le master
+
+
+
+
+
+
+#ingame
+
+indication quel est le perso joué
+pause du jeu possible
+
+
+#déplacements
 
 une vitesse, pas d'accélération, voir 2 vitesse x/y selon map orthonormale ou non
-
-
 déplacements libre selon 4 directions uniquement, hitbox cerlce (/!\ vitesse cste selon x/y) ?
+
+
+#blocs
 murs incassables
 briques cassables
-
-
-
-
 special briques
-
 tapis roulant
 
 
 
 
-item
+#objets
 
-type arme {
+@autres armes
 bombes cachées dans le sol - mines
 dynamite ? squib
 laser/lance flamme ?
+pisolet ?
+bazooka
 
-}
-
-
-explosions plus longues
+@bonus et autres
+explosions plus grandes
 multiples bombes
-voiture
+voiture/cheval
+speed
+
 
 
