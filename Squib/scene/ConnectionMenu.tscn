@@ -1,0 +1,100 @@
+[gd_scene load_steps=3 format=2]
+
+[ext_resource path="res://scripts/RacineConnectionMenu.gd" type="Script" id=1]
+[ext_resource path="res://scene/SceneDeJeu.tscn" type="PackedScene" id=2]
+
+[node name="Racine" type="Node"]
+script = ExtResource( 1 )
+scene_de_jeu = ExtResource( 2 )
+chemin_noeud_ecran_de_chargement = NodePath("Control/EcranDeChargement")
+chemin_noeud_saisie_ip = NodePath("Control/Possibilites/SaisieIP/SaisieIPLineEdit")
+
+[node name="Control" type="Control" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+__meta__ = {
+"_edit_use_anchors_": false
+}
+
+[node name="Possibilites" type="VBoxContainer" parent="Control"]
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+margin_left = -346.5
+margin_top = -136.0
+margin_right = 346.5
+margin_bottom = 136.0
+alignment = 1
+__meta__ = {
+"_edit_use_anchors_": false
+}
+
+[node name="SaisieIP" type="HBoxContainer" parent="Control/Possibilites"]
+margin_top = 100.0
+margin_right = 693.0
+margin_bottom = 124.0
+
+[node name="SaisieIPLabel" type="Label" parent="Control/Possibilites/SaisieIP"]
+margin_top = 5.0
+margin_right = 25.0
+margin_bottom = 19.0
+text = "IP : "
+
+[node name="SaisieIPLineEdit" type="LineEdit" parent="Control/Possibilites/SaisieIP"]
+margin_left = 29.0
+margin_right = 693.0
+margin_bottom = 24.0
+size_flags_horizontal = 3
+text = "127.0.0.1"
+
+[node name="BoutonRejoindre" type="Button" parent="Control/Possibilites"]
+margin_top = 128.0
+margin_right = 693.0
+margin_bottom = 148.0
+text = "REJOINDRE"
+
+[node name="BoutonHeberege" type="Button" parent="Control/Possibilites"]
+margin_top = 152.0
+margin_right = 693.0
+margin_bottom = 172.0
+text = "HEBERGE"
+
+[node name="EcranDeChargement" type="ColorRect" parent="Control"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color( 0, 0, 0, 0.635294 )
+__meta__ = {
+"_edit_use_anchors_": false
+}
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Control/EcranDeChargement"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+margin_left = 470.0
+margin_right = -470.0
+alignment = 1
+__meta__ = {
+"_edit_use_anchors_": false
+}
+
+[node name="Informations" type="Label" parent="Control/EcranDeChargement/VBoxContainer"]
+margin_top = 341.0
+margin_right = 340.0
+margin_bottom = 355.0
+text = "Chargement..."
+align = 1
+
+[node name="Annuler" type="Button" parent="Control/EcranDeChargement/VBoxContainer"]
+margin_top = 359.0
+margin_right = 340.0
+margin_bottom = 379.0
+text = "Annuler"
+__meta__ = {
+"_edit_use_anchors_": false
+}
+
+[connection signal="pressed" from="Control/Possibilites/BoutonRejoindre" to="." method="_on_BoutonRejoindre_pressed"]
+[connection signal="pressed" from="Control/Possibilites/BoutonHeberege" to="." method="_on_BoutonHeberege_pressed"]
+[connection signal="pressed" from="Control/EcranDeChargement/VBoxContainer/Annuler" to="." method="_on_AnnulerConnection_pressed"]
