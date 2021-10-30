@@ -1,3 +1,6 @@
+MODE LANDSCAPE/PORTRAIT
+=> controles latéraux/en dessous
+
 #outgame
 Connexion au serveur local
 Ou creation d'un serveur local (joueur maitre)
@@ -50,4 +53,6 @@ voiture/cheval
 speed
 
 
-
+#taille monde
+bombit 15lx13h
+bomberfriends 11lx9h <- pour l'instant
