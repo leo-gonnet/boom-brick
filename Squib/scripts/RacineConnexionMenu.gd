@@ -11,8 +11,8 @@ onready var noeud_saisie_ip: LineEdit = get_node(chemin_noeud_saisie_ip)
 
 func _ready():
 	#Connecte les évènements liés au pair ENet
-	Global.pairENet.connect("connection_succeeded", self, "_connection_reussi")
-	Global.pairENet.connect("connection_failed", self, "_connection_rate")
+	Global.pairENet.connect("connection_succeeded", self, "_connexion_reussi")
+	Global.pairENet.connect("connection_failed", self, "_connexion_rate")
 
 ##################################  REJOINDRE PARTIE  ##################################
 
@@ -26,14 +26,14 @@ func _on_BoutonRejoindre_pressed():
 		
 		#Si pas d'erreur, on attend la connection
 		noeud_ecran_de_chargement.show()
-		Global.etat_de_jeu = Global.ETATS_DE_JEU.CONNECTION
+		Global.etat_de_jeu = Global.ETATS_DE_JEU.CONNEXION
 		Global.pairENet_id = get_tree().get_network_unique_id()
 	
 	else:
 		printerr("Erreur de création de client : ", erreur)
 
 #Quand on annule la connection
-func _on_AnnulerConnection_pressed():
+func _on_AnnulerConnexion_pressed():
 	print("Connexion abortée\n")
 	#Retour à la case départ
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.MENU
@@ -41,7 +41,7 @@ func _on_AnnulerConnection_pressed():
 	noeud_ecran_de_chargement.hide()
 
 #Quand la connection à un serveur a raté
-func _connection_rate():
+func _connexion_rate():
 	print("Connexion ratée...\n")
 	#Retour à la case départ
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.MENU
@@ -52,7 +52,7 @@ func _connection_rate():
 var reste_a_charger := { carte=1, joueurs=1 }
 
 #Quand la connection à un serveur a réussi
-func _connection_reussi():
+func _connexion_reussi():
 	print("Connexion réussi !")
 	#On charge les donnees
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.CHARGEMENT
