@@ -4,9 +4,13 @@ enum aussi
 
 _ pour les evenements ou var inutilisée
 
-nom de fonction phrase
+Faire noms de fonction en phrase
 
-faire des commentaires
+# Faire des commentaires
 
-mettre les types forcés dans les param des fonctions
-Et pour les var
+Mettre les types forcés dans les param des fonctions (pour éviter les erreurs de type)
+Et pour les var aussi
+
+Faire des blocs dans le code, signalés par des ##################################
+
+Mettre variables persistentes (au changement de scènes) dans le script Global.gd
