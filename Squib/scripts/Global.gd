@@ -66,6 +66,7 @@ remote func actualiser_infos(demande: int, info):
 ##################################  EVENEMENTS DE CONNEXION / DECONNEXION  ##################################
 
 func _nouveau_connecte(id: int):
+	print("Nouveau connecté : ", id)
 	rpc_id(id, "enregistrer_joueur", { pseudo = pseudo })
 
 remote func enregistrer_joueur(infos):
@@ -73,6 +74,7 @@ remote func enregistrer_joueur(infos):
 	liste_de_joueurs[id] = infos
 
 func _nouveau_deconnecte(id: int):
+	print("Joueur déconnecté : ", id)
 	liste_de_joueurs.erase(id)
 
 func _serveur_deconnecte():
