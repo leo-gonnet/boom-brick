@@ -12,6 +12,7 @@ config_version=4
 
 config/name="Squib"
 run/main_scene="res://scene/ConnexionMenu.tscn"
+boot_splash/image="res://images/title.jpg"
 config/icon="res://icon.png"
 
 [autoload]
