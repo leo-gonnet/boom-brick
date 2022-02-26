@@ -16,6 +16,7 @@
 [ext_resource path="res://images/joysticks/joystick_haut.png" type="Texture" id=14]
 [ext_resource path="res://images/joysticks/joystick_droite.png" type="Texture" id=15]
 [ext_resource path="res://images/bombe_bouton.png" type="Texture" id=16]
+[ext_resource path="res://images/FondEnJeu1.png" type="Texture" id=17]
 [ext_resource path="res://scripts/PoseBombeBouton.gd" type="Script" id=18]
 
 [sub_resource type="TileSet" id=1]
@@ -61,6 +62,7 @@ noeud_joueur_chemin = NodePath("Monde/Joueurs/Joueur")
 [node name="TextureRect" type="TextureRect" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
+texture = ExtResource( 17 )
 expand = true
 
 [node name="Monde" type="Node2D" parent="."]
@@ -237,9 +239,9 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-margin_left = -222.44
+margin_left = -175.0
 margin_top = -270.458
-margin_right = -58.4404
+margin_right = -11.0005
 margin_bottom = -106.458
 texture = ExtResource( 16 )
 expand = true

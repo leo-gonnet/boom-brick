@@ -12,7 +12,7 @@ config_version=4
 
 config/name="Squib"
 run/main_scene="res://scene/MenuPrincipal.tscn"
-boot_splash/image="res://images/icon.png"
+boot_splash/image="res://images/logoblackscreen.png"
 boot_splash/use_filter=false
 config/icon="res://images/icon.png"
 
@@ -67,6 +67,10 @@ pose_bombe={
 , Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"alt":false,"shift":false,"control":false,"meta":false,"command":false,"pressed":false,"scancode":32,"physical_scancode":0,"unicode":0,"echo":false,"script":null)
  ]
 }
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
 
 [layer_names]
 
