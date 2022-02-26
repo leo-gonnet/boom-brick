@@ -1,0 +1,93 @@
+extends Control
+
+export var lan_no_party_label_node_path: NodePath
+onready var lan_no_party_label_node: Label = get_node(lan_no_party_label_node_path)
+export var lan_connection_list_node_path: NodePath
+onready var lan_connection_list_node: Label = get_node(lan_connection_list_node_path)
+
+export var lan_connection_button_scene: PackedScene
+
+
+func _ready():
+	var udp_error = Udplan.start_listen_for_LAN()
+	if udp_error == OK:
+		lan_no_party_label_node.get_node("AnimationPlayer").play("looking")
+		print("Scanning okay")
+	else:
+		printerr("Impossible de scanner le réseau local")
+		lan_no_party_label_node.text = "Impossible de scanner le réseau local..."
+	
+	Udplan.connect("received_lan_server_broadcast", self, "_received_lan_server_broadcast")
+	
+	get_tree().connect("connected_to_server", self, "_on_connected")
+	get_tree().connect("connection_failed", self, "failed_connecting")
+	
+	Udplan.start_broadcasting_for_lan()
+	
+	#Set timer to clear lan connection buttons
+	var timer = Timer.new()
+	timer.wait_time = 5
+	timer.connect("timeout", self, "clean_lan_server_list")
+	self.add_child(timer)
+	timer.start()
+
+
+#Servers that needs to be refreshed that are shown to screen
+var servers_id_shown: Array = []
+var servers_id_received: Array = []
+
+#Receiving new server infos
+func _received_lan_server_broadcast(full_server_details):
+	#If not already here
+	if not full_server_details[0] in servers_id_shown:
+		#If no party before
+		if lan_no_party_label_node.is_visible():
+			#Remove no party label
+			lan_no_party_label_node.hide()
+		
+		#Instance the new button
+		var new_button = lan_connection_button_scene.instance()
+		new_button.name = full_server_details[0]
+		lan_connection_list_node.add_child(new_button)
+		new_button.set_infos(full_server_details)
+		
+		#Connect it to join party on click
+		new_button.connect("pressed", self, "join_party", [full_server_details[4], full_server_details[3]])
+		
+		#Set it not to be cleared on next clearing button session
+		servers_id_shown.append(full_server_details[0])
+		servers_id_received.append(full_server_details[0])
+		print("- Added New Connection Button of ", full_server_details[1], " from ", full_server_details[4])
+	
+	#If already shown
+	elif full_server_details[0] in servers_id_shown:
+		var button = lan_connection_list_node.get_node(str(full_server_details[0]))
+		
+		#Just updates the infos
+		button.set_infos(full_server_details)
+		button.disconnect("pressed", self, "join_party")
+		button.connect("pressed", self, "join_party", [full_server_details[4], full_server_details[3]])
+		
+		#And set it not to be cleared
+		if not full_server_details[0] in servers_id_received:
+			servers_id_received.append(full_server_details[0])
+
+#Clear all not confirmed servers
+func clean_lan_server_list():
+	for id in servers_id_shown:
+		if not id in servers_id_received:
+			#Removing all server not confirmed
+			lan_connection_list_node.get_node(str(id)).queue_free()
+			servers_id_shown.erase(id)
+	
+	#Clear confirmed server list
+	servers_id_received = []
+	
+	#If no server anymore
+	if servers_id_shown == []:
+		#Display no party label
+		lan_no_party_label_node.show()
+
+
+func quit():
+	Udplan.stop_broadcasting_for_lan()

@@ -1,0 +1,128 @@
+[gd_scene load_steps=5 format=2]
+
+[ext_resource path="res://scripts/RacineLANMenu.gd" type="Script" id=1]
+[ext_resource path="res://images/MenuPrincipal.png" type="Texture" id=2]
+
+[sub_resource type="Animation" id=1]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/path = NodePath(".:text")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/keys = {
+"times": PoolRealArray( 0 ),
+"transitions": PoolRealArray( 1 ),
+"update": 0,
+"values": [ "Pas de parties détectées." ]
+}
+
+[sub_resource type="Animation" id=2]
+resource_name = "looking"
+length = 1.5
+loop = true
+tracks/0/type = "value"
+tracks/0/path = NodePath(".:text")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/keys = {
+"times": PoolRealArray( 0, 0.5, 1 ),
+"transitions": PoolRealArray( 1, 1, 1 ),
+"update": 1,
+"values": [ "Pas de parties détectées.", "Pas de parties détectées..", "Pas de parties détectées..." ]
+}
+
+[node name="RacineLANMenu" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource( 1 )
+
+[node name="Fond2" type="TextureRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+texture = ExtResource( 2 )
+expand = true
+__meta__ = {
+"_edit_use_anchors_": false
+}
+
+[node name="VBoxContainer" type="VBoxContainer" parent="."]
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+margin_left = -618.138
+margin_top = -528.768
+margin_right = -184.138
+margin_bottom = -104.768
+
+[node name="Label" type="Label" parent="VBoxContainer"]
+margin_right = 434.0
+margin_bottom = 17.0
+text = "Parties LAN détectées :"
+
+[node name="ScrollContainer" type="ScrollContainer" parent="VBoxContainer"]
+margin_top = 21.0
+margin_right = 434.0
+margin_bottom = 424.0
+size_flags_vertical = 3
+scroll_horizontal_enabled = false
+
+[node name="VBoxContainer" type="VBoxContainer" parent="VBoxContainer/ScrollContainer"]
+margin_right = 434.0
+margin_bottom = 403.0
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="Label" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
+margin_top = 193.0
+margin_right = 434.0
+margin_bottom = 210.0
+size_flags_horizontal = 3
+size_flags_vertical = 6
+text = "Pas de parties détectées."
+align = 1
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="VBoxContainer/ScrollContainer/VBoxContainer/Label"]
+anims/RESET = SubResource( 1 )
+anims/looking = SubResource( 2 )
+
+[node name="EcranDeChargement" type="ColorRect" parent="."]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color( 0, 0, 0, 0.635294 )
+__meta__ = {
+"_edit_use_anchors_": false
+}
+
+[node name="VBoxContainer" type="VBoxContainer" parent="EcranDeChargement"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+margin_left = 470.0
+margin_right = -470.0
+alignment = 1
+__meta__ = {
+"_edit_use_anchors_": false
+}
+
+[node name="Informations" type="Label" parent="EcranDeChargement/VBoxContainer"]
+margin_top = 338.0
+margin_right = 340.0
+margin_bottom = 355.0
+text = "Chargement..."
+align = 1
+
+[node name="Annuler" type="Button" parent="EcranDeChargement/VBoxContainer"]
+margin_top = 359.0
+margin_right = 340.0
+margin_bottom = 382.0
+text = "Annuler"
+__meta__ = {
+"_edit_use_anchors_": false
+}
+
+[connection signal="pressed" from="EcranDeChargement/VBoxContainer/Annuler" to="." method="_on_AnnulerConnexion_pressed"]

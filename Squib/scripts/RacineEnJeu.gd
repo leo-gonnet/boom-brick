@@ -45,8 +45,7 @@ func _on_BoutonLancementDePartie_pressed():
 	
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_JEU
 	
-	if OS.has_touchscreen_ui_hint():
-		$CanvasLayer/AffichageTeteHaute/ControleMobiles.show()
+	$CanvasLayer/AffichageTeteHaute/ControleMobiles.show()
 	
 	noeud_joueur.position = $Monde/PointsApparition/Node2D.position
 	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()
@@ -61,8 +60,7 @@ remote func partie_lancee():
 	print("La partie est lancée !")
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_JEU
 	
-	if OS.has_touchscreen_ui_hint():
-		$CanvasLayer/AffichageTeteHaute/ControleMobiles.show()
+	$CanvasLayer/AffichageTeteHaute/ControleMobiles.show()
 	
 	noeud_joueur.position = $Monde/PointsApparition/Node2D2.position
 	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()

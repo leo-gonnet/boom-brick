@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=2]
+[gd_scene load_steps=21 format=2]
 
 [ext_resource path="res://ressources/tilesets/tileset_murs.tres" type="TileSet" id=1]
 [ext_resource path="res://images/textures.png" type="Texture" id=2]
@@ -16,7 +16,6 @@
 [ext_resource path="res://images/joysticks/joystick_haut.png" type="Texture" id=14]
 [ext_resource path="res://images/joysticks/joystick_droite.png" type="Texture" id=15]
 [ext_resource path="res://images/bombe_bouton.png" type="Texture" id=16]
-[ext_resource path="res://images/MenuPrincipal.png" type="Texture" id=17]
 [ext_resource path="res://scripts/PoseBombeBouton.gd" type="Script" id=18]
 
 [sub_resource type="TileSet" id=1]

@@ -20,6 +20,7 @@ config/icon="res://images/icon.png"
 
 EchangesReseau="*res://scripts/EchangesReseau.gd"
 Global="*res://scripts/Global.gd"
+Udplan="*res://scripts/UDPLAN.gd"
 
 [display]
 
