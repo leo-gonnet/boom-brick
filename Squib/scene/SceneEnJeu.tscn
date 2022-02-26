@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=2]
+[gd_scene load_steps=19 format=2]
 
 [ext_resource path="res://ressources/tilesets/tileset_murs.tres" type="TileSet" id=1]
 [ext_resource path="res://images/textures.png" type="Texture" id=2]
@@ -7,9 +7,14 @@
 [ext_resource path="res://scripts/RacineEnJeu.gd" type="Script" id=5]
 [ext_resource path="res://instances/Bombe.tscn" type="PackedScene" id=6]
 [ext_resource path="res://scripts/Joueurs.gd" type="Script" id=7]
-[ext_resource path="res://scripts/BoutonsDeplacement.gd" type="Script" id=8]
+[ext_resource path="res://images/joysticks/joystick_bas.png" type="Texture" id=8]
 [ext_resource path="res://scripts/Joueur.gd" type="Script" id=9]
 [ext_resource path="res://images/dot.png" type="Texture" id=10]
+[ext_resource path="res://images/joysticks/joystick_gauche.png" type="Texture" id=11]
+[ext_resource path="res://scripts/Joystick.gd" type="Script" id=12]
+[ext_resource path="res://images/joysticks/joystick.png" type="Texture" id=13]
+[ext_resource path="res://images/joysticks/joystick_haut.png" type="Texture" id=14]
+[ext_resource path="res://images/joysticks/joystick_droite.png" type="Texture" id=15]
 
 [sub_resource type="TileSet" id=1]
 0/name = "Fond"
@@ -50,7 +55,8 @@ chemin_bouton_lancement = NodePath("CanvasLayer/AffichageTeteHaute/BoutonLanceme
 noeud_joueur_chemin = NodePath("Monde/Joueurs/Joueur")
 
 [node name="Monde" type="Node2D" parent="."]
-position = Vector2( 340, 124 )
+position = Vector2( 309.709, 34.9101 )
+scale = Vector2( 1.546, 1.546 )
 script = ExtResource( 4 )
 ressource_bombe = ExtResource( 6 )
 
@@ -112,9 +118,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 margin_top = 1.25992
 margin_bottom = 1.25989
-__meta__ = {
-"_edit_use_anchors_": false
-}
+
+[node name="DebugLabel" type="Label" parent="CanvasLayer/AffichageTeteHaute"]
+margin_right = 57.0
+margin_bottom = 40.0
+script = SubResource( 3 )
+chemin_joueur = NodePath("../../../Monde/Joueurs/Joueur")
+chemin_murs = NodePath("../../../Monde/Murs")
 
 [node name="BoutonLancementDePartie" type="Button" parent="CanvasLayer/AffichageTeteHaute"]
 anchor_left = 0.5
@@ -126,19 +136,6 @@ margin_top = -154.0
 margin_right = 249.0
 margin_bottom = -39.0
 text = "START"
-__meta__ = {
-"_edit_use_anchors_": false
-}
-
-[node name="DebugLabel" type="Label" parent="CanvasLayer/AffichageTeteHaute"]
-margin_right = 57.0
-margin_bottom = 40.0
-script = SubResource( 3 )
-__meta__ = {
-"_edit_use_anchors_": false
-}
-chemin_joueur = NodePath("../../../Monde/Joueurs/Joueur")
-chemin_murs = NodePath("../../../Monde/Murs")
 
 [node name="Stats" type="VBoxContainer" parent="CanvasLayer/AffichageTeteHaute"]
 visible = false
@@ -221,101 +218,12 @@ text = "-1 Vies"
 align = 1
 autowrap = true
 
-[node name="BoutonsDeplacement" type="Control" parent="CanvasLayer/AffichageTeteHaute"]
+[node name="ControleMobiles" type="Control" parent="CanvasLayer/AffichageTeteHaute"]
 anchor_right = 1.0
 anchor_bottom = 1.0
-script = ExtResource( 8 )
-__meta__ = {
-"_edit_use_anchors_": false
-}
+mouse_filter = 1
 
-[node name="GridContainer" type="GridContainer" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement"]
-anchor_top = 1.0
-anchor_bottom = 1.0
-margin_left = 25.0
-margin_top = -331.0
-margin_right = 337.0
-margin_bottom = -22.0
-custom_constants/vseparation = 0
-custom_constants/hseparation = 0
-columns = 3
-__meta__ = {
-"_edit_use_anchors_": false
-}
-
-[node name="Label" type="Label" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement/GridContainer"]
-margin_top = 43.0
-margin_right = 104.0
-margin_bottom = 60.0
-size_flags_horizontal = 3
-size_flags_vertical = 6
-
-[node name="Button" type="Button" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement/GridContainer"]
-margin_left = 104.0
-margin_right = 208.0
-margin_bottom = 103.0
-size_flags_horizontal = 3
-size_flags_vertical = 3
-__meta__ = {
-"_edit_use_anchors_": false
-}
-
-[node name="Label2" type="Label" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement/GridContainer"]
-margin_left = 208.0
-margin_top = 43.0
-margin_right = 312.0
-margin_bottom = 60.0
-size_flags_horizontal = 3
-size_flags_vertical = 6
-
-[node name="Button2" type="Button" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement/GridContainer"]
-margin_top = 103.0
-margin_right = 104.0
-margin_bottom = 206.0
-size_flags_horizontal = 3
-size_flags_vertical = 3
-__meta__ = {
-"_edit_use_anchors_": false
-}
-
-[node name="Label3" type="Label" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement/GridContainer"]
-margin_left = 104.0
-margin_top = 146.0
-margin_right = 208.0
-margin_bottom = 163.0
-size_flags_horizontal = 3
-size_flags_vertical = 6
-
-[node name="Button3" type="Button" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement/GridContainer"]
-margin_left = 208.0
-margin_top = 103.0
-margin_right = 312.0
-margin_bottom = 206.0
-size_flags_horizontal = 3
-size_flags_vertical = 3
-__meta__ = {
-"_edit_use_anchors_": false
-}
-
-[node name="Label4" type="Label" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement/GridContainer"]
-margin_top = 249.0
-margin_right = 104.0
-margin_bottom = 266.0
-size_flags_horizontal = 3
-size_flags_vertical = 6
-
-[node name="Button4" type="Button" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement/GridContainer"]
-margin_left = 104.0
-margin_top = 206.0
-margin_right = 208.0
-margin_bottom = 309.0
-size_flags_horizontal = 3
-size_flags_vertical = 3
-__meta__ = {
-"_edit_use_anchors_": false
-}
-
-[node name="Button" type="Button" parent="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement"]
+[node name="Button" type="Button" parent="CanvasLayer/AffichageTeteHaute/ControleMobiles"]
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
@@ -324,9 +232,24 @@ margin_left = -203.49
 margin_top = -230.286
 margin_right = -54.4897
 margin_bottom = -68.2855
-__meta__ = {
-"_edit_use_anchors_": false
-}
+
+[node name="Joystick" type="TextureRect" parent="CanvasLayer/AffichageTeteHaute/ControleMobiles"]
+modulate = Color( 0.196078, 0.196078, 0.196078, 1 )
+anchor_top = 1.0
+anchor_bottom = 1.0
+margin_left = 70.0
+margin_top = -350.0
+margin_right = 370.0
+margin_bottom = -49.9999
+texture = ExtResource( 13 )
+expand = true
+stretch_mode = 6
+script = ExtResource( 12 )
+texture_none = ExtResource( 13 )
+texture_gauche = ExtResource( 11 )
+texture_droite = ExtResource( 15 )
+texture_haut = ExtResource( 14 )
+texture_bas = ExtResource( 8 )
 
 [connection signal="pressed" from="CanvasLayer/AffichageTeteHaute/BoutonLancementDePartie" to="." method="_on_BoutonLancementDePartie_pressed"]
-[connection signal="pressed" from="CanvasLayer/AffichageTeteHaute/BoutonsDeplacement/Button" to="Monde/Joueurs/Joueur" method="pose_bombe"]
+[connection signal="pressed" from="CanvasLayer/AffichageTeteHaute/ControleMobiles/Button" to="Monde/Joueurs/Joueur" method="pose_bombe"]

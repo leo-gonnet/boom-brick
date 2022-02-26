@@ -35,7 +35,7 @@ remotesync func nouvelle_partie():
 	else:
 		noeud_joueur.position = $Monde/PointsApparition/Node2D2.position
 	
-	$CanvasLayer/AffichageTeteHaute/BoutonsDeplacement.hide()
+	$CanvasLayer/AffichageTeteHaute/ControleMobiles.hide()
 	
 	$Monde.charge_carte($Monde.carte_initiale)
 
@@ -45,7 +45,8 @@ func _on_BoutonLancementDePartie_pressed():
 	
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_JEU
 	
-	$CanvasLayer/AffichageTeteHaute/BoutonsDeplacement.show()
+	if OS.has_touchscreen_ui_hint():
+		$CanvasLayer/AffichageTeteHaute/ControleMobiles.show()
 	
 	noeud_joueur.position = $Monde/PointsApparition/Node2D.position
 	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()
@@ -60,7 +61,8 @@ remote func partie_lancee():
 	print("La partie est lancée !")
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_JEU
 	
-	$CanvasLayer/AffichageTeteHaute/BoutonsDeplacement.show()
+	if OS.has_touchscreen_ui_hint():
+		$CanvasLayer/AffichageTeteHaute/ControleMobiles.show()
 	
 	noeud_joueur.position = $Monde/PointsApparition/Node2D2.position
 	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()

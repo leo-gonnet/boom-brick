@@ -9,7 +9,7 @@ onready var monde = racine_en_jeu.get_node("Monde")
 onready var murs: TileMap = monde.get_node("Murs")
 onready var bombes: Node2D = monde.get_node("Bombes")
 
-onready var boutons = racine_en_jeu.get_node("CanvasLayer/AffichageTeteHaute/BoutonsDeplacement")
+onready var joystick = racine_en_jeu.get_node("CanvasLayer/AffichageTeteHaute/ControleMobiles/Joystick")
 
 #Ressource de bombe, parée à être instanciée
 export var ressource_bombe: PackedScene
@@ -66,4 +66,4 @@ func mettre_a_jour_la_direction():
 	else:
 		direction = Vector2.ZERO
 	
-	direction += boutons.recupere_direction()
+	direction += joystick.deplacement
