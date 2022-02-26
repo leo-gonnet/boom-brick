@@ -1,3 +1,3 @@
 extends KinematicBody2D
 
-var rayon_explosion := 3
+var rayon_explosion := 1

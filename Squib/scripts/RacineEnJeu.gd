@@ -2,26 +2,40 @@ extends Node
 
 export var chemin_bouton_lancement: NodePath
 onready var bouton_lancement: Button = get_node(chemin_bouton_lancement)
-onready var noeud_joueur = get_node("Monde/Joueurs/Joueur")
+
+export var noeud_joueur_chemin: NodePath
+onready var noeud_joueur: KinematicBody2D = get_node(noeud_joueur_chemin)
 
 
 func _ready():
+	$Monde/Joueurs/Joueur.name = str(EchangesReseau.pairENet_id)
+	$Monde/Joueurs.creer_toutes_les_instances_joueurs()
+	
+	$Monde.carte_initiale = $Monde.genere_carte_en_dict()
+	
+	nouvelle_partie()
+
+remotesync func nouvelle_partie():
+	print("On remet tout à zéro en vue de novuelle partie")
+	
+	
+	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_ATTENTE
+	
 	if Global.is_server:
 		bouton_lancement.show()
 	else:
 		bouton_lancement.hide()
 	
-	nouvelle_partie()
-
-func nouvelle_partie():
-	print("On remet tout à zéro en vue de novuelle partie")
+	$Monde/Joueurs.cache_toutes_les_instances_joueurs()
 	
-	$Monde/Joueurs.creer_toutes_les_instances_joueurs()
+	if Global.is_server:
+		noeud_joueur.position = $Monde/PointsApparition/Node2D.position
+	else:
+		noeud_joueur.position = $Monde/PointsApparition/Node2D2.position
 	
 	$CanvasLayer/AffichageTeteHaute/BoutonsDeplacement.hide()
 	
-	$Monde/Joueurs.hide()
-	$Monde/Joueurs/Joueur.name = str(EchangesReseau.pairENet_id)
+	$Monde.charge_carte($Monde.carte_initiale)
 
 #Appelé sur le servuer
 func _on_BoutonLancementDePartie_pressed():
@@ -30,9 +44,10 @@ func _on_BoutonLancementDePartie_pressed():
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_JEU
 	
 	$CanvasLayer/AffichageTeteHaute/BoutonsDeplacement.show()
-	$Monde/Joueurs.show()
 	
 	noeud_joueur.position = $Monde/PointsApparition/Node2D.position
+	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()
+	
 	
 	bouton_lancement.hide()
 	
@@ -44,6 +59,6 @@ remote func partie_lancee():
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_JEU
 	
 	$CanvasLayer/AffichageTeteHaute/BoutonsDeplacement.show()
-	$Monde/Joueurs.show()
 	
 	noeud_joueur.position = $Monde/PointsApparition/Node2D2.position
+	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()
