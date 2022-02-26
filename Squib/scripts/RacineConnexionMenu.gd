@@ -57,10 +57,10 @@ func _connexion_reussi():
 ##################################  HEBERGE PARTIE  ##################################
 
 func _on_BoutonHeberege_pressed():
-	var reponse = EchangesReseau.creation_de_serveur(16520, 4)
+	var reponse = EchangesReseau.creation_de_serveur(16520, 2)
 	
 	if reponse == OK:
-		print("Serveur crée sur le port ", 16520, " avec ", 4, " joueurs maximum")
+		print("Serveur crée sur le port ", 16520, " avec ", 2, " joueurs maximum")
 		
 		Global.is_server = true
 		

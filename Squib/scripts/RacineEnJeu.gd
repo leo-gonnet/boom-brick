@@ -18,13 +18,15 @@ func _ready():
 remotesync func nouvelle_partie():
 	print("On remet tout à zéro en vue de novuelle partie")
 	
-	
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_ATTENTE
 	
 	if Global.is_server:
 		bouton_lancement.show()
 	else:
 		bouton_lancement.hide()
+	
+	for bombe in $Monde/Bombes.get_children():
+		bombe.queue_free()
 	
 	$Monde/Joueurs.cache_toutes_les_instances_joueurs()
 	

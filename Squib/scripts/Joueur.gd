@@ -28,6 +28,7 @@ func _process(delta):
 	move_and_slide(direction * vitesse * delta)
 	
 	rpc_unreliable("nouvelle_position", position)
+	rpc_unreliable("nouveau_mouvement", direction * vitesse)
 
 func pose_bombe():
 	#Coordonnes tuile sous joueurs
