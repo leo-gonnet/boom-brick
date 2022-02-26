@@ -63,6 +63,7 @@ func _on_BoutonHeberege_pressed():
 		print("Serveur crée sur le port ", 16520, " avec ", 2, " joueurs maximum")
 		
 		Global.is_server = true
+		Global.server_id = randi()
 		
 		Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_ATTENTE
 		get_tree().change_scene("res://scene/SceneEnJeu.tscn")

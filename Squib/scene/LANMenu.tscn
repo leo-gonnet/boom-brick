@@ -1,7 +1,8 @@
-[gd_scene load_steps=5 format=2]
+[gd_scene load_steps=6 format=2]
 
 [ext_resource path="res://scripts/RacineLANMenu.gd" type="Script" id=1]
 [ext_resource path="res://images/MenuPrincipal.png" type="Texture" id=2]
+[ext_resource path="res://instances/LANConnectionButton.tscn" type="PackedScene" id=3]
 
 [sub_resource type="Animation" id=1]
 length = 0.001
@@ -77,10 +78,13 @@ margin_bottom = 403.0
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="Label" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 193.0
+[node name="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer" instance=ExtResource( 3 )]
 margin_right = 434.0
-margin_bottom = 210.0
+
+[node name="Label" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
+margin_top = 227.0
+margin_right = 434.0
+margin_bottom = 244.0
 size_flags_horizontal = 3
 size_flags_vertical = 6
 text = "Pas de parties détectées."

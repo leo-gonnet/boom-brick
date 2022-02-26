@@ -15,10 +15,13 @@ var infos_joueurs = {}
 var pseudo: String = "Robert"
 
 var is_server: bool = false
+var server_id: int
 #ip de connexion si non serveur
-var ip: String
+var server_ip: String
 #port pour l'instance Enet
-var port: int
+var server_port: int
+
+signal joueur_enregistrer(id, infos)
 
 
 func _ready():
@@ -35,6 +38,8 @@ func _nouveau_connecte(id: int):
 remote func enregistrer_joueur(infos):
 	var id = get_tree().get_rpc_sender_id()
 	infos_joueurs[id] = infos
+	
+	emit_signal("joueur_enregistrer", id, infos)
 
 func _nouveau_deconnecte(id: int):
 	print("Joueur déconnecté : ", id)

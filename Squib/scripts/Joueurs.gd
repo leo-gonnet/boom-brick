@@ -10,13 +10,13 @@ onready var noeud_joueur: KinematicBody2D = get_node(noeud_joueur_chemin)
 
 
 func _ready():
-	EchangesReseau.pairENet.connect("peer_connected", self, "ajoute_joueur")
+	Global.connect("joueur_enregistrer", self, "ajoute_joueur")
 	EchangesReseau.pairENet.connect("peer_disconnected", self, "supprime_joueur")
 
 func creer_toutes_les_instances_joueurs():
 	for id in Global.infos_joueurs.keys():
 		if not id == EchangesReseau.pairENet_id:
-			ajoute_joueur(id)
+			ajoute_joueur(id, Global.infos_joueurs[id])
 
 
 func supprime_joueur(id: int):
@@ -25,7 +25,7 @@ func supprime_joueur(id: int):
 	test_si_reste_joueur()
 
 
-func ajoute_joueur(id: int):
+func ajoute_joueur(id: int, infos: Dictionary):
 	var nouveau_joueur_instance: KinematicBody2D = joueur_poupee.instance()
 	add_child(nouveau_joueur_instance)
 	
@@ -45,7 +45,7 @@ func cache_toutes_les_instances_joueurs():
 
 
 func test_si_reste_joueur():
-	print("Est ce qu'il reste du monde ? ")
+	print("Est ce qu'il reste du monde ?")
 	
 	var nombre_joueurs_vivant = 0
 	
