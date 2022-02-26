@@ -57,7 +57,7 @@ func _serveur_deconnecte():
 	get_tree().change_scene("res://scene/ConnexionMenu.tscn")
 
 
-signal _data_loaded()
+signal _data_loaded(has_data)
 signal _data_saved(is_error)
 
 const SAVE_PATH = "user://datas.cfg"
@@ -72,6 +72,7 @@ func load_datas():
 	
 	if not result == OK:
 		print("Failed loading datas file. Error code is %s" % result)
+		emit_signal("_data_loaded", false)
 		return
 	
 	
@@ -79,7 +80,7 @@ func load_datas():
 		data[key] = config_file.get_value("datas", key, data[key])
 	
 	print("loaded data : ", JSON.print(data, "\t"))
-	emit_signal("_data_loaded")
+	emit_signal("_data_loaded", true)
 
 func save_datas():
 	for key in data.keys():
