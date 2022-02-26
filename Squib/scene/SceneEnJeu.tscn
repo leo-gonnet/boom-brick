@@ -1,4 +1,4 @@
-[gd_scene load_steps=26 format=2]
+[gd_scene load_steps=27 format=2]
 
 [ext_resource path="res://ressources/tilesets/tileset_murs.tres" type="TileSet" id=1]
 [ext_resource path="res://images/textures.png" type="Texture" id=2]
@@ -22,6 +22,7 @@
 [ext_resource path="res://images/joysticks/joystick_haut_gauche.png" type="Texture" id=20]
 [ext_resource path="res://images/joysticks/joystick_haut_droite.png" type="Texture" id=21]
 [ext_resource path="res://images/joysticks/joystick_bas_droite.png" type="Texture" id=22]
+[ext_resource path="res://images/explosionBombeCentreGD.png" type="Texture" id=23]
 
 [sub_resource type="TileSet" id=1]
 0/name = "Fond"
@@ -74,7 +75,7 @@ position = Vector2( 200, -56.049 )
 scale = Vector2( 2.004, 2.004 )
 script = ExtResource( 4 )
 ressource_bombe = ExtResource( 6 )
-explosion_texture = ExtResource( 19 )
+explosion_texture = ExtResource( 23 )
 
 [node name="PointsApparition" type="Node2D" parent="Monde"]
 

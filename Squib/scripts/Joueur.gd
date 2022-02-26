@@ -18,6 +18,7 @@ export var ressource_bombe: PackedScene
 func _process(delta):
 	#Ne rien faire si on est pas en jeu
 	if not Global.etat_de_jeu == Global.ETATS_DE_JEU.EN_JEU:
+		rpc_unreliable("nouvelle_position", position)
 		return
 	
 	if Input.is_action_just_pressed("pose_bombe"):
