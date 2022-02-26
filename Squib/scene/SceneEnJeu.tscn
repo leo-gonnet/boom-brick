@@ -74,6 +74,7 @@ position = Vector2( 200, -56.049 )
 scale = Vector2( 2.004, 2.004 )
 script = ExtResource( 4 )
 ressource_bombe = ExtResource( 6 )
+explosion_texture = ExtResource( 19 )
 
 [node name="PointsApparition" type="Node2D" parent="Monde"]
 
