@@ -11,7 +11,7 @@ config_version=4
 [application]
 
 config/name="Squib"
-run/main_scene="res://scene/ConnexionMenu.tscn"
+run/main_scene="res://scene/MenuPrincipal.tscn"
 boot_splash/image="res://images/title.jpg"
 config/icon="res://icon.png"
 
