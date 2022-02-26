@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=2]
+[gd_scene load_steps=22 format=2]
 
 [ext_resource path="res://ressources/tilesets/tileset_murs.tres" type="TileSet" id=1]
 [ext_resource path="res://images/textures.png" type="Texture" id=2]
@@ -17,6 +17,7 @@
 [ext_resource path="res://images/joysticks/joystick_droite.png" type="Texture" id=15]
 [ext_resource path="res://images/bombe_bouton.png" type="Texture" id=16]
 [ext_resource path="res://images/MenuPrincipal.png" type="Texture" id=17]
+[ext_resource path="res://scripts/PoseBombeBouton.gd" type="Script" id=18]
 
 [sub_resource type="TileSet" id=1]
 0/name = "Fond"
@@ -245,6 +246,7 @@ margin_bottom = -106.458
 texture = ExtResource( 16 )
 expand = true
 stretch_mode = 6
+script = ExtResource( 18 )
 
 [node name="Joystick" type="TextureRect" parent="CanvasLayer/AffichageTeteHaute/ControleMobiles"]
 modulate = Color( 0.196078, 0.196078, 0.196078, 1 )
@@ -265,3 +267,4 @@ texture_haut = ExtResource( 14 )
 texture_bas = ExtResource( 8 )
 
 [connection signal="pressed" from="CanvasLayer/AffichageTeteHaute/BoutonLancementDePartie" to="." method="_on_BoutonLancementDePartie_pressed"]
+[connection signal="pose_bombe" from="CanvasLayer/AffichageTeteHaute/ControleMobiles/PoseBombeBouton" to="Monde/Joueurs/Joueur" method="pose_bombe"]
