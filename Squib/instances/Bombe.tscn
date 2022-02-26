@@ -69,3 +69,7 @@ shape = SubResource( 5 )
 [node name="CollisionShape2D9" type="CollisionShape2D" parent="DetectPlayerArea2D"]
 scale = Vector2( 1.01, 1.01 )
 shape = SubResource( 5 )
+
+[node name="Tween" type="Tween" parent="."]
+
+[connection signal="tween_all_completed" from="Tween" to="." method="_on_Tween_tween_all_completed"]
