@@ -1,6 +1,6 @@
 extends KinematicBody2D
 
-var vitesse := 7000
+var vitesse := 11000
 var direction: Vector2
 
 #Quelques noeuds utiles
