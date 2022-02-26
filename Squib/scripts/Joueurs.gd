@@ -1,8 +1,13 @@
 extends Node2D
 
 
+export var racine_en_jeu_chemin: NodePath
+onready var racine_en_jeu: Node = get_node(racine_en_jeu_chemin)
+
 export var joueur_poupee: PackedScene
-onready var noeud_joueur: KinematicBody2D = get_node("Joueur")
+export var noeud_joueur_chemin: NodePath
+onready var noeud_joueur: KinematicBody2D = get_node(noeud_joueur_chemin)
+
 
 func _ready():
 	EchangesReseau.pairENet.connect("peer_connected", self, "ajoute_joueur")
@@ -16,6 +21,8 @@ func creer_toutes_les_instances_joueurs():
 
 func supprime_joueur(id: int):
 	get_node(str(id)).queue_free()
+	
+	test_si_reste_joueur()
 
 
 func ajoute_joueur(id: int):
@@ -24,3 +31,28 @@ func ajoute_joueur(id: int):
 	
 	nouveau_joueur_instance.set_network_master(id)
 	nouveau_joueur_instance.name = str(id)
+	
+	nouveau_joueur_instance.hide()
+
+
+func affiche_toutes_les_instances_joueurs():
+	for noeud in get_children():
+		noeud.show()
+
+func cache_toutes_les_instances_joueurs():
+	for noeud in get_children():
+		noeud.hide()
+
+
+func test_si_reste_joueur():
+	print("Est ce qu'il reste du monde ? ")
+	
+	var nombre_joueurs_vivant = 0
+	
+	for noeud in get_children():
+		if noeud.visible:
+			nombre_joueurs_vivant += 1
+	
+	if nombre_joueurs_vivant <= 1:
+		print("Plus personne en vie")
+		racine_en_jeu.rpc("nouvelle_partie")

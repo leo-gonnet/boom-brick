@@ -39,8 +39,8 @@ margin_left = 555.071
 margin_top = 44.3454
 margin_right = 1175.07
 margin_bottom = 186.345
-custom_fonts/font = SubResource( 1 )
 custom_colors/font_color = Color( 0.956863, 0.733333, 0.0705882, 1 )
+custom_fonts/font = SubResource( 1 )
 text = "SQUIB"
 __meta__ = {
 "_edit_use_anchors_": false
