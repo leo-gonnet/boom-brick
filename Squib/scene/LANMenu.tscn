@@ -40,6 +40,10 @@ tracks/0/keys = {
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource( 1 )
+lan_no_party_label_node_path = NodePath("VBoxContainer/ScrollContainer/VBoxContainer/Label")
+lan_connection_list_node_path = NodePath("VBoxContainer/ScrollContainer/VBoxContainer")
+lan_connection_button_scene = ExtResource( 3 )
+chemin_noeud_ecran_de_chargement = NodePath("EcranDeChargement")
 
 [node name="Fond2" type="TextureRect" parent="."]
 anchor_right = 1.0
@@ -78,13 +82,10 @@ margin_bottom = 403.0
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="Button" parent="VBoxContainer/ScrollContainer/VBoxContainer" instance=ExtResource( 3 )]
-margin_right = 434.0
-
 [node name="Label" type="Label" parent="VBoxContainer/ScrollContainer/VBoxContainer"]
-margin_top = 227.0
+margin_top = 193.0
 margin_right = 434.0
-margin_bottom = 244.0
+margin_bottom = 210.0
 size_flags_horizontal = 3
 size_flags_vertical = 6
 text = "Pas de parties détectées."

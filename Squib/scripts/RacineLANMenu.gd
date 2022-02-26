@@ -3,9 +3,13 @@ extends Control
 export var lan_no_party_label_node_path: NodePath
 onready var lan_no_party_label_node: Label = get_node(lan_no_party_label_node_path)
 export var lan_connection_list_node_path: NodePath
-onready var lan_connection_list_node: Label = get_node(lan_connection_list_node_path)
+onready var lan_connection_list_node: VBoxContainer = get_node(lan_connection_list_node_path)
 
 export var lan_connection_button_scene: PackedScene
+
+
+export var chemin_noeud_ecran_de_chargement: NodePath
+onready var noeud_ecran_de_chargement: ColorRect = get_node(chemin_noeud_ecran_de_chargement)
 
 
 func _ready():
@@ -87,6 +91,56 @@ func clean_lan_server_list():
 	if servers_id_shown == []:
 		#Display no party label
 		lan_no_party_label_node.show()
+
+
+
+
+
+
+
+
+##################################  REJOINDRE PARTIE  ##################################
+
+#Quand on se connecte à une IP
+func join_party(ip, port):
+	#Créé un client
+	var reponse = EchangesReseau.connexion_a_un_serveur(ip, int(port))
+	
+	if reponse == OK:
+		print("Instance multijoueur client créée, connexion à ", ip, ":", port)
+		
+		#Si pas d'erreur, on attend la connection
+		Global.etat_de_jeu = Global.ETATS_DE_JEU.CONNEXION
+		noeud_ecran_de_chargement.show()
+	
+	else:
+		printerr("Erreur de création de client : ", reponse)
+
+#Quand on annule la connexion
+func _on_AnnulerConnexion_pressed():
+	print("Connexion abortée\n")
+	
+	#Retour à la case départ
+	EchangesReseau.ferme_le_pairENet()
+	Global.etat_de_jeu = Global.ETATS_DE_JEU.MENU
+	noeud_ecran_de_chargement.hide()
+
+#Quand la connection à un serveur a raté
+func failed_connecting():
+	print("Connexion ratée...\n")
+	
+	#Retour à la case départ
+	EchangesReseau.ferme_le_pairENet()
+	Global.etat_de_jeu = Global.ETATS_DE_JEU.MENU
+	noeud_ecran_de_chargement.hide()
+
+#Quand la connection à un serveur a réussi
+func _on_connected():
+	print("Connexion réussi !")
+	
+	Global.infos_joueurs = { EchangesReseau.pairENet_id: { pseudo = Global.pseudo } }
+	
+	get_tree().change_scene("res://scene/SceneEnJeu.tscn")
 
 
 func quit():

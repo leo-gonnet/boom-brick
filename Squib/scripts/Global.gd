@@ -1,6 +1,9 @@
 extends Node
 
 
+var version = "alpha_beta"
+
+
 enum ETATS_DE_JEU { MENU, CONNEXION, CHARGEMENT, EN_ATTENTE, SPECTATEUR, EN_JEU, FIN_DE_JEU }
 var etat_de_jeu = ETATS_DE_JEU.MENU
 
@@ -16,10 +19,9 @@ var pseudo: String = "Robert"
 
 var is_server: bool = false
 var server_id: int
-#ip de connexion si non serveur
-var server_ip: String
 #port pour l'instance Enet
 var server_port: int
+var max_player: int
 
 signal joueur_enregistrer(id, infos)
 

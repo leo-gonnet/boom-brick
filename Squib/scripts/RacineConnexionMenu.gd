@@ -1,8 +1,5 @@
 extends Node
 
-export(String, FILE) var chemin_fichier_scene_de_jeu
-var scene_de_jeu_en_chargement: Node
-
 export var chemin_noeud_ecran_de_chargement: NodePath
 onready var noeud_ecran_de_chargement: ColorRect = get_node(chemin_noeud_ecran_de_chargement)
 export var chemin_noeud_saisie_ip: NodePath
@@ -17,6 +14,13 @@ func _ready():
 
 #Quand on se connecte à une IP
 func _on_BoutonRejoindre_pressed():
+	
+	####DEBUG
+	get_tree().change_scene("res://scene/LANMenu.tscn")
+	return
+	
+	
+	
 	#Créé un client
 	var reponse = EchangesReseau.connexion_a_un_serveur(noeud_saisie_ip.text, 16520)
 	
@@ -52,6 +56,8 @@ func _connexion_rate():
 func _connexion_reussi():
 	print("Connexion réussi !")
 	
+	Global.infos_joueurs = { EchangesReseau.pairENet_id: { pseudo = Global.pseudo } }
+	
 	get_tree().change_scene("res://scene/SceneEnJeu.tscn")
 
 ##################################  HEBERGE PARTIE  ##################################
@@ -64,6 +70,12 @@ func _on_BoutonHeberege_pressed():
 		
 		Global.is_server = true
 		Global.server_id = randi()
+		Global.server_port = 16520
+		Global.max_player = 2
+		
+		Global.infos_joueurs = { 1: { pseudo = Global.pseudo } }
+		
+		Udplan.start_listen_for_LAN()
 		
 		Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_ATTENTE
 		get_tree().change_scene("res://scene/SceneEnJeu.tscn")

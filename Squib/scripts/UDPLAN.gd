@@ -109,18 +109,21 @@ func _process(_delta):
 			var server_name = "Partie de " + Global.pseudo
 			var server_version = Global.version
 			var server_port = str(Global.server_port)
-			var server_in_lobby = str(Global.current_state == Global.LOBBY)
+			var server_in_lobby = str(Global.ETATS_DE_JEU.EN_ATTENTE)
 			var max_player = str(Global.max_player)
-			var player_count = str(len(Global.players_infos))
+			var player_count = str(len(Global.infos_joueurs))
 			
 			#Send it all to client
 			var string = server_id + "," +  server_name + "," + server_version + "," + server_port + "," + str(server_in_lobby) + "," + max_player + "," + player_count
 			print("Sending ", string, " to ", ip, " with port ", port_remote)
 			send_udp_string(ip, port_remote, string)
+		
 		elif not Global.is_server and packet_string == "looking for lan" and not is_on_menu:
 			print(".............................................but not server")
+		
 		elif packet_string == "looking for lan":
 			print(".............................................but in menu")
+		
 		else:
 			var packet_array = packet_string.split(",")
 			
