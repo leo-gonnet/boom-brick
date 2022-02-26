@@ -83,3 +83,7 @@ func _on_BoutonHeberege_pressed():
 	else:
 		printerr("Erreur de création de serveur : ", reponse)
 
+
+
+func _on_BoutonRetour_pressed():
+	get_tree().change_scene("res://scene/MenuPrincipal.tscn")
