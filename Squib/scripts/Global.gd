@@ -27,6 +27,8 @@ signal joueur_enregistrer(id, infos)
 
 
 func _ready():
+	randomize()
+	
 	EchangesReseau.pairENet.connect("peer_connected", self, "_nouveau_connecte")
 	EchangesReseau.pairENet.connect("peer_disconnected", self, "_nouveau_deconnecte")
 	EchangesReseau.pairENet.connect("server_disconnected", self, "_serveur_deconnecte")
