@@ -5,5 +5,9 @@ func _ready():
 	pass # Replace with function body.
 
 func _on_BoutonJouer_pressed():
-	get_tree().change_scene("res://scene/ConnexionMenu.tscn")
+	if $Pseudo.text != '':
+		Global.pseudo = $Pseudo.text
+		get_tree().change_scene("res://scene/ConnexionMenu.tscn")
+	else:
+		$AnimationPlayer.play("secouemoilapince")
 
