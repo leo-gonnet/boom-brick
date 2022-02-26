@@ -12,9 +12,9 @@ config_version=4
 
 config/name="Squib"
 run/main_scene="res://scene/MenuPrincipal.tscn"
-boot_splash/image="res://images/textures.png"
+boot_splash/image="res://images/icon.png"
 boot_splash/use_filter=false
-config/icon="res://icon.png"
+config/icon="res://images/icon.png"
 
 [autoload]
 
