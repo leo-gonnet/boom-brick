@@ -1,42 +1,48 @@
 extends Node
 
 #Infos sur le pair
-var pairEnet: NetworkedMultiplayerENet
-var pairEnet_id: int
+var pairENet: NetworkedMultiplayerENet
+var pairENet_id: int
 
 func _ready():
-	pairEnet = NetworkedMultiplayerENet.new()
+	pairENet = NetworkedMultiplayerENet.new()
 
 ############################## JOIN SERVER ##############################
 
-#Connect to Server
-func connect_to_server(ip: String, port: int):
-	print("Joining at port: ", port, ", IP: ", ip)
+#Se connecte à un serveur Enet
+func connexion_a_un_serveur(ip: String, port: int):
+	print("Connexion au serveur au port: ", port, ", IP: ", ip)
 	
-	#Close connection if already trying to connect to a server or anything
-	pairEnet.close_connection()
+	#Ferme une possible connexion existante
+	pairENet.close_connection()
 	
-	var error = pairEnet.create_client(ip, port)
-	print("Joining returned error ", error)
-	get_tree().set_network_pairEnet(pairEnet)
-	pairEnet_id = get_tree().get_network_unique_id()
+	var reponse = pairENet.create_client(ip, port)
+	
+	print("Création du client a retourné ", reponse)
+	get_tree().set_network_peer(pairENet)
+	pairENet_id = get_tree().get_network_unique_id()
+	
+	return reponse
 
 ############################## CREATE SERVER ##############################
 
-#Creating server
-func create_server(port: int, max_player: int):
-	print("Creating at Port: ", port, ", Player max: ", max_player)
+#Cree un serveur ENet
+func creation_de_serveur(port: int, max_player: int):
+	print("Creation de serveur au Port: ", port, ", Player max: ", max_player)
 	
 	#Close connection if already trying to connect to a server or anything
-	pairEnet.close_connection()
+	pairENet.close_connection()
 	
-	var error = pairEnet.create_server(port, max_player)
-	print("Creating returned error ", error)
-	get_tree().set_network_pairEnet(pairEnet)
-	pairEnet_id = get_tree().get_network_unique_id()
+	var reponse = pairENet.create_server(port, max_player)
+	print("Creation du serveur a retourné ", reponse)
+	get_tree().set_network_peer(pairENet)
+	pairENet_id = get_tree().get_network_unique_id()
 	
-	return error
+	return reponse
 
-#Closing pairEnet
-func close_network_pairEnet():
-	get_tree().set_network_pairEnet(null)
+#Ferme le pair
+func ferme_le_pairENet():
+	print("Fermeture de la connexion ENet")
+	
+	pairENet.close_connection()
+	get_tree().set_network_peer(null)
