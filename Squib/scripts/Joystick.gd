@@ -30,7 +30,7 @@ func _input(event):
 			#Le bouton est appuié et on enlève l'appui
 			
 			touch_index = -1
-			set_deplacement(button_touched)
+			set_deplacement(0)
 			
 			get_tree().set_input_as_handled()
 	

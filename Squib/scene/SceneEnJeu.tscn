@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=2]
+[gd_scene load_steps=21 format=2]
 
 [ext_resource path="res://ressources/tilesets/tileset_murs.tres" type="TileSet" id=1]
 [ext_resource path="res://images/textures.png" type="Texture" id=2]
@@ -15,6 +15,8 @@
 [ext_resource path="res://images/joysticks/joystick.png" type="Texture" id=13]
 [ext_resource path="res://images/joysticks/joystick_haut.png" type="Texture" id=14]
 [ext_resource path="res://images/joysticks/joystick_droite.png" type="Texture" id=15]
+[ext_resource path="res://images/bombe_bouton.png" type="Texture" id=16]
+[ext_resource path="res://images/MenuPrincipal.png" type="Texture" id=17]
 
 [sub_resource type="TileSet" id=1]
 0/name = "Fond"
@@ -49,10 +51,18 @@ func _process(_delta):
 #	text = str(murs.world_to_map(joueur.position))
 "
 
-[node name="RacineEnJeu" type="Node"]
+[node name="RacineEnJeu" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
 script = ExtResource( 5 )
 chemin_bouton_lancement = NodePath("CanvasLayer/AffichageTeteHaute/BoutonLancementDePartie")
 noeud_joueur_chemin = NodePath("Monde/Joueurs/Joueur")
+
+[node name="TextureRect" type="TextureRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+texture = ExtResource( 17 )
+expand = true
 
 [node name="Monde" type="Node2D" parent="."]
 position = Vector2( 309.709, 34.9101 )
@@ -223,15 +233,18 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 1
 
-[node name="Button" type="Button" parent="CanvasLayer/AffichageTeteHaute/ControleMobiles"]
+[node name="PoseBombeBouton" type="TextureRect" parent="CanvasLayer/AffichageTeteHaute/ControleMobiles"]
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-margin_left = -203.49
-margin_top = -230.286
-margin_right = -54.4897
-margin_bottom = -68.2855
+margin_left = -222.44
+margin_top = -270.458
+margin_right = -58.4404
+margin_bottom = -106.458
+texture = ExtResource( 16 )
+expand = true
+stretch_mode = 6
 
 [node name="Joystick" type="TextureRect" parent="CanvasLayer/AffichageTeteHaute/ControleMobiles"]
 modulate = Color( 0.196078, 0.196078, 0.196078, 1 )
@@ -252,4 +265,3 @@ texture_haut = ExtResource( 14 )
 texture_bas = ExtResource( 8 )
 
 [connection signal="pressed" from="CanvasLayer/AffichageTeteHaute/BoutonLancementDePartie" to="." method="_on_BoutonLancementDePartie_pressed"]
-[connection signal="pressed" from="CanvasLayer/AffichageTeteHaute/ControleMobiles/Button" to="Monde/Joueurs/Joueur" method="pose_bombe"]

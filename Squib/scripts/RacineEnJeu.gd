@@ -1,4 +1,4 @@
-extends Node
+extends Control
 
 export var chemin_bouton_lancement: NodePath
 onready var bouton_lancement: Button = get_node(chemin_bouton_lancement)
