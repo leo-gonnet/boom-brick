@@ -139,9 +139,8 @@ func _on_connected():
 	print("Connexion réussi !")
 	
 	Global.infos_joueurs = { EchangesReseau.pairENet_id: { pseudo = Global.pseudo } }
+	Udplan.stop_broadcasting_for_lan()
+	Udplan.stop_listen_for_LAN()
 	
 	get_tree().change_scene("res://scene/SceneEnJeu.tscn")
 
-
-func quit():
-	Udplan.stop_broadcasting_for_lan()
