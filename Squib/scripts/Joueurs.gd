@@ -31,6 +31,7 @@ func ajoute_joueur(id: int, infos: Dictionary):
 	
 	nouveau_joueur_instance.set_network_master(id)
 	nouveau_joueur_instance.name = str(id)
+	nouveau_joueur_instance.get_node("Label").text = infos.pseudo
 	
 	nouveau_joueur_instance.hide()
 

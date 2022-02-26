@@ -6,4 +6,5 @@ func _ready():
 
 func _on_BoutonJouer_pressed():
 	get_tree().change_scene("res://scene/ConnexionMenu.tscn")
+	OS.
 

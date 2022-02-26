@@ -55,3 +55,43 @@ func _serveur_deconnecte():
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.MENU
 	
 	get_tree().change_scene("res://scene/ConnexionMenu.tscn")
+
+
+signal _data_loaded()
+signal _data_saved(is_error)
+
+const SAVE_PATH = "user://datas.cfg"
+
+var config_file = ConfigFile.new()
+var data = {
+	pseudo = ""
+}
+
+func load_datas():
+	var result = config_file.load(SAVE_PATH)
+	
+	if not result == OK:
+		print("Failed loading datas file. Error code is %s" % result)
+		return
+	
+	
+	for key in data.keys(): 
+		data[key] = config_file.get_value("datas", key, data[key])
+	
+	print("loaded data : ", JSON.print(data, "\t"))
+	emit_signal("_data_loaded")
+
+func save_datas():
+	for key in data.keys():
+		config_file.set_value("datas", key, data[key])
+#			print("saved datas: ", JSON.print(other_datas, "\t"))
+	
+	var result = config_file.save(SAVE_PATH)
+	
+	if not result == OK:
+		printerr("Sauvegarde impossible")
+		emit_signal("_data_saved", true)
+	
+	else:
+		print("saved")
+		emit_signal("_data_saved", false)
