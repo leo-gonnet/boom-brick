@@ -28,7 +28,7 @@ remotesync func nouvelle_partie():
 	for bombe in $Monde/Bombes.get_children():
 		bombe.queue_free()
 	
-	$Monde/Joueurs.cache_toutes_les_instances_joueurs()
+	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()
 	
 	if Global.is_server:
 		noeud_joueur.position = $Monde/PointsApparition/Node2D.position
@@ -38,6 +38,7 @@ remotesync func nouvelle_partie():
 	$CanvasLayer/AffichageTeteHaute/ControleMobiles.hide()
 	$CanvasLayer/AffichageTeteHaute/ControleMobiles/PoseBombeBouton.set_process_input(false)
 	$CanvasLayer/AffichageTeteHaute/ControleMobiles/Joystick.set_process_input(false)
+	$CanvasLayer/AffichageTeteHaute/ControleMobiles/Joystick.reset_joy()
 	
 	$Monde.charge_carte($Monde.carte_initiale)
 

@@ -25,8 +25,11 @@ var max_player: int
 
 signal joueur_enregistrer(id, infos)
 
+var sprite: Sprite
 
 func _ready():
+	print(Vector2(0, 1).angle())
+	
 	randomize()
 	
 	EchangesReseau.pairENet.connect("peer_connected", self, "_nouveau_connecte")

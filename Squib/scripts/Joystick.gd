@@ -1,4 +1,4 @@
-extends TextureRect
+extends Control
 
 
 var touch_index: int = -1
@@ -9,6 +9,10 @@ export var texture_gauche: Texture
 export var texture_droite: Texture
 export var texture_haut: Texture
 export var texture_bas: Texture
+export var texture_haut_gauche: Texture
+export var texture_haut_droite: Texture
+export var texture_bas_gauche: Texture
+export var texture_bas_droite: Texture
 
 
 
@@ -62,30 +66,50 @@ func _input(event):
 			
 			get_tree().set_input_as_handled()
 
+func reset_joy():
+	touch_index = -1
+	set_deplacement(0)
+
 
 func set_deplacement(button_touched: int):
 	match button_touched:
 		0:
-			texture = texture_none
+			$Joystick.texture = texture_none
 			deplacement = Vector2.ZERO
 		
 		1:
-			texture = texture_haut
+			$Joystick.texture = texture_haut
 			deplacement = Vector2(0, -1)
 		
 		2:
-			texture = texture_droite
-			deplacement = Vector2(1, 0)
+			$Joystick.texture = texture_haut_droite
+			deplacement = Vector2(1, -1).normalized()
 		
 		3:
-			texture = texture_bas
-			deplacement = Vector2(0, 1)
+			$Joystick.texture = texture_droite
+			deplacement = Vector2(1, 0)
 		
 		4:
-			texture = texture_gauche
+			$Joystick.texture = texture_bas_droite
+			deplacement = Vector2(1, 1).normalized()
+		
+		5:
+			$Joystick.texture = texture_bas
+			deplacement = Vector2(0, 1)
+		
+		6:
+			$Joystick.texture = texture_bas_gauche
+			deplacement = Vector2(-1, 1).normalized()
+		
+		7:
+			$Joystick.texture = texture_gauche
 			deplacement = Vector2(-1, 0)
+		
+		8:
+			$Joystick.texture = texture_haut_gauche
+			deplacement = Vector2(-1, -1).normalized()
 
-#Retourne un bouton entre 0 (pas de bouton) et 4 (d'abord haut puis tourne clockwise jusqu'à gauche)
+#Retourne un bouton entre 0 (pas de bouton) et 8 (d'abord haut puis tourne clockwise jusqu'à haut gauche)
 func get_button_touched(touch_position: Vector2) -> int:
 	#Entre 0 et 1
 	var relative_pos = (touch_position - rect_position) / (rect_size.x * get_global_transform_with_canvas().get_scale().x)
@@ -93,18 +117,30 @@ func get_button_touched(touch_position: Vector2) -> int:
 	if relative_pos.x > 0 and relative_pos.x < 1 and relative_pos.y > 0 and relative_pos.y < 1:
 		if relative_pos.x < 0.33:
 			if relative_pos.y > 0.33 and relative_pos.y < 0.66:
-				return 4
+				return 7
+			
+			elif relative_pos.y < 0.33:
+				return 8
+			
+			else:
+				return 6
 		
 		elif relative_pos.x > 0.66:
 			if relative_pos.y > 0.33 and relative_pos.y < 0.66:
+				return 3
+			
+			elif relative_pos.y < 0.33:
 				return 2
+			
+			else:
+				return 4
 		
 		else:
 			if relative_pos.y < 0.33:
 				return 1
 			
 			elif relative_pos.y > 0.66:
-				return 3
+				return 5
 			
 			else:
 				if relative_pos.x > relative_pos.y:
@@ -112,13 +148,13 @@ func get_button_touched(touch_position: Vector2) -> int:
 						return 1
 					
 					else:
-						return 2
+						return 3
 				
 				else:
 					if 1 - relative_pos.x > relative_pos.y:
-						return 4
+						return 7
 					
 					else:
-						return 3
+						return 5
 	
 	return 0
