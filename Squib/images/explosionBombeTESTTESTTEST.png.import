@@ -2,15 +2,15 @@
 
 importer="texture"
 type="StreamTexture"
-path="res://.import/explosionBombeCentreGD.png-f7f7c28322ced0364daea02f7fc0a1d0.stex"
+path="res://.import/explosionBombeTESTTESTTEST.png-98efbedf7cc427a097b398892784883e.stex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://images/explosionBombeCentreGD.png"
-dest_files=[ "res://.import/explosionBombeCentreGD.png-f7f7c28322ced0364daea02f7fc0a1d0.stex" ]
+source_file="res://images/explosionBombeTESTTESTTEST.png"
+dest_files=[ "res://.import/explosionBombeTESTTESTTEST.png-98efbedf7cc427a097b398892784883e.stex" ]
 
 [params]
 

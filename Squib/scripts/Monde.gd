@@ -51,7 +51,7 @@ func bombe_explose(bombe: KinematicBody2D):
 					rpc("ajoute_texture_explosion_bombe", bombe.name, (distance-1) * direction * 32, direction.angle(), 7)
 				
 				#On ajoute la texture de fin d'explosion
-				rpc("ajoute_texture_explosion_bombe", bombe.name, distance * direction * 32, direction.angle(), 21)
+				rpc("ajoute_texture_explosion_bombe", bombe.name, distance * direction * 32, direction.angle(), 14)
 				
 				rpc_id(bombe.poseur_id, "ajoute_rayon_bombe_joueur", bombe.poseur_id)
 				
@@ -65,7 +65,7 @@ func bombe_explose(bombe: KinematicBody2D):
 					
 					if distance > 1:
 						#La fin de l'explosion avant la bombe
-						rpc("ajoute_texture_explosion_bombe", bombe.name, (distance-1) * direction * 32, direction.angle(), 21)
+						rpc("ajoute_texture_explosion_bombe", bombe.name, (distance-1) * direction * 32, direction.angle(), 14)
 					
 					break #Si y'a une bombe sur le chemin, plus de propagation de l'explosion dans cette direction
 				
@@ -75,7 +75,7 @@ func bombe_explose(bombe: KinematicBody2D):
 				
 				#Si on est arrivé à la fin de l'explosion mais que c'est de l'air on met la fin de l'explosion
 				if distance == bombe.rayon_explosion:
-					rpc("ajoute_texture_explosion_bombe", bombe.name, distance * direction * 32, direction.angle(), 21)
+					rpc("ajoute_texture_explosion_bombe", bombe.name, distance * direction * 32, direction.angle(), 14)
 				
 				continue #Si c'est de l'air on va voir la distance d'après
 			
@@ -83,7 +83,7 @@ func bombe_explose(bombe: KinematicBody2D):
 			else: #mur pas cassable
 				if distance > 1:
 					#La fin de l'explosion avant le mur pas cassable
-					rpc("ajoute_texture_explosion_bombe", bombe.name, (distance-1) * direction * 32, direction.angle(), 21)
+					rpc("ajoute_texture_explosion_bombe", bombe.name, (distance-1) * direction * 32, direction.angle(), 14)
 				
 				break #Si c'est pas de l'air, plus de propagation de l'explosion dans cette direction
 
@@ -132,7 +132,7 @@ remotesync func ajoute_texture_explosion_bombe(nom_bombe, position, rotation, st
 	cocacola.hframes = 7
 	cocacola.vframes = 5
 	
-	bombe.get_node("Tween").interpolate_property(cocacola, "frame", start_frame, start_frame + 6, 1)
+	bombe.get_node("Tween").interpolate_property(cocacola, "frame", start_frame, start_frame + 6, 0.2)
 
 remotesync func start_bombe_animation(nom_bombe):
 	bombes.get_node(nom_bombe).get_node("Tween").start()
