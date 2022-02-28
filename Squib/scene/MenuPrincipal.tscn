@@ -79,6 +79,7 @@ var current_lineedit_to_fill: LineEdit
 onready var screen_height = ProjectSettings.get_setting(\"display/window/size/height\")
 var actual_resolution
 
+
 func _ready():
 	set_process(false)
 	hide()
@@ -98,7 +99,6 @@ func set_entry(line_edit: LineEdit):
 func _process(delta):
 	actual_resolution = OS.get_window_size()
 	rect_size.y = start_height - OS.get_virtual_keyboard_height() * screen_height / actual_resolution.y
-
 
 
 func _on_Button_pressed():
@@ -169,6 +169,9 @@ margin_top = -315.661
 margin_right = -39.64
 margin_bottom = -211.661
 rect_pivot_offset = Vector2( 187.494, 46.4665 )
+focus_neighbour_right = NodePath("../BoutonJouer")
+focus_neighbour_bottom = NodePath("../BoutonJouer")
+focus_next = NodePath("../BoutonJouer")
 align = 1
 placeholder_text = "Pseudo"
 placeholder_alpha = 0.45

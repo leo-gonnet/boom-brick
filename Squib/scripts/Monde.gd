@@ -33,7 +33,7 @@ func bombe_explose(bombe: KinematicBody2D):
 	var coordonnees_bombe := Vector2(int(coordonnees_chaine_de_caractere[0]), int(coordonnees_chaine_de_caractere[1]))
 	var tween: Tween = bombe.get_node("Tween")
 	
-	print("Bombe explose : ", bombe.name)
+#	print("Bombe explose : ", bombe.name)
 	
 	rpc("cache_bombe", bombe.name)
 	rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 0)
@@ -69,6 +69,17 @@ func bombe_explose(bombe: KinematicBody2D):
 					
 					break #Si y'a une bombe sur le chemin, plus de propagation de l'explosion dans cette direction
 				
+				
+				if Global.etat_de_jeu in [Global.ETATS_DE_JEU.EN_JEU, Global.ETATS_DE_JEU.SPECTATEUR]:
+					for noeud_collision in bombe.get_node(str(direction.x * distance) + "," + str(direction.y * distance)).get_overlapping_bodies():
+						if noeud_collision.name.is_valid_integer():
+							print(noeud_collision, " explose !")
+							
+							rpc("mort_de_joueur", int(noeud_collision.name))
+							
+							$Joueurs.test_si_reste_joueur()
+				
+				
 				if distance > 1:
 					#Si il y a une texture avant, on la met comme non-fin d'explosion
 					rpc("ajoute_texture_explosion_bombe", bombe.name, (distance-1) * direction * 32, direction.angle(), 7)
@@ -90,15 +101,6 @@ func bombe_explose(bombe: KinematicBody2D):
 	
 	#Un test pour verifier que toutes les textures soient instanciées/un timer serait pas de trop (cf latence)
 	rpc("start_bombe_animation", bombe.name)
-	
-	if Global.etat_de_jeu in [Global.ETATS_DE_JEU.EN_JEU, Global.ETATS_DE_JEU.SPECTATEUR]:
-		for noeud_collision in bombe.get_node("DetectPlayerArea2D").get_overlapping_bodies():
-			if noeud_collision.name.is_valid_integer():
-				print(noeud_collision, " explose !")
-				
-				rpc("mort_de_joueur", int(noeud_collision.name))
-				
-				$Joueurs.test_si_reste_joueur()
 
 remotesync func mort_de_joueur(id: int):
 	$Joueurs.get_node(str(id)).hide()
@@ -108,8 +110,14 @@ remotesync func supprime_tuile(cordonnees: Vector2):
 	murs.set_cellv(cordonnees, -1)
 
 remotesync func ajoute_rayon_bombe_joueur(id: int):
-	if randf() > 0.8:
+#	print("Une chance de plus de rayon")
+	
+	if randf() > 0.9:
+#		print("Reussi !")
 		$Joueurs.get_node(str(id)).rayon_de_bombes += 1
+	
+#	else:
+#		print("Rate...")
 
 remotesync func cache_bombe(nom_bombe):
 	var bombe = bombes.get_node(nom_bombe)

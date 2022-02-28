@@ -44,11 +44,11 @@ one_way_collision = true
 wait_time = 2.0
 one_shot = true
 
-[node name="DetectPlayerArea2D" type="Area2D" parent="."]
+[node name="0,0" type="Area2D" parent="."]
 collision_layer = 0
 monitorable = false
 
-[node name="CollisionShape2D9" type="CollisionShape2D" parent="DetectPlayerArea2D"]
+[node name="CollisionShape2D9" type="CollisionShape2D" parent="0,0"]
 shape = SubResource( 5 )
 
 [connection signal="tween_all_completed" from="Tween" to="." method="_on_Tween_tween_all_completed"]
