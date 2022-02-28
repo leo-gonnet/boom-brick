@@ -17,3 +17,4 @@ func _on_BoutonJouer_pressed():
 	
 	else:
 		$AnimationPlayer.play("secouemoilapince")
+

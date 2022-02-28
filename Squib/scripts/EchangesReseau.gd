@@ -40,6 +40,13 @@ func creation_de_serveur(port: int, max_player: int):
 	
 	return reponse
 
+
+func refuse_nouvelles_connections():
+	pairENet.refuse_new_connections = true
+
+func accepte_nouvelles_connections():
+	pairENet.refuse_new_connections = false
+
 #Ferme le pair
 func ferme_le_pairENet():
 	print("Fermeture de la connexion ENet")

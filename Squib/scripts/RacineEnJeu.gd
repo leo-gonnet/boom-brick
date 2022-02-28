@@ -16,35 +16,38 @@ func _ready():
 	nouvelle_partie()
 
 remotesync func nouvelle_partie():
-	print("On remet tout à zéro en vue de novuelle partie")
+	print()
+	print("On remet tout à zéro en vue de nouvelle partie")
 	
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_ATTENTE
 	
 	if Global.is_server:
 		bouton_lancement.show()
+		print("Accepte les nouvelles connexions")
+		EchangesReseau.accepte_nouvelles_connections()
+	
 	else:
 		bouton_lancement.hide()
 	
-	for bombe in $Monde/Bombes.get_children():
-		bombe.queue_free()
 	
-	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()
 	
-	if Global.is_server:
-		noeud_joueur.position = $Monde/PointsApparition/Node2D.position
-	else:
-		noeud_joueur.position = $Monde/PointsApparition/Node2D2.position
+	noeud_joueur.rayon_de_bombes = 1
 	
 	$CanvasLayer/AffichageTeteHaute/ControleMobiles.hide()
 	$CanvasLayer/AffichageTeteHaute/ControleMobiles/PoseBombeBouton.set_process_input(false)
 	$CanvasLayer/AffichageTeteHaute/ControleMobiles/Joystick.set_process_input(false)
 	$CanvasLayer/AffichageTeteHaute/ControleMobiles/Joystick.reset_joy()
 	
-	$Monde.charge_carte($Monde.carte_initiale)
 
 #Appelé sur le servuer
 func _on_BoutonLancementDePartie_pressed():
+	
+	print()
 	print("Lancement de la partie")
+	
+	EchangesReseau.refuse_nouvelles_connections()
+	
+	print("Refuse les nouvelles connexions")
 	
 	Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_JEU
 	
@@ -55,6 +58,9 @@ func _on_BoutonLancementDePartie_pressed():
 	noeud_joueur.position = $Monde/PointsApparition/Node2D.position
 	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()
 	
+	for bombe in $Monde/Bombes.get_children():
+		bombe.queue_free()
+	$Monde.charge_carte($Monde.carte_initiale)
 	
 	bouton_lancement.hide()
 	
@@ -71,3 +77,7 @@ remote func partie_lancee():
 	
 	noeud_joueur.position = $Monde/PointsApparition/Node2D2.position
 	$Monde/Joueurs.affiche_toutes_les_instances_joueurs()
+	
+	for bombe in $Monde/Bombes.get_children():
+		bombe.queue_free()
+	$Monde.charge_carte($Monde.carte_initiale)

@@ -1,6 +1,6 @@
 extends Node
 
-const UDP_BROADCAST_FREQUENCY = 3
+const UDP_BROADCAST_FREQUENCY = 2
 
 var udp_network: PacketPeerUDP
 var broadcasting_udp_port: int = 1507
@@ -12,8 +12,9 @@ var timer: Timer
 
 var is_on_menu: bool
 
+#[IP, port]
 var SERVERS_TO_SCAN = [
-	
+	["aaazilla.freeboxos.fr", 25564]
 ]
 
 ############################## Signals ##############################
@@ -85,8 +86,8 @@ func broadcast_for_lan():
 	send_udp_string("255.255.255.255", broadcasting_udp_port, "looking for lan")
 	print(".............................................Broadcasted : looking for lan at 255.255.255.255:", broadcasting_udp_port)
 	
-	for server in SERVERS_TO_SCAN:
-		send_udp_string(server, broadcasting_udp_port, "looking for lan")
+	for server_port in SERVERS_TO_SCAN:
+		send_udp_string(server_port[0], server_port[1], "looking for lan")
 		print(".............................................Broadcasted : looking for lan at ...:", broadcasting_udp_port)
 
 ############################## IF GOT PACKET ##############################
@@ -109,7 +110,7 @@ func _process(_delta):
 			var server_name = "Partie de " + Global.pseudo
 			var server_version = Global.version
 			var server_port = str(Global.server_port)
-			var server_in_lobby = str(Global.ETATS_DE_JEU.EN_ATTENTE)
+			var server_in_lobby = str(Global.etat_de_jeu == Global.ETATS_DE_JEU.EN_ATTENTE)
 			var max_player = str(Global.max_player)
 			var player_count = str(len(Global.infos_joueurs))
 			
@@ -128,6 +129,7 @@ func _process(_delta):
 			var packet_array = packet_string.split(",")
 			
 			if packet_array.size() == 7:
+				print(".............................................To be shown on list")
 				#Received server infos !
 				#Emit call with all infos, and add the ip of remote in there
 				emit_signal("received_lan_server_broadcast", [packet_array[0], packet_array[1], packet_array[2], packet_array[3], ip, packet_array[4], packet_array[5], packet_array[6]])

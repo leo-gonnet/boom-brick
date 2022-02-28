@@ -14,6 +14,7 @@ onready var noeud_ecran_de_chargement: ColorRect = get_node(chemin_noeud_ecran_d
 
 func _ready():
 	var udp_error = Udplan.start_listen_for_LAN()
+	
 	if udp_error == OK:
 		lan_no_party_label_node.get_node("AnimationPlayer").play("looking")
 		print("Scanning okay")

@@ -14,7 +14,7 @@ collision_layer = 2
 collision_mask = 3
 script = ExtResource( 2 )
 
-[node name="textures" type="Sprite" parent="."]
+[node name="texture" type="Sprite" parent="."]
 texture = ExtResource( 1 )
 region_enabled = true
 region_rect = Rect2( 128, 0, 32, 32 )
@@ -48,28 +48,7 @@ one_shot = true
 collision_layer = 0
 monitorable = false
 
-[node name="CollisionShape2D5" type="CollisionShape2D" parent="DetectPlayerArea2D"]
-position = Vector2( 32, 0 )
-scale = Vector2( 1.01, 1.01 )
-shape = SubResource( 5 )
-
-[node name="CollisionShape2D6" type="CollisionShape2D" parent="DetectPlayerArea2D"]
-position = Vector2( -32, 0 )
-scale = Vector2( 1.01, 1.01 )
-shape = SubResource( 5 )
-
-[node name="CollisionShape2D7" type="CollisionShape2D" parent="DetectPlayerArea2D"]
-position = Vector2( 0, 32 )
-scale = Vector2( 1.01, 1.01 )
-shape = SubResource( 5 )
-
-[node name="CollisionShape2D8" type="CollisionShape2D" parent="DetectPlayerArea2D"]
-position = Vector2( 0, -32 )
-scale = Vector2( 1.01, 1.01 )
-shape = SubResource( 5 )
-
 [node name="CollisionShape2D9" type="CollisionShape2D" parent="DetectPlayerArea2D"]
-scale = Vector2( 1.01, 1.01 )
 shape = SubResource( 5 )
 
 [connection signal="tween_all_completed" from="Tween" to="." method="_on_Tween_tween_all_completed"]

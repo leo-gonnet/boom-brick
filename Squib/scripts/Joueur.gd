@@ -2,6 +2,8 @@ extends KinematicBody2D
 
 var vitesse := 11000
 var direction: Vector2
+var rayon_de_bombes: int = 1
+
 
 #Quelques noeuds utiles
 onready var racine_en_jeu = get_node("/root/RacineEnJeu")
@@ -19,6 +21,7 @@ func _process(delta):
 	#Ne rien faire si on est pas en jeu
 	if not Global.etat_de_jeu == Global.ETATS_DE_JEU.EN_JEU:
 		rpc_unreliable("nouvelle_position", position)
+		rpc_unreliable("nouveau_mouvement", Vector2.ZERO)
 		return
 	
 	if Input.is_action_just_pressed("pose_bombe"):
@@ -36,19 +39,10 @@ func pose_bombe():
 	var coordonnees = murs.world_to_map(position)
 	
 	#Vérifie qu'il n'y ai pas déja une bombe
-	if not bombes.has_node(str(coordonnees.x) + "," + str(coordonnees)):
-		var bombe_instance: KinematicBody2D = ressource_bombe.instance()
+	if not bombes.has_node(str(coordonnees.x) + "," + str(coordonnees.y)):
+		print("Nouvelle bombe en ", coordonnees)
 		
-		bombes.add_child(bombe_instance)
-		bombe_instance.name = str(coordonnees.x) + "," + str(coordonnees.y)
-		bombe_instance.position = coordonnees * murs.cell_size + murs.cell_size / 2
-		
-		bombe_instance.get_node("TimerAvantExplosion").connect("timeout", monde, "bombe_explose", [bombe_instance])
-		bombe_instance.get_node("TimerAvantExplosion").start()
-		
-		print("Nouvelle bombe en ", coordonnees, " en position globale : ", bombe_instance.position)
-		
-		monde.rpc("bombe_posee", coordonnees)
+		monde.rpc("bombe_posee", coordonnees, rayon_de_bombes, EchangesReseau.pairENet_id)
 
 
 func mettre_a_jour_la_direction():

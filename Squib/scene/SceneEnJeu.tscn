@@ -267,8 +267,8 @@ texture_haut = ExtResource( 14 )
 texture_bas = ExtResource( 8 )
 texture_haut_gauche = ExtResource( 20 )
 texture_haut_droite = ExtResource( 21 )
-texture_bas_gauche = ExtResource( 22 )
-texture_bas_droite = ExtResource( 19 )
+texture_bas_gauche = ExtResource( 19 )
+texture_bas_droite = ExtResource( 22 )
 
 [node name="Joystick" type="TextureRect" parent="CanvasLayer/AffichageTeteHaute/ControleMobiles/Joystick"]
 modulate = Color( 0.196078, 0.196078, 0.196078, 1 )

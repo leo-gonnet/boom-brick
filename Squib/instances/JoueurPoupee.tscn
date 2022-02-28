@@ -1,4 +1,4 @@
-[gd_scene load_steps=4 format=2]
+[gd_scene load_steps=5 format=2]
 
 [ext_resource path="res://images/dot.png" type="Texture" id=1]
 [ext_resource path="res://scripts/JoueurPoupee.gd" type="Script" id=2]
@@ -6,8 +6,20 @@
 [sub_resource type="CircleShape2D" id=2]
 radius = 15.5
 
+[sub_resource type="GDScript" id=3]
+script/source = "extends Label
+
+
+
+onready var joueur: KinematicBody2D = get_parent().get_parent()
+onready var offset = rect_position + rect_size / 2
+
+
+func _process(delta):
+	rect_position = joueur.get_global_transform_with_canvas().origin - rect_size / 2 + offset
+"
+
 [node name="Joueur" type="KinematicBody2D"]
-position = Vector2( 48, 16 )
 collision_mask = 2
 script = ExtResource( 2 )
 
@@ -18,10 +30,14 @@ texture = ExtResource( 1 )
 scale = Vector2( 1.03, 1.03 )
 shape = SubResource( 2 )
 
-[node name="Label" type="Label" parent="."]
-margin_left = -158.0
-margin_top = -37.0
-margin_right = 164.0
-margin_bottom = -17.0
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="Label" type="Label" parent="CanvasLayer"]
+margin_left = -170.571
+margin_top = -41.6017
+margin_right = 178.429
+margin_bottom = -21.6017
 text = "lelelastreet"
 align = 1
+clip_text = true
+script = SubResource( 3 )

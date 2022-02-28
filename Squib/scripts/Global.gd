@@ -46,6 +46,8 @@ remote func enregistrer_joueur(infos):
 	var id = get_tree().get_rpc_sender_id()
 	infos_joueurs[id] = infos
 	
+	print("Nouveau enregistré : ", id, ", ", infos)
+	
 	emit_signal("joueur_enregistrer", id, infos)
 
 func _nouveau_deconnecte(id: int):
@@ -78,7 +80,6 @@ func load_datas():
 		emit_signal("_data_loaded", false)
 		return
 	
-	
 	for key in data.keys(): 
 		data[key] = config_file.get_value("datas", key, data[key])
 	
@@ -88,7 +89,6 @@ func load_datas():
 func save_datas():
 	for key in data.keys():
 		config_file.set_value("datas", key, data[key])
-#			print("saved datas: ", JSON.print(other_datas, "\t"))
 	
 	var result = config_file.save(SAVE_PATH)
 	
