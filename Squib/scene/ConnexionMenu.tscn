@@ -1,8 +1,7 @@
-[gd_scene load_steps=5 format=2]
+[gd_scene load_steps=4 format=2]
 
 [ext_resource path="res://scripts/RacineConnexionMenu.gd" type="Script" id=1]
 [ext_resource path="res://images/MenuPrincipal.png" type="Texture" id=2]
-[ext_resource path="res://scripts/LineEditVposAdapt.gd" type="Script" id=3]
 [ext_resource path="res://images/panneau3.png" type="Texture" id=4]
 
 [node name="RacineConnexionMenu" type="Control"]
@@ -63,8 +62,6 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 text = "127.0.0.1"
 align = 1
-script = ExtResource( 3 )
-node_to_move_path = NodePath("../../../..")
 
 [node name="BoutonRejoindre" type="Button" parent="Control/Possibilites"]
 margin_top = 85.0

@@ -10,6 +10,7 @@ onready var noeud_joueur: KinematicBody2D = get_node(noeud_joueur_chemin)
 
 
 func _ready():
+	#Gere les flux de joeuurs
 	Global.connect("joueur_enregistrer", self, "ajoute_joueur")
 	EchangesReseau.pairENet.connect("peer_disconnected", self, "supprime_joueur")
 
@@ -37,15 +38,26 @@ func ajoute_joueur(id: int, infos: Dictionary):
 		nouveau_joueur_instance.hide()
 
 
+func cache_joueur(id):
+	var noeud_joueur = get_node(str(id))
+	noeud_joueur.hide()
+	
+	if noeud_joueur.has_node("CanvasLayer/Label"):
+		noeud_joueur.get_node("CanvasLayer/Label").hide()
+
 func affiche_toutes_les_instances_joueurs():
 	for noeud in get_children():
 		noeud.show()
+		if noeud.has_node("CanvasLayer/Label"):
+			noeud.get_node("CanvasLayer/Label").show()
 
 func cache_toutes_les_instances_joueurs():
 	for noeud in get_children():
 		noeud.hide()
+		if noeud.has_node("CanvasLayer/Label"):
+			noeud.get_node("CanvasLayer/Label").hide()
 
-
+#Test si la partie est fini
 func test_si_reste_joueur():
 	print("Est ce qu'il reste du monde ?")
 	

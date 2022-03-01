@@ -4,6 +4,7 @@ extends Node
 var version = "alpha_beta"
 
 
+#Les états de jeux possible
 enum ETATS_DE_JEU { MENU, CONNEXION, CHARGEMENT, EN_ATTENTE, SPECTATEUR, EN_JEU, FIN_DE_JEU }
 var etat_de_jeu = ETATS_DE_JEU.MENU
 
@@ -11,25 +12,23 @@ var ETATS_DE_JEU_NON_EN_JEU = [ETATS_DE_JEU.MENU, ETATS_DE_JEU.CONNEXION, ETATS_
 
 
 #Liste des joueurs et toutes leurs infos
-#ex: { 1: { pseudo: "Gorg", en_vie: true } }
+#ex: { 1: { pseudo: "Gorg" } }
 var infos_joueurs = {}
 
 #Variables du joueur
 var pseudo: String = "Robert"
 
+#Paramètres utilisés chez le serveur
 var is_server: bool = false
 var server_id: int
-#port pour l'instance Enet
 var server_port: int
 var max_player: int
 
+#Signal envoyé lorque les donnees d'un pair se connectant est recu
 signal joueur_enregistrer(id, infos)
 
-var sprite: Sprite
 
 func _ready():
-	print(Vector2(0, 1).angle())
-	
 	randomize()
 	
 	EchangesReseau.pairENet.connect("peer_connected", self, "_nouveau_connecte")
@@ -80,7 +79,7 @@ func load_datas():
 		emit_signal("_data_loaded", false)
 		return
 	
-	for key in data.keys(): 
+	for key in data.keys():
 		data[key] = config_file.get_value("datas", key, data[key])
 	
 	print("loaded data : ", JSON.print(data, "\t"))

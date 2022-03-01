@@ -13,12 +13,17 @@ onready var noeud_ecran_de_chargement: ColorRect = get_node(chemin_noeud_ecran_d
 
 
 func _ready():
+	#On ecoute pour voir si y'a des reponses de serveurs en LAN
 	var udp_error = Udplan.start_listen_for_LAN()
 	
 	if udp_error == OK:
+		#Affiche l'animation de detection de partie
+		
 		lan_no_party_label_node.get_node("AnimationPlayer").play("looking")
 		print("Scanning okay")
 	else:
+		#Le port est deja utilise... (mais il arrive que ca marche quand meme
+		
 		printerr("Impossible de scanner le réseau local")
 		lan_no_party_label_node.text = "Impossible de scanner le réseau local..."
 	
@@ -27,6 +32,7 @@ func _ready():
 	get_tree().connect("connected_to_server", self, "_on_connected")
 	get_tree().connect("connection_failed", self, "failed_connecting")
 	
+	#On envoie des demandes de LAN en masse
 	Udplan.start_broadcasting_for_lan()
 	
 	#Set timer to clear lan connection buttons
@@ -94,12 +100,6 @@ func clean_lan_server_list():
 		lan_no_party_label_node.show()
 
 
-
-
-
-
-
-
 ##################################  REJOINDRE PARTIE  ##################################
 
 #Quand on se connecte à une IP
@@ -140,6 +140,8 @@ func _on_connected():
 	print("Connexion réussi !")
 	
 	Global.infos_joueurs = { EchangesReseau.pairENet_id: { pseudo = Global.pseudo } }
+	
+	#Plus besoin des merdouilles de LAN
 	Udplan.stop_broadcasting_for_lan()
 	Udplan.stop_listen_for_LAN()
 	

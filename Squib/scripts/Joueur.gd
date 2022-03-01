@@ -2,6 +2,7 @@ extends KinematicBody2D
 
 var vitesse := 11000
 var direction: Vector2
+var dernier_mouvement: Vector2
 var rayon_de_bombes: int = 1
 
 
@@ -31,8 +32,11 @@ func _process(delta):
 	mettre_a_jour_la_direction()
 	move_and_slide(direction * vitesse * delta)
 	
+	#Met a jour le pair distant
 	rpc_unreliable("nouvelle_position", position)
-	rpc_unreliable("nouveau_mouvement", direction * vitesse)
+	if direction * vitesse != dernier_mouvement:
+		dernier_mouvement = direction * vitesse
+		rpc("nouveau_mouvement", direction * vitesse)
 
 func pose_bombe():
 	#Coordonnes tuile sous joueurs

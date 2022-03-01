@@ -70,7 +70,7 @@ func reset_joy():
 	touch_index = -1
 	set_deplacement(0)
 
-
+#Change le deplacement en fonction de l'index du bouton touche
 func set_deplacement(button_touched: int):
 	match button_touched:
 		0:
@@ -115,46 +115,66 @@ func get_button_touched(touch_position: Vector2) -> int:
 	var relative_pos = (touch_position - rect_position) / (rect_size.x * get_global_transform_with_canvas().get_scale().x)
 	
 	if relative_pos.x > 0 and relative_pos.x < 1 and relative_pos.y > 0 and relative_pos.y < 1:
+		#Dans le bouton
+		
 		if relative_pos.x < 0.33:
+			#Partie droite du bouton
+			
 			if relative_pos.y > 0.33 and relative_pos.y < 0.66:
+				#Centre droit
 				return 7
 			
 			elif relative_pos.y < 0.33:
+				#Bas droite
 				return 8
 			
 			else:
+				#Haut droit
 				return 6
 		
 		elif relative_pos.x > 0.66:
+			#Partie gauche du bouton
 			if relative_pos.y > 0.33 and relative_pos.y < 0.66:
+				#Centre gauche
 				return 3
 			
 			elif relative_pos.y < 0.33:
+				#Bas gauche
 				return 2
 			
 			else:
+				#Haut gauche
 				return 4
 		
 		else:
+			#Au centre vertical du bouton
 			if relative_pos.y < 0.33:
+				#Centre haut
 				return 1
 			
 			elif relative_pos.y > 0.66:
+				#Centre bas
 				return 5
 			
 			else:
+				#Centre milieu, le plus comliqué
+				
 				if relative_pos.x > relative_pos.y:
 					if 1 - relative_pos.x > relative_pos.y:
+						#Centre triangle haut
 						return 1
 					
 					else:
+						#Centre triangle gauche
 						return 3
 				
 				else:
 					if 1 - relative_pos.x > relative_pos.y:
+						#Centre triangle droit
 						return 7
 					
 					else:
+						#Centre triangle bas
 						return 5
 	
 	return 0

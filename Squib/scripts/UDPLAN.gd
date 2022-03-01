@@ -1,5 +1,6 @@
 extends Node
 
+#La période d'emission de demande de LAN
 const UDP_BROADCAST_FREQUENCY = 2
 
 var udp_network: PacketPeerUDP
@@ -14,12 +15,12 @@ var is_on_menu: bool
 
 #[IP, port]
 var SERVERS_TO_SCAN = [
-	["aaazilla.freeboxos.fr", 25564]
+	
 ]
 
 ############################## Signals ##############################
 
-#Received a server info
+#Emis lors d'une reponse d'un serveur
 signal received_lan_server_broadcast(full_server_details)
 
 #full_server_details = [

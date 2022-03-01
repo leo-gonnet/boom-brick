@@ -1,9 +1,12 @@
 extends Node
 
+
+
 export var chemin_noeud_ecran_de_chargement: NodePath
 onready var noeud_ecran_de_chargement: ColorRect = get_node(chemin_noeud_ecran_de_chargement)
 export var chemin_noeud_saisie_ip: NodePath
 onready var noeud_saisie_ip: LineEdit = get_node(chemin_noeud_saisie_ip)
+
 
 func _ready():
 	#Connecte les évènements liés au pair ENet
@@ -68,13 +71,18 @@ func _on_BoutonHeberege_pressed():
 	if reponse == OK:
 		print("Serveur crée sur le port ", 16520, " avec ", 2, " joueurs maximum")
 		
+		#Enregistrement des donnees utiles
 		Global.is_server = true
+		
+		#id attriubee aleatoirement pour identifie les parties en LAN
 		Global.server_id = randi()
 		Global.server_port = 16520
 		Global.max_player = 2
 		
+		#Initialise la liste des joueurs
 		Global.infos_joueurs = { 1: { pseudo = Global.pseudo } }
 		
+		#necessaire pour envoyer les donnees de la partie en LAN
 		Udplan.start_listen_for_LAN()
 		
 		Global.etat_de_jeu = Global.ETATS_DE_JEU.EN_ATTENTE
