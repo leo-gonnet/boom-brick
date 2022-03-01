@@ -73,9 +73,9 @@ tracks/0/keys = {
 script/source = "extends ColorRect
 
 
-onready var last_keyboard_height: float = 0
 var current_lineedit_to_fill: LineEdit
 
+onready var last_keyboard_height: float = 0
 onready var screen_height = ProjectSettings.get_setting(\"display/window/size/height\")
 onready var last_resolution: Vector2
 

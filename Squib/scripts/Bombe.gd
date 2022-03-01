@@ -13,16 +13,30 @@ func set_rayon_explosion(nouveau_rayon: int):
 			var area: Area2D = Area2D.new()
 			var coll := CollisionShape2D.new()
 			
+			coll.disabled = true
+			area.monitorable = false
+			
+			area.collision_layer = 0
+			
+			area.connect("body_entered", self, "_on_joueur_touche")
+			
 			add_child(area)
 			area.add_child(coll)
 			
 			area.name = str(direction.x * distance) + "," + str(direction.y * distance)
+			coll.name = "CollisionShape2D"
 			
 			var shape := RectangleShape2D.new()
 			shape.extents = Vector2(14, 14)
 			coll.shape = shape
 			
 			area.position = distance * direction * 32
+
+
+func _on_joueur_touche(noeud_joueur):
+	print("Joueur touché par explosion : ", noeud_joueur.name)
+	get_parent().get_parent().rpc("mort_de_joueur", int(noeud_joueur.name))
+	get_parent().get_parent().get_node("Joueurs").test_si_reste_joueur()
 
 
 func _on_Tween_tween_all_completed():

@@ -41,6 +41,8 @@ func bombe_explose(bombe: KinematicBody2D):
 	rpc("cache_bombe", bombe.name)
 	rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 0)
 	
+	bombe.get_node("0,0").get_node("CollisionShape2D").disabled = false
+	
 	for direction in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		for distance in range(1, bombe.rayon_explosion+1):
 			var coordonne_a_tester = coordonnees_bombe + direction * distance
@@ -74,13 +76,16 @@ func bombe_explose(bombe: KinematicBody2D):
 				
 				
 				if Global.etat_de_jeu in [Global.ETATS_DE_JEU.EN_JEU, Global.ETATS_DE_JEU.SPECTATEUR]:
-					for noeud_collision in bombe.get_node(str(direction.x * distance) + "," + str(direction.y * distance)).get_overlapping_bodies():
-						if noeud_collision.name.is_valid_integer():
-							print(noeud_collision, " explose !")
-							
-							rpc("mort_de_joueur", int(noeud_collision.name))
-							
-							$Joueurs.test_si_reste_joueur()
+					#Active la zone de detection de joueurs
+					bombe.get_node(str(direction.x * distance) + "," + str(direction.y * distance)).get_node("CollisionShape2D").disabled = false
+					
+#					for noeud_collision in bombe.get_node(str(direction.x * distance) + "," + str(direction.y * distance)).get_overlapping_bodies():
+#						if noeud_collision.name.is_valid_integer():
+#							print(noeud_collision, " explose !")
+#
+#							rpc("mort_de_joueur", int(noeud_collision.name))
+#
+#							$Joueurs.test_si_reste_joueur()
 				
 				
 				if distance > 1:
