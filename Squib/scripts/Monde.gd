@@ -32,17 +32,24 @@ func bombe_explose(bombe: KinematicBody2D):
 	var coordonnees_chaine_de_caractere = bombe.name.split(",")
 	var coordonnees_bombe := Vector2(int(coordonnees_chaine_de_caractere[0]), int(coordonnees_chaine_de_caractere[1]))
 	var tween: Tween = bombe.get_node("Tween")
+	#Choix de la texture centrale lors de l'anim explosion
+	var orientation_tetxure_explosion_centre := []
 	
 #	print("Bombe explose : ", bombe.name)
 	
 	rpc("cache_bombe", bombe.name)
-	rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 0)
 	
 	for direction in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		
+		if murs.get_cellv(coordonnees_bombe + direction) == 1:
+			orientation_tetxure_explosion_centre.append(1)
+		else:
+			orientation_tetxure_explosion_centre.append(0)
+		
 		for distance in range(1, bombe.rayon_explosion+1):
 			var coordonne_a_tester = coordonnees_bombe + direction * distance
 			
-			### MUR CASSABLE ###
+			### SI LE MUR EST CASSABLE ###
 			if murs.get_cellv(coordonne_a_tester) == 0:
 				rpc("supprime_tuile", coordonne_a_tester)
 				
@@ -97,7 +104,49 @@ func bombe_explose(bombe: KinematicBody2D):
 					rpc("ajoute_texture_explosion_bombe", bombe.name, (distance-1) * direction * 32, direction.angle(), 14)
 				
 				break #Si c'est pas de l'air, plus de propagation de l'explosion dans cette direction
-
+	
+	#ajout de la texture centrale
+	var somme_orientation_texture_centrale = 0
+	for e in orientation_tetxure_explosion_centre:
+		somme_orientation_texture_centrale +=e
+	match somme_orientation_texture_centrale:
+		0: #si il y a 0 murs verts autour de la bombe
+			rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 0)
+		1:
+			if orientation_tetxure_explosion_centre[0] == 1:
+				rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI/2, 21)
+			elif orientation_tetxure_explosion_centre[1] == 1:
+				rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 3*PI/2, 21)
+			elif orientation_tetxure_explosion_centre[2] == 1:
+				rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI, 21)
+			else:
+				rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 21)
+		2:
+			if orientation_tetxure_explosion_centre[0] == 1:
+				if orientation_tetxure_explosion_centre[1] == 1: #0 et 1
+					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI/2, 7)
+				elif orientation_tetxure_explosion_centre[2] == 1: #0 et 2
+					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 3*PI/2, 28)
+				elif orientation_tetxure_explosion_centre[3] == 1: #0 et 3
+					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 28)
+			elif  orientation_tetxure_explosion_centre[1] == 1:
+				if orientation_tetxure_explosion_centre[2] == 1: #1 et 2
+					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI, 28)
+				elif orientation_tetxure_explosion_centre[3] == 1: #1 et 3
+					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI/2, 28)
+			else: # il ne reste que le cas (2 et 3) des murs verts
+					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 7)
+		3:
+			if orientation_tetxure_explosion_centre[0] == 0:
+				rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI, 14)
+			elif orientation_tetxure_explosion_centre[1] == 0:
+				rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 14)
+			elif orientation_tetxure_explosion_centre[2] == 0:
+				rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI/2, 14)
+			else:
+				rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 3*PI/2, 14)
+			
+		
 	
 	#Un test pour verifier que toutes les textures soient instanciées/un timer serait pas de trop (cf latence)
 	rpc("start_bombe_animation", bombe.name)
