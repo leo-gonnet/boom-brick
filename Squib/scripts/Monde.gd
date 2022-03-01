@@ -13,16 +13,19 @@ export var explosion_texture: Texture
 remotesync func bombe_posee(coordonnees: Vector2, rayon_de_bombes: int, poseur_id: int):
 	#Test normalement redondant
 	if not bombes.has_node(str(coordonnees.x) + "," + str(coordonnees.y)):
+		#On cree la bombe
 		var bombe_instance: KinematicBody2D = ressource_bombe.instance()
 		
 		bombes.add_child(bombe_instance)
 		bombe_instance.name = str(coordonnees.x) + "," + str(coordonnees.y)
 		bombe_instance.position = coordonnees * murs.cell_size + murs.cell_size / 2
 		
+		#Parametrs de la bombe
 		bombe_instance.set_rayon_explosion(rayon_de_bombes)
 		bombe_instance.poseur_id = poseur_id
 		
 		if Global.is_server:
+			#Les calculs de bombe sont fait sur le serveur
 			bombe_instance.get_node("TimerAvantExplosion").connect("timeout", self, "bombe_explose", [bombe_instance])
 			bombe_instance.get_node("TimerAvantExplosion").start()
 
@@ -102,13 +105,15 @@ func bombe_explose(bombe: KinematicBody2D):
 	#Un test pour verifier que toutes les textures soient instanciées/un timer serait pas de trop (cf latence)
 	rpc("start_bombe_animation", bombe.name)
 
+#Joueur mort
 remotesync func mort_de_joueur(id: int):
-	$Joueurs.get_node(str(id)).hide()
+	$Joueurs.cache_joueur(id)
 
-
+# Supprime une tuile dans les murs
 remotesync func supprime_tuile(cordonnees: Vector2):
 	murs.set_cellv(cordonnees, -1)
 
+#Si chanceux, le joueur a de meilleurs bombes
 remotesync func ajoute_rayon_bombe_joueur(id: int):
 #	print("Une chance de plus de rayon")
 	
@@ -119,6 +124,7 @@ remotesync func ajoute_rayon_bombe_joueur(id: int):
 #	else:
 #		print("Rate...")
 
+#Cache la bombe, mais laisse l'explosion
 remotesync func cache_bombe(nom_bombe):
 	var bombe = bombes.get_node(nom_bombe)
 	bombe.get_node("texture").hide()
@@ -127,6 +133,7 @@ remotesync func cache_bombe(nom_bombe):
 	bombe.get_node("CollisionShape2D3").disabled = true
 	bombe.get_node("CollisionShape2D4").disabled = true
 
+#Ajoute une texture comme enfant de la bombe
 remotesync func ajoute_texture_explosion_bombe(nom_bombe, position, rotation, start_frame):
 	var bombe = bombes.get_node(nom_bombe)
 	var cocacola = Sprite.new()
@@ -142,8 +149,11 @@ remotesync func ajoute_texture_explosion_bombe(nom_bombe, position, rotation, st
 	
 	bombe.get_node("Tween").interpolate_property(cocacola, "frame", start_frame, start_frame + 6, 0.2)
 
+#Lance l'animation d'explosion de la bombe
 remotesync func start_bombe_animation(nom_bombe):
 	bombes.get_node(nom_bombe).get_node("Tween").start()
+
+
 
 
 func genere_carte_en_dict():
