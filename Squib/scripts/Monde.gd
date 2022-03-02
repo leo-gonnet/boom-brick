@@ -134,14 +134,14 @@ func bombe_explose(bombe: KinematicBody2D):
 				if orientation_tetxure_explosion_centre[1] == 1: #0 et 1
 					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI/2, 7)
 				elif orientation_tetxure_explosion_centre[2] == 1: #0 et 2
-					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 3*PI/2, 28)
+					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI/2, 28)
 				elif orientation_tetxure_explosion_centre[3] == 1: #0 et 3
 					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 28)
 			elif  orientation_tetxure_explosion_centre[1] == 1:
 				if orientation_tetxure_explosion_centre[2] == 1: #1 et 2
 					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI, 28)
 				elif orientation_tetxure_explosion_centre[3] == 1: #1 et 3
-					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, PI/2, 28)
+					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 3*PI/2, 28)
 			else: # il ne reste que le cas (2 et 3) des murs verts
 					rpc("ajoute_texture_explosion_bombe", bombe.name, Vector2.ZERO, 0, 7)
 		3:

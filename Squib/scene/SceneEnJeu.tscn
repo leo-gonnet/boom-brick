@@ -22,7 +22,7 @@
 [ext_resource path="res://images/joysticks/joystick_haut_gauche.png" type="Texture" id=20]
 [ext_resource path="res://images/joysticks/joystick_haut_droite.png" type="Texture" id=21]
 [ext_resource path="res://images/joysticks/joystick_bas_droite.png" type="Texture" id=22]
-[ext_resource path="res://images/explosionBombeTESTTESTTEST.png" type="Texture" id=23]
+[ext_resource path="res://images/explosionBombe.png" type="Texture" id=23]
 
 [sub_resource type="TileSet" id=1]
 0/name = "Fond"
