@@ -16,6 +16,8 @@ Targets Android and PC (Linux first).
 ## Requirements
 
 - Godot **4.7.2** (standard build, not .NET) with its export templates.
+- Android builds: JDK 17 and the Android SDK (platform-tools, build-tools 36.1.0),
+  set in Godot's Editor Settings > Export > Android. A debug keystore is enough for now.
 
 ## Run
 
@@ -39,7 +41,8 @@ in `game/scenes/main/dev_flags.gd`.
 ## Build
 
 ```sh
-tools/build.sh Linux     # -> builds/linux/boom-brick.x86_64
+tools/build.sh Linux            # -> builds/linux/boom-brick.x86_64
+tools/build.sh Android debug    # -> builds/android/boom-brick.apk
 ```
 
 ## Code conventions

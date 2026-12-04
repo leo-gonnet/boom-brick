@@ -164,9 +164,9 @@ corner_radius_bottom_left = 12
 
 [sub_resource type="StyleBoxFlat" id="line_edit_normal"]
 content_margin_left = 16.0
-content_margin_top = 6.0
+content_margin_top = 10.0
 content_margin_right = 16.0
-content_margin_bottom = 6.0
+content_margin_bottom = 10.0
 bg_color = Color(0.98, 0.94, 0.82, 1)
 border_width_left = 3
 border_width_top = 3

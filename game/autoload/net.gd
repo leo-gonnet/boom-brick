@@ -273,6 +273,18 @@ func _rpc_end_match(results: Dictionary) -> void:
 	match_ended.emit()
 
 
+## Host only: sends the player list to every registered client that is still connected.
+## A plain .rpc() would also hit peers that are mid-disconnect and log ENet errors.
+func _broadcast_players() -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	for peer_id: int in multiplayer.get_peers():
+		if not players.has(peer_id):
+			continue
+		if enet != null and enet.get_peer(peer_id).get_state() != ENetPacketPeer.STATE_CONNECTED:
+			continue
+		_rpc_sync_players.rpc_id(peer_id, players, match_running)
+
+
 @rpc("authority", "call_remote", "reliable")
 func _rpc_sync_players(new_players: Dictionary, running: bool) -> void:
 	match_running = running
@@ -355,7 +367,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	_pending_joins.erase(peer_id)
 	players[peer_id] = {"name": player_name, "color": _first_free_color()}
 	_log("player %d '%s' joined" % [peer_id, player_name])
-	_rpc_sync_players.rpc(players, match_running)
+	_broadcast_players()
 	player_joined.emit(peer_id)
 	players_changed.emit()
 
@@ -368,7 +380,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		return
 	_log("player %d '%s' left" % [peer_id, get_player_name(peer_id)])
 	players.erase(peer_id)
-	_rpc_sync_players.rpc(players, match_running)
+	_broadcast_players()
 	player_left.emit(peer_id)
 	players_changed.emit()
 

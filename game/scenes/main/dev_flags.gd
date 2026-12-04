@@ -12,6 +12,7 @@ extends RefCounted
 ## --fake-version=X     announce version X (to test the version check)
 ## --bot                the local player plays by itself (random but plausible)
 ## --target-score=N     host: points needed to win the match (default 3)
+## --touch              show the touch controls (the mouse acts as a finger)
 
 
 ## Value of --[param flag]=VALUE, or [param default] when absent.

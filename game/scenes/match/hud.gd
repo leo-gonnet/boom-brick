@@ -1,7 +1,8 @@
 class_name Hud
 extends Control
 ## Match HUD: player list (badge, name, score stars, dead look), local stats,
-## countdown and round banners over the arena, scoreboard, leave confirmation.
+## countdown and round banners over the arena, scoreboard, leave confirmation,
+## and the touch controls (with a Pause button instead of the Esc hint).
 ## Display only: the match script calls the methods below.
 
 ## Emitted when the player confirms "Leave the match?".
@@ -23,6 +24,8 @@ var _row_stars: Dictionary[int, ScorePips] = {}
 var _row_crosses: Dictionary[int, CrossMark] = {}
 var _stat_labels: Array[Label] = []
 var _banner_tween: Tween
+## Whether the local player may use the touch controls (the leave dialog also blocks them).
+var _controls_wanted := false
 
 @onready var _players_panel: PanelContainer = %PlayersPanel
 @onready var _player_list: BoxContainer = %PlayerList
@@ -38,11 +41,17 @@ var _banner_tween: Tween
 @onready var _leave_dialog: Control = %LeaveDialog
 @onready var _stay_button: Button = %StayButton
 @onready var _leave_button: Button = %LeaveButton
+@onready var _hint: Label = %Hint
+@onready var _pause_button: Button = %PauseButton
+@onready var _touch_controls: TouchControls = %TouchControls
 
 
 func _ready() -> void:
 	_stay_button.pressed.connect(close_leave_dialog)
 	_leave_button.pressed.connect(leave_confirmed.emit)
+	_pause_button.pressed.connect(open_leave_dialog)
+	_pause_button.visible = _touch_controls.visible
+	_hint.visible = not _touch_controls.visible
 	for icon: Texture2D in STAT_ICONS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -60,6 +69,7 @@ func _ready() -> void:
 	_big_label.hide()
 	_scoreboard.hide()
 	_leave_dialog.hide()
+	_update_controls()
 
 
 ## Places the side panels around [param arena_rect] (screen coordinates).
@@ -182,10 +192,23 @@ func is_leave_dialog_open() -> bool:
 func open_leave_dialog() -> void:
 	_leave_dialog.show()
 	_stay_button.grab_focus()
+	_update_controls()
 
 
 func close_leave_dialog() -> void:
 	_leave_dialog.hide()
+	_update_controls()
+
+
+## Turns the touch controls on (round start) or off (local player dead, round over).
+## Off releases every held action.
+func set_controls_active(active: bool) -> void:
+	_controls_wanted = active
+	_update_controls()
+
+
+func _update_controls() -> void:
+	_touch_controls.active = _controls_wanted and not _leave_dialog.visible
 
 
 func _make_player_row(peer_id: int, is_local: bool, stars_out: Dictionary[int, ScorePips],

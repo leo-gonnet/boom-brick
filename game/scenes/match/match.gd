@@ -167,6 +167,7 @@ func _rpc_start_round(round_number: int, grid_data: PackedByteArray, scores: Dic
 	_hud.set_round(_round)
 	_hud.set_local_stats(_my_stats())
 	_hud.hide_overlays()
+	_hud.set_controls_active(true)
 	_phase = Phase.COUNTDOWN
 	_show_count(3)
 	_after(1.0, _show_count.bind(2))
@@ -283,6 +284,8 @@ func _rpc_player_died(peer_id: int) -> void:
 		return
 	_players[peer_id].die()
 	_hud.set_alive(peer_id, false)
+	if peer_id == Net.my_id():
+		_hud.set_controls_active(false)
 	print("[Match] player %d died" % peer_id)
 	if Net.is_host():
 		_host_check_round_end()
@@ -295,6 +298,7 @@ func _rpc_round_over(round_number: int, winner_id: int, scores: Dictionary, matc
 	if round_number != _round:
 		return
 	_phase = Phase.ROUND_OVER
+	_hud.set_controls_active(false)
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
 	var text := "Draw!"

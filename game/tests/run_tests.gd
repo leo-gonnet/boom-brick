@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless test runner for rules/.
+## Headless test runner for rules/ and the touch controls.
 ## Run: cd game && godot --headless -s tests/run_tests.gd
 
 const TestCase := preload("res://tests/test_case.gd")
@@ -8,10 +8,16 @@ const SUITES: Array[GDScript] = [
 	preload("res://tests/test_explosion.gd"),
 	preload("res://tests/test_movement.gd"),
 	preload("res://tests/test_power_ups.gd"),
+	preload("res://tests/test_touch_controls.gd"),
 ]
 
 
 func _initialize() -> void:
+	# Deferred: the root only enters the tree after _initialize (touch tests need it).
+	_run_all.call_deferred()
+
+
+func _run_all() -> void:
 	var passed := 0
 	var failed := 0
 	for script: GDScript in SUITES:

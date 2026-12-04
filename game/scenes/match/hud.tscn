@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scenes/match/hud.gd" id="1_hud"]
+[ext_resource type="PackedScene" path="res://scenes/match/touch_controls.tscn" id="2_touch"]
 
 [sub_resource type="StyleBoxFlat" id="hud_panel"]
 content_margin_left = 12.0
@@ -70,11 +71,22 @@ theme_override_constants/separation = 6
 vertical = true
 
 [node name="Hint" type="Label" parent="StatsPanel/StatsBox"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
 theme_override_font_sizes/font_size = 18
 text = "Esc: leave"
 horizontal_alignment = 1
+
+[node name="PauseButton" type="Button" parent="StatsPanel/StatsBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"SecondaryButton"
+theme_override_font_sizes/font_size = 24
+text = "II  Pause"
 
 [node name="Overlay" type="Control" parent="."]
 unique_name_in_owner = true
@@ -140,6 +152,10 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
+
+[node name="TouchControls" parent="." instance=ExtResource("2_touch")]
+unique_name_in_owner = true
+layout_mode = 1
 
 [node name="LeaveDialog" type="Control" parent="."]
 unique_name_in_owner = true
