@@ -1,0 +1,89 @@
+extends "res://tests/test_case.gd"
+## Arena grid: generation, access, network round-trip, coordinates.
+
+
+func _make(seed_value: int) -> ArenaGrid:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	return ArenaGrid.generate(rng)
+
+
+func test_border_is_wall() -> void:
+	var grid := _make(1)
+	for x: int in ArenaGrid.WIDTH:
+		check(grid.get_cell(Vector2i(x, 0)) == ArenaGrid.Cell.WALL, "top border at x=%d" % x)
+		check(grid.get_cell(Vector2i(x, ArenaGrid.HEIGHT - 1)) == ArenaGrid.Cell.WALL, "bottom border at x=%d" % x)
+	for y: int in ArenaGrid.HEIGHT:
+		check(grid.get_cell(Vector2i(0, y)) == ArenaGrid.Cell.WALL, "left border at y=%d" % y)
+		check(grid.get_cell(Vector2i(ArenaGrid.WIDTH - 1, y)) == ArenaGrid.Cell.WALL, "right border at y=%d" % y)
+
+
+func test_pillars_on_even_cells() -> void:
+	var grid := _make(2)
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			var is_wall := grid.get_cell(Vector2i(x, y)) == ArenaGrid.Cell.WALL
+			check_eq(is_wall, x % 2 == 0 and y % 2 == 0, "pillar rule at (%d, %d)" % [x, y])
+
+
+func test_spawn_corners_free() -> void:
+	for seed_value: int in 20:
+		var grid := _make(seed_value)
+		for cell: Vector2i in ArenaGrid.spawn_safe_cells():
+			check(grid.get_cell(cell) == ArenaGrid.Cell.FLOOR, "seed %d: %s not free" % [seed_value, cell])
+	check_eq(ArenaGrid.spawn_safe_cells().size(), 12, "12 safe cells")
+	check(ArenaGrid.spawn_safe_cells().has(Vector2i(10, 9)), "bottom-right neighbour")
+	check(ArenaGrid.spawn_safe_cells().has(Vector2i(11, 8)), "bottom-right neighbour")
+
+
+func test_spawn_order() -> void:
+	var expected: Array[Vector2i] = [Vector2i(1, 1), Vector2i(11, 9), Vector2i(11, 1), Vector2i(1, 9)]
+	check_eq(ArenaGrid.spawn_cells(), expected, "top-left, bottom-right, top-right, bottom-left")
+
+
+func test_brick_ratio() -> void:
+	# 11 x 9 inner cells - 20 pillars - 12 safe cells = 67 candidates; 70 % -> 47.
+	for seed_value: int in 10:
+		check_eq(_make(seed_value).count(ArenaGrid.Cell.BRICK), 47, "brick count, seed %d" % seed_value)
+	var rng := RandomNumberGenerator.new()
+	check_eq(ArenaGrid.generate(rng, 0.0).count(ArenaGrid.Cell.BRICK), 0, "ratio 0")
+	check_eq(ArenaGrid.generate(rng, 1.0).count(ArenaGrid.Cell.BRICK), 67, "ratio 1")
+
+
+func test_same_seed_same_grid() -> void:
+	check_eq(_make(42).to_array(), _make(42).to_array(), "same seed")
+	check(_make(42).to_array() != _make(43).to_array(), "different seeds differ")
+
+
+func test_array_round_trip() -> void:
+	var grid := _make(7)
+	var data := grid.to_array()
+	check_eq(data.size(), ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "array size")
+	var copy := ArenaGrid.from_array(data)
+	check(copy != null, "valid data accepted")
+	if copy != null:
+		check_eq(copy.to_array(), data, "round trip")
+		copy.set_cell(Vector2i(1, 1), ArenaGrid.Cell.BRICK)
+		check(grid.get_cell(Vector2i(1, 1)) == ArenaGrid.Cell.FLOOR, "copy is independent")
+	check(ArenaGrid.from_array(PackedByteArray([0, 1])) == null, "wrong size rejected")
+	data[5] = 9
+	check(ArenaGrid.from_array(data) == null, "bad value rejected")
+
+
+func test_cell_access() -> void:
+	var grid := ArenaGrid.new()
+	check(grid.get_cell(Vector2i(3, 3)) == ArenaGrid.Cell.FLOOR, "new grid is floor")
+	grid.set_cell(Vector2i(3, 3), ArenaGrid.Cell.BRICK)
+	check(grid.get_cell(Vector2i(3, 3)) == ArenaGrid.Cell.BRICK, "set then get")
+	check(grid.is_solid(Vector2i(3, 3)), "brick is solid")
+	check(grid.get_cell(Vector2i(-1, 0)) == ArenaGrid.Cell.WALL, "outside is wall")
+	check(not ArenaGrid.is_inside(Vector2i(13, 0)), "x=13 outside")
+	check(ArenaGrid.is_inside(Vector2i(12, 10)), "last cell inside")
+
+
+func test_world_conversion() -> void:
+	check_eq(ArenaGrid.cell_to_world(Vector2i(0, 0)), Vector2(32, 32), "cell centre")
+	check_eq(ArenaGrid.cell_to_world(Vector2i(2, 1)), Vector2(160, 96), "cell centre")
+	check_eq(ArenaGrid.world_to_cell(Vector2(127.9, 64.0)), Vector2i(1, 1), "world to cell")
+	check_eq(ArenaGrid.world_to_cell(Vector2(-1, 5)), Vector2i(-1, 0), "negative floors")
+	check_eq(ArenaGrid.world_to_cell(ArenaGrid.cell_to_world(Vector2i(7, 4))), Vector2i(7, 4), "round trip")

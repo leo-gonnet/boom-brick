@@ -1,0 +1,28 @@
+class_name DevFlags
+extends RefCounted
+## Dev-only command-line flags, passed after "--" (e.g. `godot --path game -- --auto-host`).
+##
+## --name=NAME          use NAME for this run (not saved)
+## --auto-host          host a game at start-up
+## --auto-join=IP       join IP at start-up
+## --auto-discover      open the Join screen and join the first game found
+## --auto-start=N       host: start the match as soon as N players are in the lobby
+## --auto-end=SECONDS   host: end the placeholder match after SECONDS
+## --leave-after=SECONDS leave the session SECONDS after start-up
+## --quit-after-results quit 1 s after the Results screen shows
+## --fake-version=X     announce version X (to test the version check)
+
+
+## Value of --[param flag]=VALUE, or [param default] when absent.
+## A flag given without a value returns "true".
+static func get_value(flag: String, default: String = "") -> String:
+	for arg: String in OS.get_cmdline_user_args():
+		if arg == "--" + flag:
+			return "true"
+		if arg.begins_with("--" + flag + "="):
+			return arg.get_slice("=", 1)
+	return default
+
+
+static func has(flag: String) -> bool:
+	return not get_value(flag).is_empty()

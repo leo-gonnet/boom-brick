@@ -25,6 +25,15 @@ Open `game/project.godot` in Godot and press F5, or from a terminal:
 godot --path game
 ```
 
+## Test
+
+```sh
+tools/net_smoke_test.sh  # headless host + clients: join, discovery, match, results, refusals
+```
+
+Dev-only start-up flags (after `--`, e.g. `godot --path game -- --auto-host`) are listed
+in `game/scenes/main/dev_flags.gd`.
+
 ## Build
 
 ```sh

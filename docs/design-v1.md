@@ -112,6 +112,43 @@ game/
 - Static typing everywhere. Signals over direct references between scenes.
 - One `Theme` resource for all UI (fonts, colours, buttons).
 
+### Screen routing
+`scenes/main/main.tscn` stays loaded and shows one screen at a time under its `Screen`
+node. Net signals drive network moves (joined → Lobby, left / join failed / host left
+→ Menu with a message, match started → Match, match ended → Results). A screen asks
+for a local move by emitting `navigate_requested(scene_path)` with a `Main.*` constant.
+`Main.show_message(text)` shows a modal message. The match root is always at
+`/root/Main/Screen/Match` on every peer, so RPC node paths match.
+
+### Net API for the match
+Full reference: the doc comment at the top of `autoload/net.gd`.
+
+- **Players**: `Net.players: Dictionary[int, Dictionary]`, peer id →
+  `{"name": String, "color": int}`. `color` is 0..3 (red, blue, green, yellow) and is
+  also the spawn slot (0 top-left, 1 bottom-right, 2 top-right, 3 bottom-left).
+  Helpers: `get_player_ids()` (sorted by colour), `get_player_name(id)`,
+  `get_color_index(id)`, `get_color(id)`, `Net.PLAYER_COLORS`, `Net.COLOR_NAMES`.
+  The registry is frozen during a match except for leavers. Do not edit it.
+- **Who am I**: `Net.my_id()`, `Net.is_host()`, `Net.HOST_ID` (= 1). Host-only logic
+  checks `Net.is_host()`; host → clients RPCs use `@rpc("authority", ...)`.
+- **State**: `Net.match_running` is true on every peer from start to end of a match.
+- **Start**: the lobby host calls `Net.start_match()`; every peer gets `match_started`
+  and Main loads `res://scenes/match/match.tscn`. The match builds the round in
+  `_ready()` (the host generates the arena and sends it; clients wait for it).
+- **During the match**: listen to `Net.player_left(peer_id)` (remove the player,
+  counts as dead) and optionally `Net.players_changed`. `Net.host_left` is handled by
+  Main (it frees the match and shows the menu): the match needs no code for it.
+  Escape → confirmation → `Net.leave()` (Main shows the menu).
+- **End**: the host calls `Net.end_match(scores: Dictionary, winner_id: int)` with
+  peer id → points and the winner's id (0 = no winner). Every peer then has
+  `Net.last_results = {"winner_id": int, "winner_name": String, "rows": Array}`
+  (rows: `{"peer_id", "name", "color", "score"}`, best first), `match_running` is
+  false, and Main shows Results. *Back to lobby* returns to the Lobby; the session
+  stays open, so the host can start again.
+- **Placeholder**: the current `scenes/match/match.tscn/gd` is a stand-in (names +
+  host-only *End match* with fake scores). Replace both files; keep the root node
+  name `Match`.
+
 ## 5. Art direction
 
 - Bright cartoon jungle look (the old menu background and Bomber Friends inspirations).
