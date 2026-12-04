@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/match/player.gd" id="1_player"]
+[ext_resource type="Texture2D" path="res://assets/sprites/player_dead.png" id="2_dead"]
+
+[node name="Player" type="Node2D"]
+script = ExtResource("1_player")
+
+[node name="Body" type="Sprite2D" parent="."]
+hframes = 4
+
+[node name="Dead" type="Sprite2D" parent="."]
+visible = false
+texture = ExtResource("2_dead")

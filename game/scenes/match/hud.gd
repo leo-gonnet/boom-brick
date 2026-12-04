@@ -1,0 +1,287 @@
+class_name Hud
+extends Control
+## Match HUD: player list (badge, name, score stars, dead look), local stats,
+## countdown and round banners over the arena, scoreboard, leave confirmation.
+## Display only: the match script calls the methods below.
+
+## Emitted when the player confirms "Leave the match?".
+signal leave_confirmed()
+
+const STAT_ICONS: Array[Texture2D] = [
+	preload("res://assets/sprites/powerup_bomb.png"),
+	preload("res://assets/sprites/powerup_flame.png"),
+	preload("res://assets/sprites/powerup_speed.png"),
+]
+const BADGE_SIZE := 44.0
+const DEAD_ALPHA := 0.4
+const GOLD := Color(1.0, 0.82, 0.25)
+
+var _target_score := 3
+## peer id -> HUD row and its parts, so they can be updated.
+var _rows: Dictionary[int, Control] = {}
+var _row_stars: Dictionary[int, ScorePips] = {}
+var _row_crosses: Dictionary[int, CrossMark] = {}
+var _stat_labels: Array[Label] = []
+var _banner_tween: Tween
+
+@onready var _players_panel: PanelContainer = %PlayersPanel
+@onready var _player_list: BoxContainer = %PlayerList
+@onready var _stats_panel: PanelContainer = %StatsPanel
+@onready var _round_label: Label = %RoundLabel
+@onready var _stats_box: BoxContainer = %StatsBox
+@onready var _stats_list: BoxContainer = %StatsList
+@onready var _overlay: Control = %Overlay
+@onready var _big_label: Label = %BigLabel
+@onready var _band: ColorRect = %Band
+@onready var _scoreboard: Control = %Scoreboard
+@onready var _scoreboard_rows: VBoxContainer = %ScoreboardRows
+@onready var _leave_dialog: Control = %LeaveDialog
+@onready var _stay_button: Button = %StayButton
+@onready var _leave_button: Button = %LeaveButton
+
+
+func _ready() -> void:
+	_stay_button.pressed.connect(close_leave_dialog)
+	_leave_button.pressed.connect(leave_confirmed.emit)
+	for icon: Texture2D in STAT_ICONS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var picture := TextureRect.new()
+		picture.texture = icon
+		picture.custom_minimum_size = Vector2(34, 34)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(picture)
+		var label := Label.new()
+		label.add_theme_font_size_override("font_size", 26)
+		row.add_child(label)
+		_stats_list.add_child(row)
+		_stat_labels.append(label)
+	_big_label.hide()
+	_scoreboard.hide()
+	_leave_dialog.hide()
+
+
+## Places the side panels around [param arena_rect] (screen coordinates).
+## [param side_mode]: panels left and right of the arena, else above and below.
+func place(arena_rect: Rect2, side_mode: bool, gutter: float, margin: float) -> void:
+	_player_list.vertical = side_mode
+	_stats_box.vertical = side_mode
+	_stats_list.vertical = side_mode
+	var panel_width := gutter if side_mode else arena_rect.size.x
+	# Shrink to the content first: size never goes below the minimum size.
+	_players_panel.size = Vector2(panel_width, 0.0)
+	_stats_panel.size = Vector2(panel_width, 0.0)
+	if side_mode:
+		_players_panel.position = Vector2(arena_rect.position.x - margin - gutter, margin)
+		_stats_panel.position = Vector2(arena_rect.end.x + margin, margin)
+	else:
+		_players_panel.position = Vector2(arena_rect.position.x, margin)
+		_stats_panel.position = Vector2(arena_rect.position.x, size.y - margin - _stats_panel.size.y)
+	_overlay.position = arena_rect.position
+	_overlay.size = arena_rect.size
+
+
+## Builds one row per player. [param local_id] gets a "You" mark.
+func set_players(ids: Array[int], local_id: int, target_score: int) -> void:
+	_target_score = target_score
+	for child: Node in _player_list.get_children():
+		child.queue_free()
+	_rows.clear()
+	_row_stars.clear()
+	_row_crosses.clear()
+	for peer_id: int in ids:
+		var row := _make_player_row(peer_id, peer_id == local_id, _row_stars, _row_crosses)
+		_rows[peer_id] = row
+		_player_list.add_child(row)
+
+
+func remove_player(peer_id: int) -> void:
+	if _rows.has(peer_id):
+		_rows[peer_id].queue_free()
+		_rows.erase(peer_id)
+		_row_stars.erase(peer_id)
+		_row_crosses.erase(peer_id)
+
+
+func set_alive(peer_id: int, alive: bool) -> void:
+	if not _rows.has(peer_id):
+		return
+	_rows[peer_id].modulate.a = 1.0 if alive else DEAD_ALPHA
+	_row_crosses[peer_id].visible = not alive
+
+
+func set_scores(scores: Dictionary) -> void:
+	for peer_id: int in _row_stars:
+		_row_stars[peer_id].set_score(int(scores.get(peer_id, 0)), _target_score)
+
+
+func set_round(round_number: int) -> void:
+	_round_label.text = "Round %d" % round_number
+
+
+func set_local_stats(stats: PlayerStats) -> void:
+	_stat_labels[0].text = "x%d" % stats.bomb_capacity
+	_stat_labels[1].text = "x%d" % stats.flame_range
+	_stat_labels[2].text = "x%d" % (stats.speed_bonuses + 1)
+
+
+## Big centred text over the arena with a pop. Empty text hides it.
+## [param banded] puts a dark band behind it (round banners).
+func show_big_text(text: String, font_size: int = 120, hold: float = 0.0, banded: bool = false) -> void:
+	if _banner_tween != null:
+		_banner_tween.kill()
+	_band.visible = banded and not text.is_empty()
+	if text.is_empty():
+		_big_label.hide()
+		return
+	_big_label.text = text
+	_big_label.add_theme_font_size_override("font_size", font_size)
+	_big_label.show()
+	_big_label.modulate.a = 1.0
+	_big_label.pivot_offset = _big_label.size / 2.0
+	_big_label.scale = Vector2.ONE * 1.8
+	_banner_tween = create_tween()
+	_banner_tween.tween_property(_big_label, "scale", Vector2.ONE, 0.35) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if hold > 0.0:
+		_banner_tween.tween_interval(hold)
+		_banner_tween.tween_property(_big_label, "modulate:a", 0.0, 0.25)
+		_banner_tween.tween_callback(_big_label.hide)
+		_banner_tween.tween_callback(_band.hide)
+
+
+## Scores of every player, between rounds. [param ids] sets the row order.
+func show_scoreboard(ids: Array[int], scores: Dictionary) -> void:
+	for child: Node in _scoreboard_rows.get_children():
+		child.queue_free()
+	var stars: Dictionary[int, ScorePips] = {}
+	var crosses: Dictionary[int, CrossMark] = {}
+	for peer_id: int in ids:
+		_scoreboard_rows.add_child(_make_player_row(peer_id, false, stars, crosses))
+	for peer_id: int in stars:
+		stars[peer_id].set_score(int(scores.get(peer_id, 0)), _target_score)
+	_big_label.hide()
+	_band.hide()
+	_scoreboard.show()
+	_scoreboard.pivot_offset = _scoreboard.size / 2.0
+	_scoreboard.scale = Vector2.ONE * 0.6
+	create_tween().tween_property(_scoreboard, "scale", Vector2.ONE, 0.3) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func hide_overlays() -> void:
+	show_big_text("")
+	_scoreboard.hide()
+
+
+func is_leave_dialog_open() -> bool:
+	return _leave_dialog.visible
+
+
+func open_leave_dialog() -> void:
+	_leave_dialog.show()
+	_stay_button.grab_focus()
+
+
+func close_leave_dialog() -> void:
+	_leave_dialog.hide()
+
+
+func _make_player_row(peer_id: int, is_local: bool, stars_out: Dictionary[int, ScorePips],
+		crosses_out: Dictionary[int, CrossMark]) -> Control:
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", _row_style())
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 10)
+	row.add_child(hbox)
+
+	var badge := PlayerBadge.create(Net.get_color_index(peer_id))
+	badge.custom_minimum_size = Vector2(BADGE_SIZE, BADGE_SIZE)
+	var cross := CrossMark.new()
+	cross.hide()
+	badge.add_child(cross)
+	crosses_out[peer_id] = cross
+	hbox.add_child(badge)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 0)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	hbox.add_child(vbox)
+	var name_label := Label.new()
+	name_label.text = Net.get_player_name(peer_id)
+	name_label.add_theme_font_size_override("font_size", 22)
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if is_local:
+		name_label.add_theme_color_override("font_color", GOLD)
+	vbox.add_child(name_label)
+	var stars := ScorePips.new()
+	stars.set_score(0, _target_score)
+	vbox.add_child(stars)
+	stars_out[peer_id] = stars
+	return row
+
+
+static func _row_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.16, 0.33, 0.21)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 6.0
+	style.content_margin_right = 8.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	return style
+
+
+## A row of stars: filled for points won, hollow for points still needed.
+class ScorePips:
+	extends Control
+
+	const STAR_SIZE := 18.0
+	const GAP := 3.0
+
+	var _score := 0
+	var _target := 3
+
+	func set_score(score: int, target: int) -> void:
+		_score = score
+		_target = maxi(target, 1)
+		custom_minimum_size = Vector2(_target * (STAR_SIZE + GAP), STAR_SIZE)
+		queue_redraw()
+
+	func _draw() -> void:
+		for index: int in _target:
+			var centre := Vector2(index * (STAR_SIZE + GAP) + STAR_SIZE / 2.0, STAR_SIZE / 2.0)
+			var points := _star_points(centre, STAR_SIZE / 2.0)
+			if index < _score:
+				draw_colored_polygon(points, Hud.GOLD)
+			else:
+				draw_colored_polygon(points, Color(1, 1, 1, 0.14))
+			points.append(points[0])
+			var edge := Color(0.35, 0.15, 0.02) if index < _score else Color(1, 1, 1, 0.35)
+			draw_polyline(points, edge, 1.5, true)
+
+	static func _star_points(centre: Vector2, radius: float) -> PackedVector2Array:
+		var points := PackedVector2Array()
+		for index: int in 10:
+			var reach := radius if index % 2 == 0 else radius * 0.45
+			var angle := -PI / 2.0 + index * PI / 5.0
+			points.append(centre + Vector2.from_angle(angle) * reach)
+		return points
+
+
+## Red cross drawn over a dead player's badge.
+class CrossMark:
+	extends Control
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var inset := size * 0.18
+		var colour := Color(0.85, 0.1, 0.08)
+		draw_line(inset, size - inset, colour, 5.0, true)
+		draw_line(Vector2(size.x - inset.x, inset.y), Vector2(inset.x, size.y - inset.y), colour, 5.0, true)

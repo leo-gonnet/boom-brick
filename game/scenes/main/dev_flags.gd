@@ -7,10 +7,11 @@ extends RefCounted
 ## --auto-join=IP       join IP at start-up
 ## --auto-discover      open the Join screen and join the first game found
 ## --auto-start=N       host: start the match as soon as N players are in the lobby
-## --auto-end=SECONDS   host: end the placeholder match after SECONDS
 ## --leave-after=SECONDS leave the session SECONDS after start-up
 ## --quit-after-results quit 1 s after the Results screen shows
 ## --fake-version=X     announce version X (to test the version check)
+## --bot                the local player plays by itself (random but plausible)
+## --target-score=N     host: points needed to win the match (default 3)
 
 
 ## Value of --[param flag]=VALUE, or [param default] when absent.

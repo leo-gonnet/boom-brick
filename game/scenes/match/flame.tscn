@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/match/flame.gd" id="1_flame"]
+[ext_resource type="Texture2D" path="res://assets/sprites/explosion.png" id="2_sheet"]
+
+[node name="Flame" type="Sprite2D"]
+texture = ExtResource("2_sheet")
+hframes = 7
+vframes = 5
+script = ExtResource("1_flame")

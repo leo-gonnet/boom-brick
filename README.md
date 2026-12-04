@@ -28,7 +28,9 @@ godot --path game
 ## Test
 
 ```sh
-tools/net_smoke_test.sh  # headless host + clients: join, discovery, match, results, refusals
+cd game && godot --headless -s tests/run_tests.gd   # rules unit tests
+tools/net_smoke_test.sh          # headless host + clients: join, discovery, match, results, refusals
+tools/match_smoke_test.sh [N] [T]  # host + N bot clients (default 2) play a match to T points (default 2)
 ```
 
 Dev-only start-up flags (after `--`, e.g. `godot --path game -- --auto-host`) are listed

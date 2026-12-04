@@ -13,7 +13,7 @@ PIDS=()
 run_godot() {  # run_godot <log name> <user args...>
 	local log="$LOGS/$1.log"
 	shift
-	timeout 60 godot --headless --path "$GAME" -- "$@" >"$log" 2>&1 &
+	timeout 240 godot --headless --path "$GAME" -- "$@" >"$log" 2>&1 &
 	PIDS+=($!)
 }
 
@@ -43,8 +43,9 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 
 echo "Logs: $LOGS"
 
-# Host: starts the match at 2 players, ends it after 3 s, quits 1 s after results.
-run_godot host --auto-host --name=Hosty --auto-start=2 --auto-end=3 --quit-after-results
+# Host: starts the match at 2 players; both play as bots until one scores a point,
+# then the host quits 1 s after results.
+run_godot host --auto-host --name=Hosty --auto-start=2 --bot --target-score=1 --quit-after-results
 check "host is hosting" host "[Net] hosting on port 24680" 15
 
 # Wrong version: must be refused with a readable reason and be back on the menu.
@@ -53,7 +54,7 @@ check "version mismatch refused" badver "[Main] message: Version mismatch"
 check "refused client back on menu" badver "[Main] screen: menu"
 
 # Real client: finds the host through LAN discovery, then joins.
-run_godot client --auto-discover --name=Clienty
+run_godot client --auto-discover --name=Clienty --bot
 check "discovery finds the host" client "[Join] discovered 'Hosty's game'"
 check "client joins the lobby" client "[Main] screen: lobby"
 check "host sees the client" host "'Clienty' joined"
@@ -64,8 +65,8 @@ check "client switches to the match" client "[Main] screen: match"
 run_godot late --auto-join=127.0.0.1 --name=Latey
 check "join during match refused" late "[Main] message: A match is in progress"
 
-check "host shows results" host "[Results] winner=Hosty rows=2"
-check "client shows results" client "[Results] winner=Hosty rows=2"
+check "host shows results" host "rows=2" 200
+check "client shows results" client "rows=2" 15
 
 # Host quits after results: the client must be sent back to the menu.
 check "client told the host left" client "[Main] message: The host left the game." 15
