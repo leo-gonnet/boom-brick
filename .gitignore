@@ -1,1 +1,12 @@
+# Build outputs
 builds/
+*.apk
+*.aab
+
+# Godot generated caches
+.import/
+.godot/
+
+# Design documents live outside the repo
+*.pptx
+*.URL
