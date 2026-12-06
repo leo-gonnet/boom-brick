@@ -13,14 +13,17 @@ extends RefCounted
 ## the player just stops against the obstacle.
 ## [br][br]
 ## Own bomb rule: the caller keeps, per player, a list of "ignored" cells:[br]
-## 1. When the player drops a bomb, add the bomb cell to the list.[br]
+## 1. When a bomb appears on a cell the player overlaps, add that cell to the list.[br]
 ## 2. Pass the list to [method move] every frame.[br]
-## 3. After each move, replace it with [method still_overlapping] so a cell is
-##    dropped as soon as the player has fully left it. From then on the bomb is
-##    solid for that player: they can walk off it but not back onto it.[br]
-## As a safety net, [method move] also ignores any solid cell the circle already
-## overlaps at the start (e.g. a bomb another player dropped on top of you),
-## so the player can never get stuck inside a cell.
+## 3. After each move, replace it with [method still_overlapping].[br]
+## While the player overlaps such a bomb cell, it does not block them, but no move may
+## bring their centre closer to the bomb cell centre along the move axis: once off
+## centre, they can only drift further away on that axis. Exception, so nobody is
+## ever trapped: the move is allowed if going the other way cannot take them off the
+## bomb (a wall is in the way, or it heads toward another overlapped bomb). So when a
+## move is refused, the opposite one is always possible. The same holds for
+## corner-assist slides. As a safety net, [method move] also treats any solid cell
+## the circle already overlaps as ignored.
 
 const RADIUS := 0.4 * ArenaGrid.CELL_SIZE
 const ASSIST_RANGE := Tuning.CORNER_ASSIST * ArenaGrid.CELL_SIZE
@@ -51,7 +54,19 @@ static func move(
 	for cell: Vector2i in overlapping_cells(position):
 		if not skip.has(cell) and _is_blocking(cell, is_solid, skip):
 			skip.append(cell)
+	var anchors: Array[Vector2i] = []
+	for cell: Vector2i in skip:
+		var solid: bool = is_solid.call(cell)
+		if solid and _overlaps_cell(position, cell):
+			anchors.append(cell)
 
+	return _move(position, direction, distance, is_solid, skip, anchors)
+
+
+static func _move(position: Vector2, direction: Vector2i, distance: float, is_solid: Callable,
+		skip: Array[Vector2i], anchors: Array[Vector2i]) -> Vector2:
+	if not _may_move(position, direction, is_solid, skip, anchors):
+		return position
 	var axis := 0 if direction.x != 0 else 1
 	var side := 1 - axis
 	var forward := Vector2(direction)
@@ -77,6 +92,10 @@ static func move(
 			break
 		if _is_blocking(cell + direction, is_solid, skip):
 			break
+		var slide_direction := Vector2i.ZERO
+		slide_direction[side] = 1 if offset > 0.0 else -1
+		if not _may_move(pos, slide_direction, is_solid, skip, anchors):
+			break
 		var target := pos
 		if remaining >= absf(offset):
 			target[side] = lane_centre
@@ -89,6 +108,49 @@ static func move(
 		pos = slid
 		remaining -= moved
 	return pos
+
+
+## Own bomb rule: false if moving in [param direction] brings the centre closer to an
+## anchor (overlapped bomb) cell centre while the opposite way is a real escape.
+static func _may_move(position: Vector2, direction: Vector2i, is_solid: Callable, skip: Array[Vector2i],
+		anchors: Array[Vector2i]) -> bool:
+	if anchors.is_empty():
+		return true
+	for cell: Vector2i in anchors:
+		if not _is_toward(position, direction, cell):
+			continue
+		var escape_blocked := false
+		for other: Vector2i in anchors:
+			escape_blocked = escape_blocked or _is_toward(position, -direction, other)
+		if escape_blocked:
+			continue
+		var axis := 0 if direction.x != 0 else 1
+		var needed := ArenaGrid.CELL_SIZE / 2.0 + RADIUS - absf(ArenaGrid.cell_to_world(cell)[axis] - position[axis])
+		if _free_run(position, -direction, needed, is_solid, skip) >= needed - TOLERANCE:
+			return false
+	return true
+
+
+static func _is_toward(position: Vector2, direction: Vector2i, cell: Vector2i) -> bool:
+	var axis := 0 if direction.x != 0 else 1
+	var offset := ArenaGrid.cell_to_world(cell)[axis] - position[axis]
+	return absf(offset) > EPSILON and (offset > 0.0) == (direction[axis] > 0)
+
+
+## How far the circle can go straight in [param direction], up to [param length].
+static func _free_run(position: Vector2, direction: Vector2i, length: float, is_solid: Callable,
+		skip: Array[Vector2i]) -> float:
+	var pos := position
+	var travelled := 0.0
+	while travelled < length - EPSILON:
+		var step := minf(length - travelled, MAX_STEP)
+		var next := _sweep(pos, pos + Vector2(direction) * step, is_solid, skip)
+		var advanced := pos.distance_to(next)
+		travelled += advanced
+		pos = next
+		if advanced < step - EPSILON:
+			break
+	return travelled
 
 
 ## True if the circle at [param position] overlaps a solid, non-ignored cell.

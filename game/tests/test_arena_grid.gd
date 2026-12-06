@@ -57,17 +57,22 @@ func test_same_seed_same_grid() -> void:
 
 func test_array_round_trip() -> void:
 	var grid := _make(7)
+	grid.set_flow(Vector2i(3, 3), Vector2i.LEFT)
 	var data := grid.to_array()
-	check_eq(data.size(), ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "array size")
+	check_eq(data.size(), 2 * ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "array size: cells then flows")
 	var copy := ArenaGrid.from_array(data)
 	check(copy != null, "valid data accepted")
 	if copy != null:
 		check_eq(copy.to_array(), data, "round trip")
+		check_eq(copy.flow(Vector2i(3, 3)), Vector2i.LEFT, "flow kept")
 		copy.set_cell(Vector2i(1, 1), ArenaGrid.Cell.BRICK)
 		check(grid.get_cell(Vector2i(1, 1)) == ArenaGrid.Cell.FLOOR, "copy is independent")
 	check(ArenaGrid.from_array(PackedByteArray([0, 1])) == null, "wrong size rejected")
 	data[5] = 9
-	check(ArenaGrid.from_array(data) == null, "bad value rejected")
+	check(ArenaGrid.from_array(data) == null, "bad cell rejected")
+	data = grid.to_array()
+	data[data.size() - 1] = 9
+	check(ArenaGrid.from_array(data) == null, "bad flow rejected")
 
 
 func test_cell_access() -> void:
@@ -87,3 +92,16 @@ func test_world_conversion() -> void:
 	check_eq(ArenaGrid.world_to_cell(Vector2(127.9, 64.0)), Vector2i(1, 1), "world to cell")
 	check_eq(ArenaGrid.world_to_cell(Vector2(-1, 5)), Vector2i(-1, 0), "negative floors")
 	check_eq(ArenaGrid.world_to_cell(ArenaGrid.cell_to_world(Vector2i(7, 4))), Vector2i(7, 4), "round trip")
+
+
+func test_flow_and_solidity() -> void:
+	var grid := ArenaGrid.new()
+	check_eq(grid.flow(Vector2i(2, 2)), Vector2i.ZERO, "no water by default")
+	grid.set_flow(Vector2i(2, 2), Vector2i.DOWN)
+	check(grid.is_water(Vector2i(2, 2)) and not grid.is_solid(Vector2i(2, 2)), "water is walkable floor")
+	check_eq(grid.flow(Vector2i(-1, 2)), Vector2i.ZERO, "outside: no water")
+	for kind: ArenaGrid.Cell in [ArenaGrid.Cell.ROCK, ArenaGrid.Cell.TREE, ArenaGrid.Cell.TREE_EMPTY]:
+		grid.set_cell(Vector2i(4, 4), kind)
+		check(grid.is_solid(Vector2i(4, 4)) and grid.is_indestructible(Vector2i(4, 4)), "kind %d solid" % kind)
+	grid.set_cell(Vector2i(4, 4), ArenaGrid.Cell.BRICK)
+	check(grid.is_solid(Vector2i(4, 4)) and not grid.is_indestructible(Vector2i(4, 4)), "brick breakable")

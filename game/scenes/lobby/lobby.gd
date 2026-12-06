@@ -2,7 +2,13 @@ extends Control
 ## Lobby: the 4 player slots, Start (host only) and Leave.
 ## Everyone comes back here after a match (Results -> Back to lobby).
 ## A slot shows a human, a bot or "none". The host clicks (or taps, or selects and
-## confirms) a slot without a human to switch it between bot and none.
+## confirms) a slot without a human to cycle it: Easy, Normal, Hard, none.
+
+const LEVEL_COLORS := {
+	BotBrain.Level.EASY: Color(0.45, 0.85, 0.45),
+	BotBrain.Level.NORMAL: Color(0.95, 0.8, 0.3),
+	BotBrain.Level.HARD: Color(0.95, 0.4, 0.35),
+}
 
 ## Dev flag --auto-start fires once per run, not again after the match.
 static var _auto_started: bool = false
@@ -56,7 +62,7 @@ func _refresh() -> void:
 	var count_text := "%d %s + %d %s" % [humans, "player" if humans == 1 else "players",
 			bots, "bot" if bots == 1 else "bots"]
 	if Net.is_host():
-		_hint.text = "%s. Tap a bot to remove it, a free slot to add one." % count_text
+		_hint.text = "%s. Tap a bot or free slot to change its difficulty." % count_text
 	else:
 		_hint.text = count_text
 	_try_auto_start()
@@ -82,13 +88,15 @@ func _make_row(color_index: int, peer_id: int) -> Control:
 	if peer_id == 0:
 		name_label.text = "No bot (free slot)"
 		name_label.modulate = Color(1, 1, 1, 0.45)
-		tag_label.text = "Add a bot" if Net.can_toggle_bot_slot(color_index) else ""
+		tag_label.text = "Tap to add a bot" if Net.can_cycle_bot_slot(color_index) else ""
 	else:
 		name_label.text = Net.get_player_name(peer_id)
 		name_label.add_theme_font_size_override("font_size", 30)
 		var tags: Array[String] = []
 		if Net.is_bot(peer_id):
-			tags.append("Bot")
+			var level := Net.get_bot_level(peer_id)
+			tags.append("Bot · %s" % Net.level_name(level))
+			tag_label.add_theme_color_override("font_color", LEVEL_COLORS[level])
 		if peer_id == Net.HOST_ID:
 			tags.append("Host")
 		if peer_id == Net.my_id():
@@ -96,17 +104,17 @@ func _make_row(color_index: int, peer_id: int) -> Control:
 		tag_label.text = " · ".join(tags)
 	hbox.add_child(name_label)
 	hbox.add_child(tag_label)
-	if Net.can_toggle_bot_slot(color_index):
+	if Net.can_cycle_bot_slot(color_index):
 		_make_clickable(row, color_index)
 	return row
 
 
-## Host: the row of a slot without a human toggles its bot on click, tap or ui_accept.
+## Host: the row of a slot without a human cycles its bot on click, tap or ui_accept.
 func _make_clickable(row: PanelContainer, slot: int) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	row.focus_mode = Control.FOCUS_ALL
-	row.tooltip_text = "Switch between bot and none"
+	row.tooltip_text = "Change bot: Easy, Normal, Hard, none"
 	row.mouse_entered.connect(func() -> void: row.modulate = Color(1.15, 1.15, 1.15))
 	row.mouse_exited.connect(func() -> void: row.modulate = Color.WHITE)
 	row.focus_entered.connect(func() -> void: row.modulate = Color(1.15, 1.15, 1.15))
@@ -116,12 +124,12 @@ func _make_clickable(row: PanelContainer, slot: int) -> void:
 		var clicked := mouse != null and mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT
 		if clicked or event.is_action_pressed("ui_accept"):
 			row.accept_event()
-			_toggle_slot.call_deferred(slot))
+			_cycle_slot.call_deferred(slot))
 
 
-func _toggle_slot(slot: int) -> void:
+func _cycle_slot(slot: int) -> void:
 	_focus_slot = slot if get_viewport().gui_get_focus_owner() != null else -1
-	Net.toggle_bot_slot(slot)
+	Net.cycle_bot_slot(slot)
 
 
 func _try_auto_start() -> void:

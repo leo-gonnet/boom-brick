@@ -38,8 +38,8 @@ func test_base_stats() -> void:
 	var stats := PlayerStats.new()
 	check_eq(stats.bomb_capacity, 1, "base capacity")
 	check_eq(stats.flame_range, 2, "base range")
-	check_near(stats.speed(), 2.2, "base speed", 0.0001)
-	check_near(stats.speed_pixels(), 2.2 * 64.0, "base speed px", 0.0001)
+	check_near(stats.speed(), 2.0, "base speed", 0.0001)
+	check_near(stats.speed_pixels(), 2.0 * 64.0, "base speed px", 0.0001)
 	check(not stats.glove and not stats.skate, "no gear at start")
 
 
@@ -58,9 +58,9 @@ func test_speed_cap() -> void:
 		check(stats.apply(PowerUp.Kind.SPEED), "speed bonus %d applies" % (i + 1))
 	check(not stats.apply(PowerUp.Kind.SPEED), "5th speed bonus refused")
 	check_eq(stats.speed_bonuses, 4, "4 bonuses max")
-	check_near(stats.speed(), 2.2 + 4 * 0.3, "capped speed", 0.0001)
+	check_near(stats.speed(), 2.0 + 4 * 0.3, "capped speed", 0.0001)
 	stats.reset()
-	check_near(stats.speed(), 2.2, "reset speed", 0.0001)
+	check_near(stats.speed(), 2.0, "reset speed", 0.0001)
 
 
 func test_glove() -> void:
@@ -68,7 +68,7 @@ func test_glove() -> void:
 	check(stats.apply(PowerUp.Kind.GLOVE), "glove applies")
 	check(stats.glove, "glove owned")
 	check(not stats.apply(PowerUp.Kind.GLOVE), "second glove changes nothing")
-	check_near(stats.speed(), 2.2, "glove keeps speed", 0.0001)
+	check_near(stats.speed(), 2.0, "glove keeps speed", 0.0001)
 	stats.reset()
 	check(not stats.glove, "reset drops the glove")
 
@@ -76,15 +76,12 @@ func test_glove() -> void:
 func test_skate_not_cumulative_with_boots() -> void:
 	var stats := PlayerStats.new()
 	check(stats.apply(PowerUp.Kind.SKATE), "skate applies")
-	check_near(stats.speed(), 2.8, "skate alone: +0.6", 0.0001)
+	check_near(stats.speed(), 3.3, "skate alone: +1.3", 0.0001)
 	check(not stats.apply(PowerUp.Kind.SKATE), "second skate changes nothing")
-	check_near(stats.speed(), 2.8, "second skate: still +0.6", 0.0001)
-	stats.apply(PowerUp.Kind.SPEED)
-	check_near(stats.speed(), 2.8, "skate + 1 boots (0.3): skate wins", 0.0001)
-	stats.apply(PowerUp.Kind.SPEED)
-	check_near(stats.speed(), 2.8, "skate + 2 boots (0.6): equal", 0.0001)
-	stats.apply(PowerUp.Kind.SPEED)
-	check_near(stats.speed(), 3.1, "skate + 3 boots (0.9): boots win", 0.0001)
+	check_near(stats.speed(), 3.3, "second skate: still +1.3", 0.0001)
+	for i: int in 4:
+		stats.apply(PowerUp.Kind.SPEED)
+	check_near(stats.speed(), 3.3, "skate + 4 boots (1.2): skate still wins", 0.0001)
 	stats.reset()
 	check(not stats.skate, "reset drops the skate")
 
@@ -93,5 +90,6 @@ func test_boots_then_skate() -> void:
 	var stats := PlayerStats.new()
 	for i: int in 4:
 		stats.apply(PowerUp.Kind.SPEED)
+	check_near(stats.speed(), 3.2, "max boots", 0.0001)
 	check(stats.apply(PowerUp.Kind.SKATE), "skate still picked up with max boots")
-	check_near(stats.speed(), 3.4, "max boots beat the skate", 0.0001)
+	check_near(stats.speed(), 3.3, "the skate beats max boots", 0.0001)

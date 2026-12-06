@@ -146,8 +146,8 @@ func set_scores(scores: Dictionary) -> void:
 		_row_stars[peer_id].set_score(int(scores.get(peer_id, 0)), _target_score)
 
 
-func set_round(round_number: int) -> void:
-	_round_label.text = "Round %d" % round_number
+func set_round(round_number: int, map_name: String) -> void:
+	_round_label.text = "Round %d\n%s" % [round_number, map_name]
 
 
 func set_local_stats(stats: PlayerStats) -> void:

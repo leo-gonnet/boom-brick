@@ -6,5 +6,4 @@
 [node name="Flame" type="Sprite2D"]
 texture = ExtResource("2_sheet")
 hframes = 7
-vframes = 5
 script = ExtResource("1_flame")

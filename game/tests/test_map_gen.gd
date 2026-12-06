@@ -1,0 +1,119 @@
+extends "res://tests/test_case.gd"
+## Map generators: shared layout rules on many seeds, the river loop, determinism.
+
+const SEEDS := 60
+
+
+func _make(kind: MapGen.Kind, seed_value: int) -> ArenaGrid:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	return MapGen.generate(kind, rng)
+
+
+func test_every_map_follows_the_rules() -> void:
+	for kind: MapGen.Kind in MapGen.Kind.values():
+		for seed_value: int in SEEDS:
+			var grid := _make(kind, seed_value)
+			var label := "%s seed %d" % [MapGen.NAMES[kind], seed_value]
+			check(MapGen.fits(grid), "%s: layout rules" % label)
+			check(not MapGen.has_solid_square(grid), "%s: no 2x2 rocks" % label)
+			check(MapGen.is_all_connected(grid), "%s: connected" % label)
+			for spawn: Vector2i in ArenaGrid.spawn_cells():
+				check(MapGen.spawn_exits(grid, spawn) >= 2, "%s: exits of %s" % [label, spawn])
+			for cell: Vector2i in MapGen.rock_free_cells():
+				check(not grid.is_indestructible(cell), "%s: %s free of rocks" % [label, cell])
+			for cell: Vector2i in ArenaGrid.spawn_safe_cells():
+				check(grid.get_cell(cell) == ArenaGrid.Cell.FLOOR, "%s: spawn %s free" % [label, cell])
+
+
+func test_counts() -> void:
+	var rocks := 0
+	var trees := 0
+	for seed_value: int in SEEDS:
+		var grid := _make(MapGen.Kind.JUNGLE, seed_value)
+		rocks += grid.count(ArenaGrid.Cell.ROCK)
+		var seed_trees := grid.count(ArenaGrid.Cell.TREE)
+		check(seed_trees <= Tuning.MAX_BANANA_TREES, "at most %d trees" % Tuning.MAX_BANANA_TREES)
+		trees += seed_trees
+		var free := grid.count(ArenaGrid.Cell.FLOOR) - ArenaGrid.spawn_safe_cells().size()
+		var ratio := float(grid.count(ArenaGrid.Cell.BRICK)) / (free + grid.count(ArenaGrid.Cell.BRICK))
+		check_near(ratio, Tuning.BRICK_RATIO, "brick ratio, seed %d" % seed_value, 0.02)
+	check(rocks >= (Tuning.ROCK_COUNT - 2) * SEEDS, "about %d rocks per map (%d)" % [Tuning.ROCK_COUNT, rocks])
+	check(trees > 0 and trees < Tuning.MAX_BANANA_TREES * SEEDS, "some maps with trees, not all full")
+
+
+func test_river_loop() -> void:
+	var loop := MapGen.river_cells()
+	check_eq(loop.size(), 16, "5 x 5 ring")
+	for seed_value: int in SEEDS:
+		var grid := _make(MapGen.Kind.RIVER, seed_value)
+		for index: int in loop.size():
+			var cell := loop[index]
+			check(grid.get_cell(cell) == ArenaGrid.Cell.FLOOR, "water is bare floor %s" % cell)
+			check_eq(cell + grid.flow(cell), loop[(index + 1) % loop.size()], "flow goes to the next cell")
+		var water := 0
+		var exits := 0
+		for y: int in ArenaGrid.HEIGHT:
+			for x: int in ArenaGrid.WIDTH:
+				if grid.is_water(Vector2i(x, y)):
+					water += 1
+		for cell: Vector2i in loop:
+			for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var next := cell + direction
+				if not grid.is_water(next) and not grid.is_indestructible(next):
+					exits += 1
+		check_eq(water, loop.size(), "only the loop is water")
+		check(exits >= 2, "loop opens on the rest of the map")
+	check_eq(_make(MapGen.Kind.JUNGLE, 1).to_array().slice(ArenaGrid.WIDTH * ArenaGrid.HEIGHT).count(0),
+			ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "no water in the jungle")
+
+
+func test_same_seed_same_map() -> void:
+	for kind: MapGen.Kind in MapGen.Kind.values():
+		check_eq(_make(kind, 5).to_array(), _make(kind, 5).to_array(), "same seed")
+		check(_make(kind, 5).to_array() != _make(kind, 6).to_array(), "different seeds differ")
+
+
+func test_pick_kind_never_repeats() -> void:
+	var rng := RandomNumberGenerator.new()
+	var previous := -1
+	for round_index: int in 20:
+		var kind := MapGen.pick_kind(rng, previous)
+		check(kind != previous, "new map each round")
+		previous = kind
+
+
+func test_rules_detect_bad_maps() -> void:
+	var grid := _make(MapGen.Kind.JUNGLE, 3)
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			if grid.get_cell(Vector2i(x, y)) == ArenaGrid.Cell.ROCK:
+				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.FLOOR)
+	var square := grid.to_array()
+	grid.set_cell(Vector2i(5, 4), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(6, 4), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(5, 5), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(6, 5), ArenaGrid.Cell.ROCK)
+	check(MapGen.has_solid_square(grid) and not MapGen.fits(grid), "2x2 rocks detected")
+	grid = ArenaGrid.from_array(square)
+	for x: int in range(1, ArenaGrid.WIDTH - 1):
+		grid.set_cell(Vector2i(x, 5), ArenaGrid.Cell.ROCK)
+	check(not MapGen.is_all_connected(grid), "cut map detected")
+	grid = ArenaGrid.from_array(square)
+	grid.set_cell(Vector2i(4, 1), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(3, 2), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(2, 3), ArenaGrid.Cell.ROCK)
+	check_eq(MapGen.spawn_exits(grid, Vector2i(1, 1)), 1, "one exit left")
+	check(not MapGen.fits(grid), "corner with one exit refused")
+
+
+func test_no_long_rock_lines() -> void:
+	var grid := _make(MapGen.Kind.JUNGLE, 3)
+	check(MapGen.fits(grid), "generated map fits")
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			if grid.get_cell(Vector2i(x, y)) == ArenaGrid.Cell.ROCK:
+				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.FLOOR)
+	for x: int in range(5, 8):
+		grid.set_cell(Vector2i(x, 5), ArenaGrid.Cell.ROCK)
+	check(not MapGen.fits(grid), "3 rocks in a row refused")

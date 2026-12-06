@@ -14,7 +14,8 @@ extends Node
 ##
 ## [b]Player registry[/b] (same content on every peer, the host is the source of truth)[br]
 ## [code]players: Dictionary[int, Dictionary][/code] maps a player id to
-## [code]{"name": String, "color": int, "is_bot": bool}[/code]. [code]color[/code] is
+## [code]{"name": String, "color": int, "is_bot": bool}[/code] (bots also carry
+## [code]"bot_level"[/code], a [enum BotBrain.Level]). [code]color[/code] is
 ## 0..3 (red, blue, green, yellow) and is the player's [b]slot[/b]: use it as the spawn
 ## slot too (0 top-left, 1 bottom-right, 2 top-right, 3 bottom-left).
 ## [method get_player_ids] returns the ids sorted by colour. [signal players_changed]
@@ -24,8 +25,8 @@ extends Node
 ## [b]Slots and bots[/b] (computer players, simulated by the host during a match)[br]
 ## There are [constant MAX_PLAYERS] slots. A human takes the lowest slot without a
 ## human at join time (replacing the bot there, if any). Every slot without a human
-## holds a bot by default; in the lobby the host may switch such a slot between
-## "bot" and "none" with [method toggle_bot_slot]. A bot's id is
+## holds a Normal bot by default; in the lobby the host cycles such a slot through
+## Easy, Normal, Hard and "none" with [method cycle_bot_slot]. A bot's id is
 ## [method bot_id] (-1..-4 for slots 0..3), so it never clashes with ENet peer ids
 ## (always positive), and its name is "Bot <colour>". Use [method is_bot].
 ## Bots never leave during a match; a slot a human left gets its bot back when the
@@ -71,6 +72,11 @@ enum State { OFFLINE, CONNECTING, ONLINE }
 
 const PORT := 24680
 const MAX_PLAYERS := 4
+## Slot mode without a bot.
+const SLOT_NONE := -1
+## Order of one tap on a free slot.
+const SLOT_CYCLE: Array[int] = [BotBrain.Level.EASY, BotBrain.Level.NORMAL,
+		BotBrain.Level.HARD, SLOT_NONE]
 const HOST_ID := 1
 const CONNECT_TIMEOUT := 5.0
 ## ENet accepts a few more clients than MAX_PLAYERS, so extra ones get a readable refusal.
@@ -101,7 +107,9 @@ var _join_address: String = ""
 var _pending_joins: Dictionary[int, String] = {}
 var _connect_timer: Timer
 ## Host only: slots switched to "none" by the host (no bot there while free).
-var _bot_off: Array[bool] = [false, false, false, false]
+## Per slot: a [enum BotBrain.Level], or [constant SLOT_NONE] for no bot.
+var _slot_mode: Array[int] = [BotBrain.Level.NORMAL, BotBrain.Level.NORMAL,
+		BotBrain.Level.NORMAL, BotBrain.Level.NORMAL]
 
 
 func _ready() -> void:
@@ -139,7 +147,7 @@ func host_game(player_name: String) -> Error:
 	_state = State.ONLINE
 	_local_name = Settings.clean_name(player_name)
 	players = {HOST_ID: {"name": _local_name, "color": 0, "is_bot": false}}
-	_bot_off.fill(DevFlags.has("no-bots"))
+	_slot_mode.fill(SLOT_NONE if DevFlags.has("no-bots") else BotBrain.Level.NORMAL)
 	LanDiscovery.start_responding()
 	_log("hosting on port %d as '%s'" % [PORT, _local_name])
 	_sync_bots()
@@ -242,25 +250,44 @@ func get_slot_player(slot: int) -> int:
 	return 0
 
 
-## True when the host may switch [param slot] between bot and none now (lobby only,
+## True when the host may change the bot mode of [param slot] now (lobby only,
 ## no human in the slot).
-func can_toggle_bot_slot(slot: int) -> bool:
+func can_cycle_bot_slot(slot: int) -> bool:
 	if not is_host() or match_running or slot < 0 or slot >= MAX_PLAYERS:
 		return false
 	var occupant := get_slot_player(slot)
 	return occupant == 0 or is_bot(occupant)
 
 
-## Host, lobby only: switches a slot without a human between bot and none.
-func toggle_bot_slot(slot: int) -> void:
-	if not can_toggle_bot_slot(slot):
-		push_warning("Net.toggle_bot_slot: only the host, in the lobby, on a slot without a human.")
+## Host, lobby only: cycles a slot without a human through Easy, Normal, Hard, none.
+func cycle_bot_slot(slot: int) -> void:
+	if not can_cycle_bot_slot(slot):
+		push_warning("Net.cycle_bot_slot: only the host, in the lobby, on a slot without a human.")
 		return
-	_bot_off[slot] = not _bot_off[slot]
-	_log("slot %d: %s" % [slot, "none" if _bot_off[slot] else "bot"])
+	_slot_mode[slot] = SLOT_CYCLE[(SLOT_CYCLE.find(_slot_mode[slot]) + 1) % SLOT_CYCLE.size()]
+	_log("slot %d: %s" % [slot, level_name(_slot_mode[slot])])
 	_sync_bots()
 	_broadcast_players()
 	players_changed.emit()
+
+
+## Difficulty ([enum BotBrain.Level]) of a bot, or [constant SLOT_NONE] for a human.
+func get_bot_level(peer_id: int) -> int:
+	if not is_bot(peer_id):
+		return SLOT_NONE
+	return int(players[peer_id].get("bot_level", BotBrain.Level.NORMAL))
+
+
+## "Easy", "Normal", "Hard" or "None" for a slot mode / bot level.
+static func level_name(level: int) -> String:
+	match level:
+		BotBrain.Level.EASY:
+			return "Easy"
+		BotBrain.Level.NORMAL:
+			return "Normal"
+		BotBrain.Level.HARD:
+			return "Hard"
+	return "None"
 
 
 ## Display colour of the player (white when unknown).
@@ -434,7 +461,8 @@ func _on_peer_connected(peer_id: int) -> void:
 	var player_name: String = _pending_joins[peer_id]
 	_pending_joins.erase(peer_id)
 	var slot := _first_free_slot()
-	_bot_off[slot] = false
+	if _slot_mode[slot] == SLOT_NONE:
+		_slot_mode[slot] = BotBrain.Level.NORMAL
 	players[peer_id] = {"name": player_name, "color": slot, "is_bot": false}
 	_log("player %d '%s' joined" % [peer_id, player_name])
 	_sync_bots()
@@ -513,7 +541,7 @@ func _first_free_slot() -> int:
 	return 0
 
 
-## Host: puts a bot in every slot without a human, unless the slot is set to "none",
+## Host: puts a bot of the slot's level in every slot without a human, unless it is "none",
 ## and removes bots elsewhere. Emits player_joined / player_left for each change;
 ## the caller broadcasts and emits players_changed.
 func _sync_bots() -> void:
@@ -523,10 +551,13 @@ func _sync_bots() -> void:
 		for peer_id: int in players:
 			if peer_id != bot and get_color_index(peer_id) == slot:
 				has_human = true
-		var wanted := not has_human and not _bot_off[slot]
+		var wanted := not has_human and _slot_mode[slot] != SLOT_NONE
 		if wanted and not players.has(bot):
-			players[bot] = {"name": "Bot %s" % COLOR_NAMES[slot], "color": slot, "is_bot": true}
+			players[bot] = {"name": "Bot %s" % COLOR_NAMES[slot], "color": slot, "is_bot": true,
+					"bot_level": _slot_mode[slot]}
 			player_joined.emit(bot)
+		elif wanted:
+			players[bot]["bot_level"] = _slot_mode[slot]
 		elif not wanted and players.has(bot):
 			players.erase(bot)
 			player_left.emit(bot)

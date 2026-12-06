@@ -20,7 +20,7 @@ func _cells(list: Array) -> Array[Vector2i]:
 
 func _piece(result: Explosion.Result, cell: Vector2i) -> int:
 	var flame: Explosion.Flame = result.flames.get(cell)
-	return flame.piece if flame != null else -1
+	return Explosion.sprite_of(flame.links).x if flame != null else -1
 
 
 func _links(result: Explosion.Result, cell: Vector2i) -> int:
@@ -28,16 +28,20 @@ func _links(result: Explosion.Result, cell: Vector2i) -> int:
 	return flame.links if flame != null else -1
 
 
+## Where the sprite's unrotated right side points after its rotation: an ARM's axis,
+## an END's tip.
 func _direction(result: Explosion.Result, cell: Vector2i) -> Vector2i:
 	var flame: Explosion.Flame = result.flames.get(cell)
-	return flame.direction if flame != null else Vector2i(99, 99)
+	if flame == null:
+		return Vector2i(99, 99)
+	return Vector2i(Vector2.RIGHT.rotated(Explosion.sprite_of(flame.links).y * PI / 2.0).round())
 
 
 func test_range_and_pieces() -> void:
 	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 2}
 	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(5, 5)]))
 	check_eq(result.flames.size(), 9, "1 centre + 4 x 2 cells")
-	check_eq(_piece(result, Vector2i(5, 5)), Explosion.Piece.CENTER, "centre piece")
+	check_eq(_piece(result, Vector2i(5, 5)), Explosion.Piece.CROSS, "centre piece")
 	check_eq(_piece(result, Vector2i(6, 5)), Explosion.Piece.ARM, "arm piece")
 	check_eq(_direction(result, Vector2i(6, 5)), Vector2i.RIGHT, "horizontal arm axis")
 	check_eq(_direction(result, Vector2i(5, 4)), Vector2i.DOWN, "vertical arm axis")
@@ -88,7 +92,7 @@ func test_chain_reaction() -> void:
 	check(not result.exploded_bombs.has(Vector2i(9, 9)), "far bomb untouched")
 	check(result.has_flame(Vector2i(6, 3)), "chained bomb has its own flames")
 	check(result.has_flame(Vector2i(5, 7)), "second chain link flames")
-	check_eq(_piece(result, Vector2i(5, 3)), Explosion.Piece.CENTER, "chained bomb cell is centre")
+	check_eq(_piece(result, Vector2i(5, 3)), Explosion.Piece.CROSS, "chained bomb cell is centre")
 	check_eq(_piece(result, Vector2i(5, 7)), Explosion.Piece.END, "end of third bomb")
 
 
@@ -120,7 +124,7 @@ func test_crossing_flames_merge() -> void:
 	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 3): 3, Vector2i(3, 5): 3}
 	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(5, 3), Vector2i(3, 5)]))
 	var cross: Explosion.Flame = result.flames.get(Vector2i(5, 5))
-	check_eq(cross.piece, Explosion.Piece.CENTER, "crossing becomes centre")
+	check_eq(Explosion.sprite_of(cross.links).x, Explosion.Piece.CROSS, "crossing becomes centre")
 	check_eq(cross.links, 15, "crossing links all 4 sides")
 	check_eq(_piece(result, Vector2i(5, 6)), Explosion.Piece.END, "vertical end after crossing")
 	check_eq(_piece(result, Vector2i(6, 5)), Explosion.Piece.END, "horizontal end after crossing")
@@ -145,3 +149,62 @@ func test_unknown_trigger_ignored() -> void:
 	var bombs: Dictionary[Vector2i, int] = {}
 	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(5, 5)]))
 	check(result.flames.is_empty(), "no bomb, no flame")
+
+
+func test_rocks_and_empty_trees_stop_flames() -> void:
+	var grid := _border_only()
+	grid.set_cell(Vector2i(7, 5), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(3, 5), ArenaGrid.Cell.TREE_EMPTY)
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 4}
+	var result := Explosion.compute(grid, bombs, _cells([Vector2i(5, 5)]))
+	check(not result.has_flame(Vector2i(7, 5)) and not result.has_flame(Vector2i(8, 5)), "rock stops")
+	check(not result.has_flame(Vector2i(3, 5)) and not result.has_flame(Vector2i(2, 5)), "tree stops")
+	check(result.destroyed_bricks.is_empty() and result.hit_trees.is_empty(), "nothing destroyed or shaken")
+
+
+func test_tree_with_bananas_is_hit_once() -> void:
+	var grid := _border_only()
+	grid.set_cell(Vector2i(5, 5), ArenaGrid.Cell.TREE)
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 3): 3, Vector2i(3, 5): 3}
+	var result := Explosion.compute(grid, bombs, _cells([Vector2i(5, 3), Vector2i(3, 5)]))
+	check_eq(result.hit_trees, _cells([Vector2i(5, 5)]), "tree listed once")
+	check(not result.has_flame(Vector2i(5, 5)) and not result.has_flame(Vector2i(5, 6)), "tree stops flames")
+
+
+func test_boxed_bomb_is_solo_and_t_next_to_wall() -> void:
+	var grid := _border_only()
+	for cell: Vector2i in [Vector2i(4, 5), Vector2i(6, 5), Vector2i(5, 4), Vector2i(5, 6)]:
+		grid.set_cell(cell, ArenaGrid.Cell.ROCK)
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 2, Vector2i(1, 3): 2}
+	var result := Explosion.compute(grid, bombs, _cells([Vector2i(5, 5), Vector2i(1, 3)]))
+	check_eq(_piece(result, Vector2i(5, 5)), Explosion.Piece.SOLO, "boxed bomb: solo piece")
+	check_eq(_piece(result, Vector2i(1, 3)), Explosion.Piece.TEE, "bomb against the left wall: T")
+	check_eq(Explosion.sprite_of(result.flames[Vector2i(1, 3)].links).y, 3, "T closed side faces the wall")
+
+
+func test_sprite_of_every_mask() -> void:
+	var up := Explosion.LINK_UP
+	var down := Explosion.LINK_DOWN
+	var left := Explosion.LINK_LEFT
+	var right := Explosion.LINK_RIGHT
+	var expected: Dictionary[int, Vector2i] = {
+		0: Vector2i(Explosion.Piece.SOLO, 0),
+		up | down | left | right: Vector2i(Explosion.Piece.CROSS, 0),
+		left | right: Vector2i(Explosion.Piece.ARM, 0),
+		up | down: Vector2i(Explosion.Piece.ARM, 1),
+		left: Vector2i(Explosion.Piece.END, 0),
+		up: Vector2i(Explosion.Piece.END, 1),
+		right: Vector2i(Explosion.Piece.END, 2),
+		down: Vector2i(Explosion.Piece.END, 3),
+		left | right | down: Vector2i(Explosion.Piece.TEE, 0),
+		up | down | left: Vector2i(Explosion.Piece.TEE, 1),
+		left | right | up: Vector2i(Explosion.Piece.TEE, 2),
+		up | down | right: Vector2i(Explosion.Piece.TEE, 3),
+		left | down: Vector2i(Explosion.Piece.CORNER, 0),
+		left | up: Vector2i(Explosion.Piece.CORNER, 1),
+		up | right: Vector2i(Explosion.Piece.CORNER, 2),
+		right | down: Vector2i(Explosion.Piece.CORNER, 3),
+	}
+	check_eq(expected.size(), 16, "all 16 masks listed")
+	for links: int in expected:
+		check_eq(Explosion.sprite_of(links), expected[links], "mask %d" % links)

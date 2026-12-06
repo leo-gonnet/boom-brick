@@ -71,6 +71,28 @@ PAL = {
     "badge_speed": "#25B8E0",
     "badge_glove": "#F25AB4",
     "badge_skate": "#FFC233",
+    "badge_banana": "#1FC9A5",
+    "badge_mine": "#4E5BE0",
+    "badge_hammer": "#D6304F",
+
+    "dirt": "#8B5A3C",
+    "dirt_light": "#A8734B",
+    "dirt_dark": "#664029",
+    "banana": "#FFD93D",
+    "banana_light": "#FFEB85",
+    "banana_dark": "#E0A416",
+    "banana_tip": "#6B4A2B",
+    "trunk": "#C49560",
+    "trunk_dark": "#8E6438",
+    "water": "#3CCFD6",
+    "water_light": "#8CEBE8",
+    "water_deep": "#1FA7BF",
+    "foam": "#EFFFFB",
+    "sand": "#EEE0A6",
+    "rock": "#A99F90",
+    "rock_light": "#CDC5B4",
+    "rock_dark": "#7A7165",
+    "rock_deep": "#554E45",
 
     # explosion ramp, hot -> cold (white core ... dark red edge)
     "fire_ink": "#5C1A2B",
@@ -841,24 +863,500 @@ def draw_powerup_skate():
 
 
 # --------------------------------------------------------------------------
-# Explosion sheet: 7 frames x 5 pieces, generated so pieces join seamlessly.
+# V2 sprites: banana, mine, hammer, tree, rock, river, small effects
+# --------------------------------------------------------------------------
+def leaf_mask(size, x, y, length, width, angle):
+    m, d = mask(size)
+    leaf(d, x, y, length, width, angle, 255, 255)
+    return m
+
+
+def stamp(dst, src, x, y):
+    """alpha_composite that tolerates negative offsets (clips)."""
+    big = Image.new("RGBA", (dst.width + 2 * src.width, dst.height + 2 * src.height), (0, 0, 0, 0))
+    big.alpha_composite(src, (int(x) + src.width, int(y) + src.height))
+    dst.alpha_composite(big.crop((src.width, src.height, src.width + dst.width, src.height + dst.height)))
+
+
+def fit(layer, target):
+    """Crop to content and scale so the longest side is `target`."""
+    layer = layer.crop(layer.getbbox())
+    k = target / max(layer.size)
+    return layer.resize((max(1, round(layer.width * k)), max(1, round(layer.height * k))), Image.LANCZOS)
+
+
+def paste_center(img, layer, cx, cy):
+    img.alpha_composite(layer, (round(cx - layer.width / 2), round(cy - layer.height / 2)))
+
+
+def banana_layer(ow=5, peeled=False):
+    """One banana on a 128 canvas, tips pointing up."""
+    img = new()
+    a, ad = mask((HI, HI))
+    ad.ellipse((18, 0, 110, 92), fill=255)
+    b, bd = mask((HI, HI))
+    bd.ellipse((18, -18, 110, 74), fill=255)
+    body = minus(a, b)
+    nub, nd = mask((HI, HI))
+    nd.ellipse((12, 31, 28, 47), fill=255)
+    nd.polygon([(102, 42), (114, 24), (124, 30), (112, 48)], fill=255)
+    flaps = []
+    if peeled:
+        for ang in (118, 160):
+            flaps.append(leaf_mask((HI, HI), 56, 80, 34, 9, ang))
+    allm = union(body, nub)
+    for f in flaps:
+        allm = union(allm, f)
+    paint(img, dilate(allm, ow), PAL["ink"])
+    paint(img, nub, PAL["banana_tip"])
+    paint(img, body, PAL["banana"])
+    top_highlight(img, body, PAL["banana_light"], 8, alpha=200, blur=2)
+    bottom_shade(img, body, PAL["banana_dark"], 9, alpha=200, blur=2)
+    d = ImageDraw.Draw(img)
+    d.arc((27, 9, 101, 83), 25, 155, fill=rgba(PAL["banana_dark"]), width=3)
+    if peeled:
+        flesh, fd = mask((HI, HI))
+        fd.rectangle((0, 0, 56, HI), fill=255)
+        flesh = inter(flesh, body)
+        paint(img, flesh, PAL["cream"])
+        bottom_shade(img, flesh, PAL["smoke_light"], 9, alpha=255, blur=2)
+        for f in flaps:
+            paint(img, dilate(f, 3), PAL["ink"])
+            paint(img, f, PAL["banana"])
+            bottom_shade(img, f, PAL["banana_dark"], 5, alpha=200, blur=1)
+    return img
+
+
+def draw_powerup_banana():
+    img = badge(PAL["badge_banana"])
+    ban = banana_layer(5).rotate(28, resample=Image.BICUBIC, expand=True)
+    paint(img, Image.new("L", (HI, HI), 0), "#FFFFFF", 0)
+    paste_center(img, fit(ban, 92), 64, 68)
+    d = ImageDraw.Draw(img)
+    for (x, y) in ((24, 36), (100, 90)):
+        d.polygon([(x, y - 9), (x + 3, y - 3), (x + 9, y), (x + 3, y + 3), (x, y + 9), (x - 3, y + 3), (x - 9, y), (x - 3, y - 3)],
+                  fill=rgba(PAL["white"]))
+    return down(img)
+
+
+def draw_powerup_mine():
+    img = badge(PAL["badge_mine"])
+    cx, cy, r = 62, 62, 33
+    body, bd = mask((HI, HI))
+    bd.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
+    cap, cd = mask((HI, HI))
+    cd.polygon([(64, 22), (80, 30), (74, 42), (58, 34)], fill=255)
+    fuse, fd = mask((HI, HI))
+    fd.line((72, 28, 78, 18, 88, 14, 94, 16), fill=255, width=5, joint="curve")
+    paint(img, dilate(union(union(body, cap), fuse), 5), PAL["ink"])
+    paint(img, fuse, PAL["fuse"])
+    paint(img, cap, PAL["bomb_light"])
+    paint(img, body, PAL["bomb"])
+    hl, hd = mask((HI, HI))
+    hd.ellipse((cx - 22, cy - 22, cx - 10, cy - 12), fill=255)
+    paint(img, hl, PAL["white"], 200)
+    draw_spark(HI, 96, 15, 9, img)
+    mound, md = mask((HI, HI))
+    md.ellipse((18, 74, 110, 116), fill=255)
+    md.ellipse((34, 66, 94, 100), fill=255)
+    paint(img, dilate(mound, 5), PAL["ink"])
+    paint(img, mound, PAL["dirt"])
+    top_highlight(img, mound, PAL["dirt_light"], 9, alpha=230, blur=2)
+    bottom_shade(img, mound, PAL["dirt_dark"], 8, alpha=220, blur=2)
+    d = ImageDraw.Draw(img)
+    for (x, y, rr) in ((34, 92, 5), (62, 104, 4), (90, 92, 5), (76, 80, 3), (48, 80, 3)):
+        d.ellipse((x - rr, y - rr * 0.7, x + rr, y + rr * 0.7), fill=rgba(PAL["dirt_dark"]))
+    return down(img)
+
+
+def hammer_layer(ow=5):
+    """Upright mallet on a 128 canvas, grip at the bottom (64, 116)."""
+    img = new()
+    handle, hd = mask((HI, HI))
+    hd.rounded_rectangle((57, 50, 71, 118), radius=6, fill=255)
+    head, hdd = mask((HI, HI))
+    hdd.rounded_rectangle((24, 14, 104, 60), radius=14, fill=255)
+    cap, cd = mask((HI, HI))
+    cd.ellipse((16, 14, 44, 60), fill=255)
+    paint(img, dilate(union(union(handle, head), cap), ow), PAL["ink"])
+    paint(img, handle, PAL["wood_light"])
+    bottom_shade(img, handle, PAL["wood_dark"], 5, alpha=200, blur=1)
+    paint(img, head, PAL["wood"])
+    top_highlight(img, head, PAL["wood_light"], 9, alpha=230, blur=2)
+    bottom_shade(img, head, PAL["wood_dark"], 10, alpha=230, blur=2)
+    d = ImageDraw.Draw(img)
+    for x in (58, 90):
+        d.rectangle((x, 14, x + 8, 60), fill=rgba(PAL["stone"]))
+        d.line((x, 16, x, 58), fill=rgba(PAL["stone_light"]), width=2)
+        d.line((x + 8, 16, x + 8, 58), fill=rgba(PAL["stone_dark"]), width=2)
+    paint(img, cap, PAL["wood_light"])
+    d.ellipse((24, 24, 36, 50), outline=rgba(PAL["wood_dark"]), width=3)
+    d.ellipse((28, 32, 32, 42), fill=rgba(PAL["wood_dark"]))
+    d.line((64, 62, 64, 100), fill=rgba(PAL["wood"]), width=2)
+    d.rounded_rectangle((55, 108, 73, 120), radius=5, fill=rgba(PAL["wood_dark"]))
+    return img
+
+
+def draw_powerup_hammer():
+    img = badge(PAL["badge_hammer"])
+    ham = hammer_layer(5).rotate(32, resample=Image.BICUBIC, expand=True)
+    paste_center(img, fit(ham, 90), 64, 66)
+    d = ImageDraw.Draw(img)
+    for (x0, y0, x1, y1) in ((84, 96, 100, 104), (90, 82, 106, 84)):
+        d.line((x0, y0, x1, y1), fill=rgba(PAL["white"]), width=4)
+    return down(img)
+
+
+def draw_hammer_swing():
+    sheet = Image.new("RGBA", (CELL * 3, CELL), (0, 0, 0, 0))
+    ham = hammer_layer(6)
+    big = new(384, 384)
+    big.alpha_composite(ham, (128, 128))
+    pivot = (192, 244)
+    k = 0.7
+    for i, ang in enumerate((15, -40, -108)):
+        r = big.rotate(ang, resample=Image.BICUBIC, center=pivot)
+        r = r.resize((round(384 * k), round(384 * k)), Image.LANCZOS)
+        cell = new()
+        gx = 38 if i == 2 else 50
+        gy = 70 if i == 2 else 84
+        stamp(cell, r, gx - pivot[0] * k, gy - pivot[1] * k)
+        if i == 2:
+            d = ImageDraw.Draw(cell)
+            for (x, y, rr) in ((92, 106, 9), (104, 90, 6), (84, 114, 6)):
+                d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=rgba(PAL["smoke_light"]))
+            for (x0, y0, x1, y1) in ((96, 64, 106, 56), (104, 78, 114, 76), (100, 92, 112, 94)):
+                d.line((x0, y0, x1, y1), fill=rgba(PAL["spark"]), width=4)
+        sheet.alpha_composite(down(cell), (i * CELL, 0))
+    return sheet
+
+
+def draw_banana_peel():
+    S2 = 80
+    img = new(S2, S2)
+    petals = []
+    for (ang, L) in ((152, 30), (98, 33), (42, 30)):
+        petals.append((leaf_mask((S2, S2), 40, 38, L, 9, ang), leaf_mask((S2, S2), 40, 38, L - 8, 4.5, ang)))
+    stem, sd = mask((S2, S2))
+    sd.rounded_rectangle((35, 14, 45, 42), radius=4, fill=255)
+    allm = stem
+    for (p, _) in petals:
+        allm = union(allm, p)
+    paint(img, dilate(allm, 3), PAL["ink"])
+    for (p, inner) in petals:
+        paint(img, p, PAL["banana"])
+        bottom_shade(img, p, PAL["banana_dark"], 4, alpha=200, blur=1)
+        paint(img, inner, PAL["cream"], 255)
+    paint(img, stem, PAL["banana_tip"])
+    d = ImageDraw.Draw(img)
+    for (x0, y0, x1, y1) in ((10, 18, 20, 12), (6, 30, 16, 28), (62, 14, 72, 20)):
+        d.line((x0, y0, x1, y1), fill=rgba(PAL["white"]), width=3)
+    return down(img)
+
+
+def draw_banana_held():
+    ban = banana_layer(9, peeled=True).rotate(-35, resample=Image.BICUBIC, expand=True)
+    out = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    paste_center(out, fit(ban, 29), 16, 16)
+    return out
+
+
+def star_points(cx, cy, r, rot):
+    pts = []
+    for i in range(10):
+        a = math.radians(rot - 90 + 36 * i)
+        rr = r if i % 2 == 0 else r * 0.46
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    return pts
+
+
+def draw_confused_stars():
+    sheet = Image.new("RGBA", (192, 48), (0, 0, 0, 0))
+    for f in range(4):
+        img = new(96, 96)
+        d = ImageDraw.Draw(img)
+        stars = []
+        for i in range(3):
+            t = 2 * math.pi * i / 3 + f * math.pi / 6
+            stars.append((math.sin(t), 48 + 9 * math.cos(t) * 1.0, 48 + 30 * math.sin(t) * 1.0, t))
+        stars = [(48 + 30 * math.cos(t), 50 + 9 * math.sin(t), math.sin(t), t) for (_, _, _, t) in stars]
+        for (x, y, depth, t) in sorted(stars, key=lambda s: s[2]):
+            r = 12 + 3 * depth
+            rot = f * 18
+            pts = star_points(x, y, r, rot)
+            d.polygon(pts, fill=rgba(PAL["ink"]))
+            m, md = mask((96, 96))
+            md.polygon(star_points(x, y, r, rot), fill=255)
+            paint(img, dilate(m, 3), PAL["ink"])
+            paint(img, m, PAL["spark"])
+            core, cd = mask((96, 96))
+            cd.polygon(star_points(x, y, r * 0.55, rot), fill=255)
+            paint(img, core, PAL["spark_core"])
+        sheet.alpha_composite(down(img), (f * 48, 0))
+    return sheet
+
+
+def draw_mine_marker():
+    img = new()
+    mound, md = mask((HI, HI))
+    md.ellipse((26, 70, 102, 108), fill=255)
+    md.ellipse((40, 62, 88, 96), fill=255)
+    fuse, fd = mask((HI, HI))
+    fd.line((72, 66, 76, 56, 84, 52), fill=255, width=4, joint="curve")
+    paint(img, dilate(union(mound, fuse), 4), PAL["ink"])
+    paint(img, fuse, PAL["fuse"])
+    paint(img, mound, PAL["dirt"])
+    top_highlight(img, mound, PAL["dirt_light"], 8, alpha=220, blur=2)
+    bottom_shade(img, mound, PAL["dirt_dark"], 7, alpha=220, blur=2)
+    d = ImageDraw.Draw(img)
+    for (x, y, rr) in ((46, 90, 4), (66, 98, 4), (84, 88, 4)):
+        d.ellipse((x - rr, y - rr * 0.7, x + rr, y + rr * 0.7), fill=rgba(PAL["dirt_dark"]))
+    d.ellipse((81, 49, 89, 57), fill=rgba(PAL["spark_out"]))
+    d.ellipse((83, 51, 87, 55), fill=rgba(PAL["spark"]))
+    img.putalpha(img.getchannel("A").point(lambda v: v * 215 // 255))
+    return down(img)
+
+
+def draw_skateboard_ride():
+    img = new(128, 48)
+    yel = PAL["badge_skate"]
+    wheel_c, wheel_l = PAL["spark_out"], PAL["spark"]
+    far, fd_ = mask((128, 48))
+    for x in (38, 90):
+        fd_.ellipse((x - 7, 24, x + 7, 40), fill=255)
+    near, nd = mask((128, 48))
+    for x in (20, 108):
+        nd.ellipse((x - 10, 24, x + 10, 44), fill=255)
+    top, td = mask((128, 48))
+    td.rounded_rectangle((4, 2, 124, 22), radius=8, fill=255)
+    slab, sd = mask((128, 48))
+    sd.rounded_rectangle((4, 12, 124, 26), radius=7, fill=255)
+    trucks, tr = mask((128, 48))
+    for x in (20, 108):
+        tr.rectangle((x - 4, 22, x + 4, 32), fill=255)
+    paint(img, dilate(union(union(union(far, near), union(top, slab)), trucks), 5), PAL["ink"])
+    paint(img, far, shade(wheel_c, 0.7))
+    paint(img, trucks, PAL["stone_light"])
+    paint(img, near, wheel_c)
+    top_highlight(img, near, wheel_l, 6, alpha=255, blur=1)
+    d = ImageDraw.Draw(img)
+    for x in (20, 108):
+        d.ellipse((x - 4, 31, x + 4, 39), fill=rgba(PAL["stone_light"]))
+        d.ellipse((x - 4, 31, x + 4, 39), outline=rgba(PAL["stone_dark"]), width=2)
+    paint(img, slab, yel)
+    top_highlight(img, slab, shade(yel, 1.5), 4, alpha=230, blur=1)
+    bottom_shade(img, slab, shade(yel, 0.75), 5, alpha=230, blur=1)
+    grip = minus(top, slab)
+    paint(img, grip, "#3B3342")
+    d.line((14, 6, 114, 6), fill=rgba("#5A5066"), width=2)
+    return down(img, (64, 24))
+
+
+def draw_banana_tree(bananas=True):
+    img = new()
+    ground, gd = mask((HI, HI))
+    gd.ellipse((14, 98, 114, 126), fill=255)
+    paint(img, dilate(ground, 4), PAL["ink"])
+    paint(img, ground, PAL["dirt"])
+    top_highlight(img, ground, PAL["dirt_light"], 6, alpha=230, blur=1)
+    gr, grd = mask((HI, HI))
+    for (x, y) in ((26, 106), (40, 100), (92, 100), (104, 106)):
+        grd.ellipse((x - 9, y - 6, x + 9, y + 6), fill=255)
+    paint(img, inter(gr, ground), PAL["grass_dark"])
+    trunk, td = mask((HI, HI))
+    td.line((64, 112, 68, 88, 62, 64, 64, 44), fill=255, width=24, joint="curve")
+    td.ellipse((46, 100, 82, 118), fill=255)
+    paint(img, dilate(trunk, OUTLINE), PAL["ink"])
+    paint(img, trunk, PAL["trunk"])
+    left, ld = mask((HI, HI))
+    ld.rectangle((0, 0, 60, HI), fill=255)
+    paint(img, inter(trunk, left), PAL["trunk_dark"], 120)
+    d = ImageDraw.Draw(img)
+    for y in range(52, 112, 11):
+        d.arc((50, y - 5, 80, y + 5), 10, 170, fill=rgba(PAL["trunk_dark"]), width=3)
+    cx, cy = 64, 44
+    fronds = [(232, 40, 13, 1), (308, 40, 13, 1), (196, 52, 15, 1), (344, 52, 15, 1), (160, 54, 16, 0), (20, 54, 16, 0), (112, 38, 13, 0), (68, 38, 13, 0)]
+    for (ang, L, w, back) in fronds:
+        m = leaf_mask((HI, HI), cx, cy, L, w, ang)
+        paint(img, dilate(m, 5), PAL["ink"])
+        paint(img, m, PAL["jungle_dark"] if back else PAL["leaf"])
+        top_highlight(img, m, PAL["leaf_light"], 5, alpha=230 if not back else 120, blur=1)
+        vm, vd = mask((HI, HI))
+        a = math.radians(ang)
+        vd.line((cx, cy, cx + L * 0.85 * math.cos(a), cy + L * 0.85 * math.sin(a)), fill=255, width=2)
+        paint(img, inter(vm, m), shade(PAL["jungle_dark"], 0.8))
+    knob, kd = mask((HI, HI))
+    kd.ellipse((cx - 11, cy - 9, cx + 11, cy + 11), fill=255)
+    paint(img, dilate(knob, 4), PAL["ink"])
+    paint(img, knob, PAL["trunk"])
+    if bananas:
+        ban = banana_layer(11)
+        for (ang, dx, dy) in ((-34, -22, 8), (34, 22, 8), (0, 0, 16)):
+            b = fit(ban.rotate(ang, resample=Image.BICUBIC, expand=True), 52)
+            paste_center(img, b, 64 + dx, 70 + dy)
+    else:
+        bud, bd = mask((HI, HI))
+        bd.ellipse((56, 56, 72, 82), fill=255)
+        paint(img, dilate(bud, 4), PAL["ink"])
+        paint(img, bud, "#8E3B6B")
+        top_highlight(img, bud, "#B9588F", 6, alpha=230, blur=1)
+    return down(img)
+
+
+def draw_rock():
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((10, 98, 118, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 70)
+    rock, rd = mask((HI, HI))
+    rd.ellipse((12, 40, 116, 116), fill=255)
+    rd.ellipse((16, 26, 74, 94), fill=255)
+    rd.ellipse((48, 14, 108, 90), fill=255)
+    rd.ellipse((74, 38, 118, 100), fill=255)
+    rock = rounded(rock, 3)
+    paint(img, dilate(rock, OUTLINE), PAL["ink"])
+    paint(img, rock, PAL["rock"])
+    top_highlight(img, rock, PAL["rock_light"], 22, alpha=230, blur=5)
+    bottom_shade(img, rock, PAL["rock_dark"], 26, alpha=230, blur=5)
+    d = ImageDraw.Draw(img)
+    ink = rgba(PAL["rock_deep"])
+    d.line((52, 52, 60, 68, 54, 84), fill=ink, width=4, joint="curve")
+    d.line((88, 56, 80, 72, 90, 88), fill=ink, width=4, joint="curve")
+    d.line((60, 68, 76, 72), fill=ink, width=3)
+    for (x, y) in ((34, 78), (100, 80), (70, 98)):
+        d.ellipse((x - 5, y - 3, x + 5, y + 3), fill=rgba(PAL["rock_light"]))
+    moss, md = mask((HI, HI))
+    for (x, y, r) in ((30, 52, 16), (46, 36, 16), (66, 28, 14), (84, 30, 12), (22, 66, 10), (98, 100, 14), (108, 90, 9)):
+        md.ellipse((x - r, y - r * 0.8, x + r, y + r * 0.8), fill=255)
+    moss = inter(moss, rock)
+    paint(img, moss, PAL["moss"])
+    top_highlight(img, moss, PAL["moss_light"], 6, alpha=255, blur=1)
+    tuft, tf = mask((HI, HI))
+    for x in (22, 98):
+        for k in (-5, 0, 5):
+            tf.line((x + k, 112, x + k * 2, 100), fill=255, width=4)
+    paint(img, dilate(tuft, 2), PAL["ink"])
+    paint(img, tuft, PAL["grass_dark"])
+    return down(img)
+
+
+# ---- river tiles -----------------------------------------------------------
+PAD = 40
+WBAND = (22, 106)
+WATER_RHOS = ((14, 0), (42, 64), (70, 0))      # foam lines: (distance from inner bank, phase)
+WATER_STREAKS = ((28, 40), (56, 104))
+
+
+def water_mask(kind):
+    BW = HI + 2 * PAD
+    m, d = mask((BW, BW))
+    a, b = WBAND
+    P = PAD
+    if kind == "h":
+        d.rectangle((0, a + P, BW, b + P), fill=255)
+    elif kind == "v":
+        d.rectangle((a + P, 0, b + P, BW), fill=255)
+    else:
+        R = 44
+        d.rectangle((0, a + P, b + P, b + P), fill=255)
+        d.rectangle((a + P, a + P, b + P, BW), fill=255)
+        d.rectangle((b + P - R, a + P, b + P, a + P + R), fill=0)
+        d.pieslice((b + P - 2 * R, a + P, b + P, a + P + 2 * R), 270, 360, fill=255)
+        r = 14
+        fil, fd = mask((BW, BW))
+        fd.rectangle((a + P - r, b + P, a + P, b + P + r), fill=255)
+        fd.ellipse((a + P - 2 * r, b + P, a + P, b + P + 2 * r), fill=0)
+        m = union(m, fil)
+    return m
+
+
+def flow_pt(kind, rho, s):
+    ix, iy = WBAND[0], WBAND[1]
+    arc = math.pi * rho / 2
+    if kind == "h":
+        return ix + s, iy - rho
+    if kind == "v":
+        return ix + rho, iy + s - arc
+    if s < 0:
+        return ix + s, iy - rho
+    if s <= arc:
+        t = s / rho
+        return ix + rho * math.sin(t), iy - rho * math.cos(t)
+    return ix + rho, iy + s - arc
+
+
+def draw_flow(d, kind, rho, s0, length, rmax, rmin=0.8):
+    n = max(2, int(length / 2))
+    for i in range(n + 1):
+        t = i / n
+        x, y = flow_pt(kind, rho, s0 + length * t)
+        r = rmin + (rmax - rmin) * math.sin(math.pi * t)
+        d.ellipse((x + PAD - r, y + PAD - r, x + PAD + r, y + PAD + r), fill=255)
+
+
+def draw_water_frame(kind, f, grass):
+    BW = HI + 2 * PAD
+    img = Image.new("RGBA", (BW, BW), rgba(PAL["grass"]))
+    img.paste(grass, (PAD, PAD))
+    W = water_mask(kind)
+    paint(img, soft(dilate(W, 11), 3), PAL["grass_dark"], 150)
+    paint(img, dilate(W, 5), PAL["sand"])
+    paint(img, W, PAL["water"])
+    rim = inter(soft(minus(W, erode(W, 12)), 4), W)
+    paint(img, rim, PAL["water_light"], 170)
+    paint(img, inter(soft(erode(W, 26), 7), W), PAL["water_deep"], 100)
+    shift_s = f * 32
+    streak, std = mask((BW, BW))
+    for (rho, off) in WATER_STREAKS:
+        for k in range(-3, 4):
+            draw_flow(std, kind, rho, off + k * 128 + shift_s, 40, 3.2)
+    paint(img, inter(streak, W), PAL["water_deep"], 150)
+    foam, fd = mask((BW, BW))
+    for (rho, off) in WATER_RHOS:
+        for k in range(-3, 4):
+            draw_flow(fd, kind, rho, off + k * 128 + shift_s, 34, 3.6)
+    for (rho, s) in ((28, 100), (56, 20)):
+        for k in range(-3, 4):
+            x, y = flow_pt(kind, rho, s + k * 128 + shift_s)
+            fd.ellipse((x + PAD - 2.5, y + PAD - 2.5, x + PAD + 2.5, y + PAD + 2.5), fill=255)
+    paint(img, inter(foam, W), PAL["foam"], 235)
+    chev, cd = mask((BW, BW))
+    for k in range(-3, 4):
+        s = 36 + k * 128 + shift_s
+        pts = [flow_pt(kind, 42 + 17, s - 15), flow_pt(kind, 42, s), flow_pt(kind, 42 - 17, s - 15)]
+        cd.line([(x + PAD, y + PAD) for (x, y) in pts], fill=255, width=5, joint="curve")
+    paint(img, inter(chev, W), PAL["water_light"], 235)
+    return img.crop((PAD, PAD, PAD + HI, PAD + HI))
+
+
+def draw_water(kind):
+    grass = draw_floor(PAL["grass"], 1).resize((HI, HI), Image.LANCZOS)
+    sheet = Image.new("RGBA", (CELL * 4, CELL), (0, 0, 0, 0))
+    for f in range(4):
+        sheet.alpha_composite(down(draw_water_frame(kind, f, grass)), (f * CELL, 0))
+    return sheet
+
+
+# --------------------------------------------------------------------------
+# Explosion sheet: 7 frames x 6 pieces, generated so pieces join seamlessly.
 # --------------------------------------------------------------------------
 # Rows (horizontal reference, tip of the arm end points right):
-#   0 centre cross (L R U D), 1 middle arm (L R), 2 arm end (L), 3 T (L R D), 4 corner (L D)
-EXP_CENTER, EXP_MIDDLE, EXP_END, EXP_T, EXP_CORNER = range(5)
-EXP_OPEN = {EXP_CENTER: "LRUD", EXP_MIDDLE: "LR", EXP_END: "L", EXP_T: "LRD", EXP_CORNER: "LD"}
+#   0 centre cross (L R U D), 1 middle arm (L R), 2 arm end (L), 3 T (L R D), 4 corner (L D),
+#   5 solo (closed on every side)
+EXP_CENTER, EXP_MIDDLE, EXP_END, EXP_T, EXP_CORNER, EXP_SOLO = range(6)
+EXP_OPEN = {EXP_CENTER: "LRUD", EXP_MIDDLE: "LR", EXP_END: "L", EXP_T: "LRD", EXP_CORNER: "LD", EXP_SOLO: ""}
 EXP_W = 3 * HI          # each piece is drawn in the middle of a 3x3 canvas
 EXP_C = EXP_W // 2      # canvas centre = cell centre
 FIRE_RAMP = ["#FFFFFF", "#FFF3A6", "#FFD23D", "#FF9A1F", "#F0502A", "#B8282C", "#7A2230", "#4E2A30"]
 # per frame: arm half-width (hi-res), puff pulse (0/1), heat shift (+ = darker), alpha, smoke amount
 EXP_FRAMES = [
-    (17, 0, -1.2, 255, 0.0),
-    (36, 0, -0.3, 255, 0.0),
-    (41, 1, 0.0, 255, 0.0),
-    (38, 0, 0.15, 255, 0.0),
-    (31, 1, 0.6, 255, 0.15),
-    (22, 0, 1.2, 235, 0.45),
-    (13, 1, 1.9, 170, 0.75),
+    (14, 0, -1.2, 255, 0.0),
+    (30, 0, -0.3, 255, 0.0),
+    (32, 1, 0.0, 255, 0.0),
+    (31, 0, 0.15, 255, 0.0),
+    (26, 1, 0.6, 255, 0.15),
+    (18, 0, 1.2, 235, 0.45),
+    (11, 1, 1.9, 170, 0.75),
 ]
 
 
@@ -930,6 +1428,11 @@ def exp_mask(row, h, phase):
         exp_disc(d, 0, 0, h)
         exp_disc(d, 0.5 * h, -0.5 * h, 0.62 * h)
         exp_disc(d, -0.78 * h, 0.78 * h, 0.4 * h)
+    elif row == EXP_SOLO:
+        exp_disc(d, 0, 0, 1.1 * h)
+        for i in range(8):
+            a = math.radians(22.5 + 45 * i)
+            exp_disc(d, 0.95 * h * math.cos(a), 0.95 * h * math.sin(a), 0.34 * h)
     return union(m, extra)
 
 
@@ -970,11 +1473,11 @@ def exp_blend_edges(piece, arm, open_sides, solid=4, band=6):
 
 
 def draw_explosion_sheet():
-    sheet = Image.new("RGBA", (CELL * 7, CELL * 5), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (CELL * 7, CELL * 6), (0, 0, 0, 0))
     box = (HI, HI, 2 * HI, 2 * HI)
     for f, (h, phase, heat, alpha, smoke) in enumerate(EXP_FRAMES):
         arm = exp_render(exp_mask(EXP_MIDDLE, h, phase), h, heat, alpha, smoke).crop(box)
-        for row in range(5):
+        for row in range(6):
             if row == EXP_MIDDLE:
                 piece = arm
             else:
@@ -1228,45 +1731,82 @@ def blast_links(blasts):
 def build_arena():
     cols, rows = 13, 11
     img = Image.new("RGBA", (cols * CELL, rows * CELL))
-    t = {n: Image.open(OUT / f"{n}.png").convert("RGBA") for n in
-         ("floor", "floor_alt", "wall", "border", "brick", "bomb", "powerup_bomb",
-          "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
-          "player_dead", "bomb_spark")}
+    names = ("floor", "floor_alt", "wall", "border", "brick", "bomb", "powerup_bomb",
+             "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
+             "powerup_banana", "powerup_mine", "powerup_hammer", "banana_peel",
+             "banana_held", "mine_marker", "skateboard_ride", "banana_tree",
+             "banana_tree_empty", "rock", "player_dead", "bomb_spark")
+    t = {n: Image.open(OUT / f"{n}.png").convert("RGBA") for n in names}
     sheet = Image.open(OUT / "explosion.png").convert("RGBA")
+    stars = Image.open(OUT / "confused_stars.png").convert("RGBA")
+    swing = Image.open(OUT / "hammer_swing.png").convert("RGBA")
+    water = {k: Image.open(OUT / f"water_{k}.png").convert("RGBA") for k in ("h", "v", "corner")}
     players = {c: Image.open(OUT / f"player_{c}.png").convert("RGBA") for c in PLAYERS}
-    # two blasts: (5,5) range 3 and (7,7) range 2 -> crossings, T-junctions and ends
-    links = blast_links([(5, 5, 3), (7, 7, 2)])
-    items = {(9, 3): "powerup_flame", (3, 1): "powerup_speed", (1, 3): "powerup_bomb",
-             (9, 1): "powerup_glove", (11, 3): "powerup_skate"}
-    reserved = set(links) | set(items) | {(3, 9)}
 
-    def put(im, cx, cy):
-        img.alpha_composite(im, (cx * CELL, cy * CELL))
+    links = blast_links([(3, 5, 2)])
+    opp = {"L": "R", "R": "L", "U": "D", "D": "U"}
+
+    def chain(*cells):
+        for a, b in zip(cells, cells[1:]):
+            side = {(1, 0): "R", (-1, 0): "L", (0, 1): "D", (0, -1): "U"}[(b[0] - a[0], b[1] - a[1])]
+            links.setdefault(a, set()).add(side)
+            links.setdefault(b, set()).add(opp[side])
+
+    chain((6, 9), (7, 9), (8, 9))     # T against the bottom border
+    chain((7, 8), (7, 9))
+    chain((4, 1), (5, 1), (5, 2))     # corner against the top border
+    links[(1, 7)] = set()             # solo against the left border
+    forced_bricks = {(6, 1), (1, 6), (1, 8), (2, 7)}
+
+    # river loop (clockwise): cell -> (tile, CCW rotation in degrees)
+    river = {(7, 3): ("corner", 90), (8, 3): ("h", 0), (9, 3): ("corner", 0),
+             (9, 4): ("v", 0), (9, 5): ("v", 0), (9, 6): ("v", 0), (9, 7): ("corner", -90),
+             (8, 7): ("h", 180), (7, 7): ("corner", 180),
+             (7, 6): ("v", 180), (7, 5): ("v", 180), (7, 4): ("v", 180)}
+    items = {(9, 1): "powerup_flame", (11, 3): "powerup_speed", (1, 3): "powerup_bomb",
+             (11, 5): "powerup_glove", (11, 7): "powerup_skate", (7, 1): "powerup_banana",
+             (9, 9): "powerup_mine", (5, 7): "powerup_hammer", (8, 5): "banana_peel"}
+    special = {(6, 2): "rock", (10, 8): "rock", (10, 2): "banana_tree", (4, 8): "banana_tree_empty"}
+    reserved = set(links) | set(items) | set(river) | forced_bricks | {(3, 9), (4, 9)}
+
+    def put(im, cx, cy, dx=0, dy=0):
+        img.alpha_composite(im, (cx * CELL + dx, cy * CELL + dy))
+
+    def frame(sheet_img, i, w=CELL, h=CELL):
+        return sheet_img.crop((i * w, 0, i * w + w, h))
 
     rnd = random.Random(5)
     for y in range(rows):
         for x in range(cols):
             put(t["floor"] if (x + y) % 2 == 0 else t["floor_alt"], x, y)
-            if x in (0, cols - 1) or y in (0, rows - 1):
+            if (x, y) in river:
+                kind, rot = river[(x, y)]
+                tile = frame(water[kind], 0)
+                put(tile.rotate(rot) if rot else tile, x, y)
+            elif x in (0, cols - 1) or y in (0, rows - 1):
                 put(t["border"], x, y)
+            elif (x, y) in special:
+                put(t[special[(x, y)]], x, y)
             elif x % 2 == 0 and y % 2 == 0:
                 put(t["wall"], x, y)
             else:
                 safe = (x + y <= 2) or (x + (rows - 1 - y) <= 3) or ((cols - 1 - x) + y <= 3) or \
                        ((cols - 1 - x) + (rows - 1 - y) <= 3)
-                if not safe and (x, y) not in reserved and rnd.random() < 0.55:
+                if (x, y) in forced_bricks or (not safe and (x, y) not in reserved and rnd.random() < 0.55):
                     put(t["brick"], x, y)
 
-    def frame(sheet_img, i):
-        return sheet_img.crop((i * CELL, 0, i * CELL + CELL, CELL))
-
-    put(frame(players["red"], 0), 1, 1)
-    put(frame(players["blue"], 3), 11, 1)
-    put(frame(players["green"], 2), 1, 9)
-    put(frame(players["yellow"], 1), 11, 9)
+    put(t["mine_marker"], 4, 9)
     put(t["bomb"], 3, 9)
     for (x, y), name in items.items():
         put(t[name], x, y)
+    put(t["skateboard_ride"], 1, 1, 0, 53)
+    put(frame(players["red"], 0), 1, 1)
+    put(frame(players["blue"], 3), 11, 1)
+    put(frame(stars, 1, 48, 48), 11, 1, 8, -22)
+    put(frame(players["green"], 0), 1, 9)
+    put(t["banana_held"], 1, 9, 12, 30)
+    put(frame(players["yellow"], 1), 11, 9)
+    put(frame(swing, 2), 11, 9, 34, 0)
     f = 2   # peak frame
     for (x, y), sides in links.items():
         row, rot = exp_pick(sides)
@@ -1278,6 +1818,9 @@ def build_previews():
     names = ["floor", "floor_alt", "wall", "border", "brick", "bomb", "bomb_spark",
              "player_red", "player_blue", "player_green", "player_yellow", "player_dead",
              "powerup_bomb", "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
+             "powerup_banana", "powerup_mine", "powerup_hammer", "banana_peel", "banana_held",
+             "mine_marker", "skateboard_ride", "banana_tree", "banana_tree_empty", "rock",
+             "water_h", "water_v", "water_corner", "confused_stars", "hammer_swing",
              "explosion", "app_icon", "logo"]
     files = [str(OUT / f"{n}.png") for n in names]
     try:
@@ -1307,6 +1850,21 @@ def main():
     save(draw_powerup_glove(), "powerup_glove.png")
     save(draw_powerup_skate(), "powerup_skate.png")
     save(draw_explosion_sheet(), "explosion.png")
+    save(draw_powerup_banana(), "powerup_banana.png")
+    save(draw_powerup_mine(), "powerup_mine.png")
+    save(draw_powerup_hammer(), "powerup_hammer.png")
+    save(draw_banana_peel(), "banana_peel.png")
+    save(draw_banana_held(), "banana_held.png")
+    save(draw_confused_stars(), "confused_stars.png")
+    save(draw_mine_marker(), "mine_marker.png")
+    save(draw_hammer_swing(), "hammer_swing.png")
+    save(draw_skateboard_ride(), "skateboard_ride.png")
+    save(draw_banana_tree(True), "banana_tree.png")
+    save(draw_banana_tree(False), "banana_tree_empty.png")
+    save(draw_rock(), "rock.png")
+    save(draw_water("h"), "water_h.png")
+    save(draw_water("v"), "water_v.png")
+    save(draw_water("c"), "water_corner.png")
     save(draw_logo(), "logo.png")
     save(draw_menu_background(), "menu_background.png")
     icon = draw_app_icon()

@@ -1,7 +1,7 @@
 class_name PowerUpItem
 extends Node2D
-## A power-up lying on the arena, with a gentle bob. Pickup and destruction are
-## decided by the host; this node only shows them.
+## A power-up lying on the arena, with a gentle bob. Pickup, destruction and river
+## drift are decided by the host; this node only shows them.
 
 ## Icon file of each kind. Loaded on first use, so a missing file (art in
 ## progress) falls back to [constant FALLBACK_PATH] instead of breaking the game.
@@ -18,6 +18,7 @@ const SIZE := 0.82
 static var _textures: Dictionary[PowerUp.Kind, Texture2D] = {}
 
 var kind := PowerUp.Kind.BOMB
+var cell := Vector2i.ZERO
 
 var _elapsed := 0.0
 var _leaving := false
@@ -27,6 +28,7 @@ var _leaving := false
 
 func setup(item_cell: Vector2i, item_kind: PowerUp.Kind) -> void:
 	kind = item_kind
+	cell = item_cell
 	position = ArenaGrid.cell_to_world(item_cell)
 	_icon.texture = icon(kind)
 
@@ -42,7 +44,18 @@ static func icon(power_up_kind: PowerUp.Kind) -> Texture2D:
 	return _textures[power_up_kind]
 
 
+## Starts drifting with the current to the centre of [param next].
+func drift_to(next: Vector2i) -> void:
+	position = ArenaGrid.cell_to_world(cell)
+	cell = next
+
+
+func is_drifting() -> bool:
+	return position != ArenaGrid.cell_to_world(cell)
+
+
 func _process(delta: float) -> void:
+	position = position.move_toward(ArenaGrid.cell_to_world(cell), Conveyor.SPEED_PIXELS * delta)
 	if _leaving:
 		return
 	_elapsed += delta

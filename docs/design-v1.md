@@ -7,10 +7,23 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
 
 ### Arena
 - Grid of **13 × 11 cells** including an indestructible border (playable inside: 11 × 9).
-- Classic layout: indestructible pillars on every cell where both inner x and inner y
-  are odd (i.e. grid x and y both even, border excluded).
-- Bricks (breakable) fill **~70 %** of the remaining free cells, chosen randomly by the host.
-- Each spawn corner is kept free: the corner cell and its two neighbours (L shape).
+- **A new map every round** (host picks at random, never the same kind twice in a row,
+  sent with the round start). Generators in `rules/map_gen.gd` (`MapGen`):
+  - **Jungle**: ~20 indestructible rocks at random, 0–2 banana trees.
+  - **River**: a 5 × 5 loop of shallow water around a 3 × 3 island (clockwise), ~14 rocks,
+    0–2 banana trees; the rest like Jungle.
+- Shared map rules: no rock or tree within 2 steps of a spawn; no 2 × 2 block and no
+  straight line of 3 indestructible cells; every walkable cell has ≥ 2 walkable
+  neighbours and all are connected; each spawn corner has ≥ 2 exits.
+- Bricks (breakable) fill **75 %** of the remaining free cells (never on water).
+- Each spawn corner is kept free of bricks: the corner cell and its two neighbours (L shape).
+- **Water** is walkable floor (bombs allowed, flames pass). Its current (**1 cell/s**)
+  carries players (added to their own move, normal collisions, stops when blocked),
+  bombs and power-ups (cell to cell; a bomb waits behind another bomb, and only
+  explodes centred on a cell). The host decides bomb and power-up steps.
+- **Banana tree**: solid, stops flames, never destroyed. A flame on a tree with
+  bananas pops one random power-up onto a free neighbour cell and empties it; it
+  regrows in **6 s**. Empty trees ignore flames.
 - Cell size: **64 px** in world units.
 - On screen: the left and right border columns are shown in **full**; the top and
   bottom border rows are shown at **half height** (13 × 10 cells shown). That view is
@@ -24,8 +37,9 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
   remove it (slot "none") or a free slot to add one back. A joining human takes the
   lowest slot without a human, replacing its bot. The host simulates the bots.
 - Movement: free movement in 4 directions only (no diagonals), constant speed, no acceleration.
-- Base speed **2.2 cells/s**, **+0.3** per Boots, max **4** Boots; the Skateboard gives
-  a flat **+0.6**, not added to the Boots (the larger bonus counts)
+- Base speed **2.0 cells/s**, **+0.3** per Boots, max **4** Boots; the Skateboard gives
+  a flat **+1.3**, not added to the Boots (the larger bonus counts, so the Skateboard
+  beats even 4 Boots). An owned Skateboard is drawn under the player
   (a slower, more deliberate pace, close to the Flash game "Bomb It").
 - Collision is grid-based, not physics: a player is a circle of radius ~0.4 cell
   against solid cells (walls, bricks, bombs).
@@ -39,7 +53,10 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
 - **Input buffering**: a newly pressed direction that is blocked is remembered for
   **0.2 s**; meanwhile the player keeps moving as before and turns as soon as possible.
 - Facing follows the actual movement direction.
-- A player may walk off a bomb they stand on, but not back onto it.
+- A player overlapping a cell when a bomb appears on it may walk off it, never back
+  onto it. While still on it, any move that brings their centre closer to the bomb
+  cell centre (on the move axis) is refused, unless the other way cannot take them
+  off the bomb (wall, or another bomb they stand on): nobody gets trapped.
 - One hit from an explosion kills.
 
 ### Bombs
@@ -47,11 +64,14 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
 - Fuse: **4.0 s**. Default capacity **1** bomb, default range **2** cells.
 - Explosion: a cross from the bomb cell, stopped by walls. Destroys the **first** brick
   in each direction and stops there. Triggers other bombs it reaches (chain reaction).
+- Flame sprites follow each cell's links (merged over all bombs): 4 → cross, 2 opposite
+  → arm, 1 → end, 3 → T, 2 adjacent → corner, 0 → solo; rotated to fit.
 - Flames are lethal for their whole lifetime (**0.5 s**), and destroy power-ups.
 - **Pushing** (Glove owned): walking into a resting bomb in the next cell (the player
   touches it, the bomb is the next cell from the player's centre cell in the walking
   direction) pushes it. It slides at **7 cells/s**, cell by cell, and stops on the last
-  free cell before a wall, brick, bomb, power-up or an alive player's centre cell. The
+  free cell before a solid cell or another bomb (it passes under players and over
+  power-ups, without picking up or destroying them). The
   host checks the way again at each cell centre, so something that moves into the path
   stops the bomb early. A bomb only explodes centred on a cell: if its fuse runs out
   while sliding, or it reaches a burning cell, it explodes on the next cell centre it
@@ -62,7 +82,7 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
 - A destroyed brick drops a power-up with **30 %** probability (decided by the host).
 - Five kinds, with drop weights: **Bomb+** 30 (capacity +1), **Flame+** 30 (range +1),
   **Boots** 20 (speed +0.3, max 4), **Glove** 10 (push bombs), **Skateboard** 10
-  (speed +0.6, not cumulative with Boots). A second Glove or Skateboard does nothing.
+  (speed +1.3, not cumulative with Boots). A second Glove or Skateboard does nothing.
 - The HUD shows bombs, range and Boots counts, plus Glove and Skateboard icons
   (dimmed until owned).
 - Picked up by walking onto the cell.
@@ -72,7 +92,8 @@ All tuning values live in **one place**: `game/rules/tuning.gd` (`Tuning` consta
 speeds, Boots step and cap, Skateboard bonus, capacity, range, fuse, flame lifetime,
 slide speed, drop chance and weights, corner assist, turn buffer). Rules and match read
 them from there. Check after a change: a bot must still escape its own bomb (3 cells at
-base speed = 1.4 s < 4.0 s fuse).
+base speed = 1.5 s < 4.0 s fuse). Map tuning there too: rock count, brick ratio, banana
+trees, tree regrow time, river speed.
 
 ### Round and match
 - Round ends when ≤ 1 player is alive. The survivor scores 1 point. All dead = draw.
@@ -171,6 +192,8 @@ game/
     tuning.gd         # every gameplay tuning value
     arena_grid.gd  explosion.gd  movement.gd  move_intent.gd  player_stats.gd  power_up.gd
     bomb_slide.gd     # pure logic (no nodes): generation, explosions, movement, stats, pushes
+    map_gen.gd        # MapGen: one generator per map kind + shared layout rules
+    conveyor.gd       # Conveyor: river current (player drift, next cell for items)
     bot_brain.gd      # BotBrain: computer player decisions (danger map, goals, paths)
   assets/
     sprites/ fonts/ ui/
@@ -202,7 +225,7 @@ Full reference: the doc comment at the top of `autoload/net.gd`.
   The registry is frozen during a match except for leavers. Do not edit it.
 - **Bots**: entries with `is_bot` true; their id is `Net.bot_id(slot)` = -1..-4, never
   an ENet peer id. Helpers: `is_bot(id)`, `human_count()`, `get_slot_player(slot)`
-  (0 = empty). Lobby (host): `can_toggle_bot_slot(slot)`, `toggle_bot_slot(slot)`.
+  (0 = empty). Lobby (host): `can_cycle_bot_slot(slot)`, `cycle_bot_slot(slot)` (Easy, Normal, Hard, none; bots carry `bot_level`).
   Bots never leave during a match; the host simulates them (no RPC comes from them).
 - **Who am I**: `Net.my_id()`, `Net.is_host()`, `Net.HOST_ID` (= 1). Host-only logic
   checks `Net.is_host()`; host → clients RPCs use `@rpc("authority", ...)`.
@@ -228,7 +251,7 @@ Full reference: the doc comment at the top of `autoload/net.gd`.
 
 - Bright cartoon jungle look (the old menu background and Bomber Friends inspirations).
 - Mascot "Squib" is a firecracker: players are small firecracker characters in 4 colours.
-- Reuse the hand-made explosion sheet (`Squib/images/explosionBombe.png`, 7 × 5 frames
+- Reuse the hand-made explosion sheet (`Squib/images/explosionBombe.png`, 7 × 6 frames
   of 64 px). Everything else is redrawn clean and consistent at 64 px per cell.
 - Fonts: Luckiest Guy (titles), Passion One (UI) — both under the SIL Open Font License.
 

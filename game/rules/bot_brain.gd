@@ -12,7 +12,7 @@ extends RefCounted
 ## [br][br]
 ## [b]Moving[/b]: the bot walks from cell centre to cell centre along a path found
 ## by breadth-first search. A path is checked against the danger map with the time the
-## bot's centre spends in each cell (from its speed), plus [constant SAFETY_MARGIN]:[br]
+## bot's centre spends in each cell (from its speed), plus the level's safety margin:[br]
 ## - escape paths (the bot stands in danger) may cross a blast zone before it blows;[br]
 ## - every other path only uses cells whose danger is over when the bot gets there;[br]
 ## - the last cell of a path must stay safe from the arrival on.[br]
@@ -73,6 +73,71 @@ const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
 enum Goal { NONE, ESCAPE, POWER_UP, BRICK, HUNT, WANDER }
+## Difficulty. [constant NORMAL] uses the constants above as they are.
+enum Level { EASY, NORMAL, HARD }
+
+
+## All the numbers that make a level. Defaults are the Normal level.
+class Profile:
+	extends RefCounted
+	var safety_margin := BotBrain.SAFETY_MARGIN
+	var reaction_min := BotBrain.REACTION_MIN
+	var reaction_max := BotBrain.REACTION_MAX
+	var late_chance := BotBrain.LATE_CHANCE
+	var late_growth := BotBrain.LATE_CHANCE_GROWTH
+	var late_max_chance := BotBrain.LATE_CHANCE_MAX
+	var late_min := BotBrain.LATE_MIN
+	var late_max := BotBrain.LATE_MAX
+	var think_min := BotBrain.THINK_MIN
+	var think_max := BotBrain.THINK_MAX
+	var power_up_reach := BotBrain.POWER_UP_REACH
+	var push_chance := BotBrain.PUSH_CHANCE
+	var hunt_bomb_chance := BotBrain.HUNT_BOMB_CHANCE
+	var hunt_reach := BotBrain.HUNT_REACH
+	var hunt_chance := BotBrain.HUNT_CHANCE
+	var hunt_growth := BotBrain.HUNT_CHANCE_GROWTH
+	var hunt_max := BotBrain.HUNT_CHANCE_MAX
+	## Chance, per bomb, to accept an escape with no safety margin.
+	var risky_bomb_chance := 0.0
+
+	static func for_level(level: Level) -> Profile:
+		var profile := Profile.new()
+		match level:
+			Level.EASY:
+				profile.safety_margin = 0.1
+				profile.reaction_min = 0.4
+				profile.reaction_max = 0.8
+				profile.late_chance = 0.2
+				profile.late_max_chance = 0.5
+				profile.think_min = 0.3
+				profile.think_max = 0.8
+				profile.power_up_reach = 4
+				profile.push_chance = 0.2
+				profile.hunt_bomb_chance = 0.1
+				profile.hunt_reach = 5
+				profile.hunt_chance = 0.05
+				profile.hunt_growth = 0.004
+				profile.hunt_max = 0.4
+				profile.risky_bomb_chance = 0.15
+			Level.HARD:
+				profile.safety_margin = 0.25
+				profile.reaction_min = 0.05
+				profile.reaction_max = 0.12
+				profile.late_chance = 0.01
+				profile.late_growth = 0.002
+				profile.late_max_chance = 0.2
+				profile.late_min = 1.0
+				profile.late_max = 2.0
+				profile.think_min = 0.05
+				profile.think_max = 0.15
+				profile.power_up_reach = 12
+				profile.push_chance = 1.0
+				profile.hunt_bomb_chance = 0.75
+				profile.hunt_reach = 12
+				profile.hunt_chance = 0.5
+				profile.hunt_growth = 0.015
+				profile.hunt_max = 0.9
+		return profile
 
 
 ## One bomb on the field.
@@ -133,9 +198,11 @@ class Intent:
 ## Reaction delay range for other players' bombs (tests set both to 0).
 var reaction_min := REACTION_MIN
 var reaction_max := REACTION_MAX
+var level := Level.NORMAL
 ## Whether the bot sometimes notices bombs late (tests turn it off).
 var mistakes := true
 
+var _profile: Profile
 var _rng := RandomNumberGenerator.new()
 var _goal := Goal.NONE
 var _goal_cell := NO_CELL
@@ -161,11 +228,17 @@ var _bombs: Dictionary[Vector2i, BombInfo] = {}
 var _danger: Dictionary[Vector2i, Vector2] = {}
 var _cell := Vector2i.ZERO
 var _speed_px := 1.0
+## Safety margin in use (smaller while the bot judges a risky bomb).
+var _margin := SAFETY_MARGIN
 
 
-func _init() -> void:
+func _init(bot_level := Level.NORMAL) -> void:
+	level = bot_level
+	_profile = Profile.for_level(bot_level)
+	reaction_min = _profile.reaction_min
+	reaction_max = _profile.reaction_max
 	_rng.randomize()
-	_think_left = _rng.randf_range(THINK_MIN, THINK_MAX)
+	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
 
 
 ## Fixes the random choices (tests).
@@ -181,6 +254,7 @@ func goal() -> Goal:
 ## Decides this frame's move and bomb. [param delta] is the frame time.
 func update(snapshot: Snapshot, delta: float) -> Intent:
 	_snap = snapshot
+	_margin = _profile.safety_margin
 	_cell = ArenaGrid.world_to_cell(snapshot.position)
 	_speed_px = maxf(snapshot.speed, 0.1) * ArenaGrid.CELL_SIZE
 	_goal_age += delta
@@ -241,9 +315,10 @@ func _perceive(delta: float) -> void:
 			var delay := 0.0
 			if bomb.owner_id != _snap.me_id:
 				delay = _rng.randf_range(reaction_min, reaction_max)
-				var late_chance := minf(LATE_CHANCE + LATE_CHANCE_GROWTH * _age, LATE_CHANCE_MAX)
+				var late_chance := minf(_profile.late_chance + _profile.late_growth * _age,
+						_profile.late_max_chance)
 				if mistakes and _rng.randf() < late_chance:
-					delay = _rng.randf_range(LATE_MIN, LATE_MAX)
+					delay = _rng.randf_range(_profile.late_min, _profile.late_max)
 			_noticed[bomb.id] = delay
 		else:
 			_noticed[bomb.id] -= delta
@@ -344,11 +419,11 @@ func _cell_ok(cell: Vector2i, enter: float, leave: float, escaping: bool) -> boo
 	if not _danger.has(cell):
 		return true
 	var window := _danger[cell]
-	if enter >= window.y + SAFETY_MARGIN:
+	if enter >= window.y + _margin:
 		return true
 	if not escaping or leave == INF:
 		return false
-	return leave <= window.x - SAFETY_MARGIN
+	return leave <= window.x - _margin
 
 
 func _is_blocked(cell: Vector2i) -> bool:
@@ -455,11 +530,11 @@ func _search_free() -> Dictionary[Vector2i, Vector2i]:
 
 ## Picks the next goal (the bot is safe and idle).
 func _think(intent: Intent) -> void:
-	_think_left = _rng.randf_range(THINK_MIN, THINK_MAX)
+	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
 	if _snap.can_push and _try_push(intent):
 		return
 	if _snap.bombs_left > 0 and _enemy_in_line(_cell):
-		var chance := maxf(HUNT_BOMB_CHANCE, _hunt_chance())
+		var chance := maxf(_profile.hunt_bomb_chance, _hunt_chance())
 		if _try_drop(intent, true) or (_rng.randf() < chance and _try_drop(intent)):
 			return
 	var depths: Dictionary[Vector2i, int] = {}
@@ -472,7 +547,7 @@ func _think(intent: Intent) -> void:
 	# 1. A near power-up.
 	var best := NO_CELL
 	for cell: Vector2i in reachable:
-		if _snap.power_ups.has(cell) and depths[cell] <= POWER_UP_REACH:
+		if _snap.power_ups.has(cell) and depths[cell] <= _profile.power_up_reach:
 			if best == NO_CELL or depths[cell] < depths[best]:
 				best = cell
 	if best != NO_CELL:
@@ -484,7 +559,7 @@ func _think(intent: Intent) -> void:
 
 	# 2. Sometimes (more and more often), a near spot with an enemy in the blast line.
 	var hunt := _hunt_spot(reachable, depths)
-	if hunt != NO_CELL and depths[hunt] <= HUNT_REACH and _rng.randf() < _hunt_chance():
+	if hunt != NO_CELL and depths[hunt] <= _profile.hunt_reach and _rng.randf() < _hunt_chance():
 		_set_goal(Goal.HUNT, _path_to(parents, hunt))
 		return
 
@@ -512,7 +587,7 @@ func _think(intent: Intent) -> void:
 
 
 func _hunt_chance() -> float:
-	return minf(HUNT_CHANCE + HUNT_CHANCE_GROWTH * _age, HUNT_CHANCE_MAX)
+	return minf(_profile.hunt_chance + _profile.hunt_growth * _age, _profile.hunt_max)
 
 
 ## Nearest reachable cell (not the bot's own) with an enemy in the blast line.
@@ -543,7 +618,7 @@ func _on_goal_reached(intent: Intent) -> void:
 	if kind == Goal.NONE:
 		return
 	_drop_goal()
-	_think_left = _rng.randf_range(THINK_MIN, THINK_MAX)
+	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
 	if kind == Goal.BRICK and _bricks_hit(_cell) > 0 and _snap.bombs_left > 0:
 		if not _try_drop(intent):
 			_bad_spots[_cell] = BAD_SPOT_TIME
@@ -568,10 +643,12 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	_danger = danger_map(_snap.grid, with_mine, _snap.flames)
 	var depths: Dictionary[Vector2i, int] = {}
 	var parents := _search(true, depths)
-	var best := NO_CELL
-	for cell: Vector2i in parents:
-		if _can_stay(cell, depths[cell]) and (best == NO_CELL or depths[cell] < depths[best]):
-			best = cell
+	var best := _nearest_stay(parents, depths)
+	if best == NO_CELL and _rng.randf() < _profile.risky_bomb_chance:
+		_margin = 0.0
+		parents = _search(true, depths)
+		best = _nearest_stay(parents, depths)
+		_margin = _profile.safety_margin
 	if best == NO_CELL:
 		_danger = saved
 		return false
@@ -590,6 +667,15 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	_bombs[_cell] = mine
 	_set_goal(Goal.ESCAPE, _path_to(parents, best))
 	return true
+
+
+func _nearest_stay(parents: Dictionary[Vector2i, Vector2i],
+		depths: Dictionary[Vector2i, int]) -> Vector2i:
+	var best := NO_CELL
+	for cell: Vector2i in parents:
+		if _can_stay(cell, depths[cell]) and (best == NO_CELL or depths[cell] < depths[best]):
+			best = cell
+	return best
 
 
 ## True if some enemy has no escape from the current danger map (it runs at the
@@ -640,7 +726,7 @@ func _try_push(intent: Intent) -> bool:
 			if _is_blocked(target):
 				break
 			if enemy_cells.has(target):
-				if _rng.randf() < PUSH_CHANCE:
+				if _rng.randf() < _profile.push_chance:
 					intent.push_direction = direction
 					return true
 				return false

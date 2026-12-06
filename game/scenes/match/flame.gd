@@ -7,25 +7,19 @@ extends Sprite2D
 ## Seconds a flame stays on screen (and stays lethal).
 const LIFETIME := Tuning.FLAME_LIFETIME
 const COLUMNS := 7
-const ROW_CENTER := 0
-const ROW_ARM := 1
-## Arm end whose rounded tip points right in the sheet.
-const ROW_END := 2
 
 var _elapsed := 0.0
 
 
-## Picks the sheet row and rotation for a flame [param piece] (an
-## [enum Explosion.Piece]) and its [param direction] (see [member Explosion.Flame.direction]).
-func setup(piece: Explosion.Piece, direction: Vector2i) -> void:
-	var row := ROW_CENTER
-	match piece:
-		Explosion.Piece.ARM:
-			row = ROW_ARM
-		Explosion.Piece.END:
-			row = ROW_END
+## Picks the sheet row and rotation from the flame's [param links] (see
+## [method Explosion.sprite_of]).
+func setup(links: int) -> void:
+	vframes = maxi(1, floori(texture.get_height() / ArenaGrid.CELL_SIZE))
+	var sprite := Explosion.sprite_of(links)
+	# Until the sheet has a solo row, a lone flame uses the cross.
+	var row := sprite.x if sprite.x < vframes else Explosion.Piece.CROSS
 	frame_coords = Vector2i(0, row)
-	rotation = 0.0 if direction == Vector2i.ZERO else Vector2(direction).angle()
+	rotation = sprite.y * PI / 2.0
 
 
 func _process(delta: float) -> void:

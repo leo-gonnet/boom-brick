@@ -258,3 +258,50 @@ func test_plays_a_brick_arena_without_dying() -> void:
 	sim.run(20.0)
 	check(sim.alive, "alone on a full arena for 20 s without dying")
 	check(sim.broken_bricks >= 4, "broke bricks (%d)" % sim.broken_bricks)
+
+
+func test_every_level_constructs() -> void:
+	for level: int in [BotBrain.Level.EASY, BotBrain.Level.NORMAL, BotBrain.Level.HARD]:
+		var brain := BotBrain.new(level)
+		check_eq(brain.level, level, "level %d kept" % level)
+	check_eq(BotBrain.new().level, BotBrain.Level.NORMAL, "Normal by default")
+
+
+func test_hard_never_bombs_without_escape() -> void:
+	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1)]
+	var grid := _closed_arena(cells)
+	grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
+	var sim := _sim(grid, Vector2i(1, 1))
+	sim.brain = BotBrain.new(BotBrain.Level.HARD)
+	sim.brain.set_seed(3)
+	sim.run(5.0)
+	check_eq(sim.drops, 0, "Hard: no bomb in a dead end")
+	check(sim.alive, "Hard: still alive")
+
+
+## Seconds until a bot, standing by an enemy bomb, starts to flee.
+func _reaction_time(level: BotBrain.Level, seed_value: int) -> float:
+	var grid := _open_arena()
+	var brain := BotBrain.new(level)
+	brain.set_seed(seed_value)
+	var elapsed := 0.0
+	while elapsed < 5.0:
+		var snap := BotBrain.Snapshot.new()
+		snap.grid = grid
+		snap.me_id = ME
+		snap.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+		snap.add_bomb(1, Vector2i(2, 1), 2, Tuning.BOMB_FUSE - elapsed, 99)
+		brain.update(snap, DT)
+		if brain.goal() == BotBrain.Goal.ESCAPE:
+			return elapsed
+		elapsed += DT
+	return elapsed
+
+
+func test_easy_reacts_slower_than_hard() -> void:
+	var easy := 0.0
+	var hard := 0.0
+	for seed_value: int in range(1, 21):
+		easy += _reaction_time(BotBrain.Level.EASY, seed_value)
+		hard += _reaction_time(BotBrain.Level.HARD, seed_value)
+	check(easy > hard * 2.0, "Easy %.2f s vs Hard %.2f s (sum of 20)" % [easy, hard])

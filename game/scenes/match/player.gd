@@ -20,6 +20,11 @@ const INTERPOLATION_DELAY_MS := 100.0
 const SNAP_DISTANCE := 1.5 * ArenaGrid.CELL_SIZE
 const MAX_SNAPSHOTS := 30
 const DEATH_PUFF_TIME := 0.8
+const SKATE_PATH := "res://assets/sprites/skateboard_ride.png"
+## Where the skateboard sits under the monkey's feet.
+const SKATE_OFFSET := Vector2(0.0, 24.0)
+## How far a rider's body is raised, in world units.
+const RIDE_LIFT := 5.0
 
 var peer_id := 0
 var is_local := false
@@ -36,6 +41,7 @@ var _snapshot_facings: Array[int] = []
 var _clock_offset := INF
 var _walk_time := 0.0
 var _last_drawn_position := Vector2.ZERO
+var _skate: Node2D
 
 @onready var _body: Sprite2D = $Body
 @onready var _dead: Sprite2D = $Dead
@@ -48,6 +54,17 @@ func setup(id: int, color_index: int, spawn: Vector2, local: bool) -> void:
 	latest_position = spawn
 	_last_drawn_position = spawn
 	_body.texture = SHEETS[clampi(color_index, 0, SHEETS.size() - 1)]
+
+
+## Shows or hides the skateboard under the player.
+func set_skate(on: bool) -> void:
+	if on and _skate == null:
+		_skate = _make_skate()
+		_skate.position = SKATE_OFFSET
+		add_child(_skate)
+		move_child(_skate, 0)
+	if _skate != null:
+		_skate.visible = on and alive
 
 
 ## Local player only: new position and facing computed by the match.
@@ -79,6 +96,8 @@ func die() -> void:
 		return
 	alive = false
 	_body.hide()
+	if _skate != null:
+		_skate.hide()
 	_dead.show()
 	_dead.scale = Vector2.ONE * 0.5
 	var tween := create_tween()
@@ -95,15 +114,17 @@ func _process(delta: float) -> void:
 	var moved := position.distance_to(_last_drawn_position) > 0.05
 	_last_drawn_position = position
 	_body.frame = facing
-	# Small hop and squash while walking.
-	if moved:
+	var riding := _skate != null and _skate.visible
+	var lift := RIDE_LIFT if riding else 0.0
+	# Small hop and squash while walking; a rider glides instead.
+	if moved and not riding:
 		_walk_time += delta
 		var hop := absf(sin(_walk_time * 14.0))
 		_body.position.y = -hop * 4.0
 		_body.scale = Vector2(1.0 - 0.04 * hop, 1.0 + 0.04 * hop)
 	else:
 		_walk_time = 0.0
-		_body.position.y = 0.0
+		_body.position.y = -lift
 		_body.scale = Vector2.ONE
 
 
@@ -131,3 +152,15 @@ func _interpolate() -> void:
 	var span := _snapshot_times[index + 1] - _snapshot_times[index]
 	var weight := clampf((render_time - _snapshot_times[index]) / span, 0.0, 1.0)
 	position = from.lerp(to, weight)
+
+
+static func _make_skate() -> Node2D:
+	if ResourceLoader.exists(SKATE_PATH):
+		var sprite := Sprite2D.new()
+		sprite.texture = load(SKATE_PATH) as Texture2D
+		return sprite
+	var board := Polygon2D.new()
+	board.color = Color(0.55, 0.3, 0.15)
+	board.polygon = PackedVector2Array([Vector2(-26, -4), Vector2(26, -4), Vector2(30, 0), Vector2(26, 4),
+			Vector2(-26, 4), Vector2(-30, 0)])
+	return board

@@ -17,6 +17,7 @@ extends RefCounted
 ## --fast-rounds        shorter countdown, banners and scoreboard (smoke tests)
 ## --safe-inset=PX      pretend a notch hides PX design pixels on the left
 ## --screenshot=SECONDS:PATH  save a PNG of the screen after SECONDS, then quit
+## --map=NAME          host: play every round on this map (jungle, river)
 
 
 ## Value of --[param flag]=VALUE, or [param default] when absent.
