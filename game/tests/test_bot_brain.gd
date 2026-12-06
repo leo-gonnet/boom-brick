@@ -59,7 +59,37 @@ class Sim:
 	var wet_at_blast := false
 	## Cells the bot's centre was in while they burned.
 	var burnt_visits: Array[Vector2i] = []
+	## Items: what the bot holds; enemies stand still where they are put.
+	var item := PowerUp.Kind.NONE
+	var item_uses := 0
+	var confused := false
+	var enemies: Array[Vector2] = []
+	var enemy_items: Array[PowerUp.Kind] = []
+	var enemy_facings: Array[Vector2i] = []
+	## Own mine cell -> armed.
+	var mines: Dictionary[Vector2i, bool] = {}
+	var facing := Vector2i.DOWN
+	var frozen := 0.0
+	var action := PowerUp.Kind.NONE
+	var uses := 0
+	## Item uses started on a cell some bomb's blast would reach.
+	var unsafe_uses := 0
+	var peel_hits := 0
+	var smashes := 0
+	var hammer_kills := 0
+	var stepped_on_mine := false
+	## Frames the bot asked for a bomb while holding an item.
+	var bomb_while_holding := 0
 	var _next_id := 1
+
+	func give(kind: PowerUp.Kind) -> void:
+		item = kind
+		item_uses = PowerUp.ITEM_USES[kind]
+
+	func add_enemy(cell: Vector2i, enemy_item := PowerUp.Kind.NONE, enemy_facing := Vector2i.DOWN) -> void:
+		enemies.append(ArenaGrid.cell_to_world(cell))
+		enemy_items.append(enemy_item)
+		enemy_facings.append(enemy_facing)
 
 	func add_bomb(cell: Vector2i, time_left: float, owner: int, bomb_range := 2) -> void:
 		bombs[cell] = [bomb_range, time_left, owner, _next_id, 0.0]
@@ -81,12 +111,27 @@ class Sim:
 		snap.flame_range = flame_range
 		snap.flames = flames.duplicate()
 		snap.power_ups = power_ups.duplicate()
+		snap.item = item
+		snap.item_uses = item_uses
+		snap.confused = confused
+		snap.speed = Tuning.CONFUSED_SPEED if confused else Tuning.BASE_SPEED
+		snap.frozen_left = frozen
+		for index: int in enemies.size():
+			snap.add_enemy(index + 1, enemies[index], enemy_facings[index], enemy_items[index])
+		for mine_cell: Vector2i in mines:
+			snap.add_mine(mine_cell, flame_range, mines[mine_cell])
 		for cell: Vector2i in bombs:
 			var info: Array = bombs[cell]
 			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]))
 		var intent := brain.update(snap, delta)
 
-		if intent.direction != Vector2i.ZERO:
+		if frozen > 0.0:
+			frozen -= delta
+			if frozen <= 0.0:
+				_finish_action()
+		elif intent.use_item:
+			_use_item(intent.face)
+		elif intent.direction != Vector2i.ZERO:
 			var distance := minf(snap.speed * ArenaGrid.CELL_SIZE * delta, intent.max_distance)
 			position = Movement.move(position, intent.direction, distance,
 					Movement.solid_check(grid, bombs), ignored)
@@ -94,7 +139,9 @@ class Sim:
 		position = Conveyor.drift(grid, position, delta, Movement.solid_check(grid, bombs), ignored)
 		ignored = Movement.still_overlapping(position, ignored)
 		var cell := ArenaGrid.world_to_cell(position)
-		if intent.drop_bomb and not bombs.has(cell) and own_bombs() < capacity:
+		if intent.drop_bomb and item != PowerUp.Kind.NONE:
+			bomb_while_holding += 1
+		elif intent.drop_bomb and not bombs.has(cell) and own_bombs() < capacity:
 			add_bomb(cell, Tuning.BOMB_FUSE, ME, flame_range)
 			ignored.append(cell)
 			drops += 1
@@ -112,9 +159,13 @@ class Sim:
 				expired.append(bomb_cell)
 		if not expired.is_empty():
 			var ranges: Dictionary[Vector2i, int] = {}
+			for mine_cell: Vector2i in mines:
+				ranges[mine_cell] = flame_range
 			for bomb_cell: Vector2i in bombs:
 				ranges[bomb_cell] = int(bombs[bomb_cell][0])
 			var result := Explosion.compute(grid, ranges, expired)
+			for mine_cell: Vector2i in result.exploded_bombs:
+				mines.erase(mine_cell)
 			explosions += 1
 			wet_at_blast = wet_at_blast or grid.is_water(cell)
 			for bomb_cell: Vector2i in result.exploded_bombs:
@@ -136,6 +187,55 @@ class Sim:
 		if power_ups.has(cell):
 			power_ups.erase(cell)
 			picked += 1
+		for mine_cell: Vector2i in mines:
+			if mines[mine_cell] and mine_cell == cell:
+				stepped_on_mine = true
+				alive = false
+			mines[mine_cell] = mines[mine_cell] or mine_cell != cell
+
+	func _use_item(face: Vector2i) -> void:
+		if item == PowerUp.Kind.NONE:
+			return
+		if face != Vector2i.ZERO:
+			facing = face
+		var cell := ArenaGrid.world_to_cell(position)
+		var infos: Dictionary[Vector2i, BotBrain.BombInfo] = {}
+		for bomb_cell: Vector2i in bombs:
+			var info := BotBrain.BombInfo.new()
+			info.cell = bomb_cell
+			info.flame_range = int(bombs[bomb_cell][0])
+			info.time_left = float(bombs[bomb_cell][1])
+			infos[bomb_cell] = info
+		if BotBrain.danger_map(grid, infos, flames).has(cell):
+			unsafe_uses += 1
+		uses += 1
+		action = item
+		if item == PowerUp.Kind.MINE:
+			if Items.can_bury(grid, cell, bombs, mines, flames):
+				mines[cell] = false
+		else:
+			frozen = Tuning.EAT_TIME if item == PowerUp.Kind.BANANA else Tuning.HAMMER_WINDUP
+		item_uses -= 1
+		if item_uses <= 0:
+			item = PowerUp.Kind.NONE
+
+	func _finish_action() -> void:
+		var cell := ArenaGrid.world_to_cell(position)
+		var players: Dictionary[int, Vector2] = {}
+		for index: int in enemies.size():
+			players[index + 1] = enemies[index]
+		if action == PowerUp.Kind.BANANA:
+			var hit := Items.trace_peel(grid, Items.peel_start(cell), facing, 20.0 * ArenaGrid.CELL_SIZE,
+					bombs, players, cell)
+			if hit.victim != 0:
+				peel_hits += 1
+		elif action == PowerUp.Kind.HAMMER:
+			var target := Items.hammer_target(cell, facing)
+			if Items.hammer_smash(grid, target) != Items.Smash.NOTHING:
+				grid.set_cell(target, ArenaGrid.Cell.FLOOR)
+				smashes += 1
+			hammer_kills += Items.hammer_victims(target, players).size()
+		action = PowerUp.Kind.NONE
 
 	## Bombs resting on water move on to the next cell, like the match host does.
 	func _drift_bombs() -> void:
@@ -436,3 +536,134 @@ func test_river_maps_without_dying() -> void:
 		sim.run(15.0)
 		check(sim.alive, "River map %d: alone for 15 s without dying" % seed_value)
 		check(sim.drops >= 2, "River map %d: played (%d bombs)" % [seed_value, sim.drops])
+
+
+func test_danger_map_chains_own_mine() -> void:
+	var bomb := BotBrain.BombInfo.new()
+	bomb.cell = Vector2i(1, 1)
+	bomb.flame_range = 2
+	bomb.time_left = 1.0
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
+	var mines: Dictionary[Vector2i, int] = {Vector2i(3, 1): 2}
+	var danger := BotBrain.danger_map(_open_arena(), bombs, {}, mines)
+	check_near(danger.get(Vector2i(5, 1), Vector2.ZERO).x, 1.0, "the mine goes off with the bomb")
+	check(not BotBrain.danger_map(_open_arena(), {}, {}, mines).has(Vector2i(3, 1)),
+			"a mine alone is no danger")
+
+
+## Corridor y = 1, x = 1..7.
+func _corridor() -> ArenaGrid:
+	var cells: Array[Vector2i] = []
+	for x: int in range(1, 8):
+		cells.append(Vector2i(x, 1))
+	return _closed_arena(cells)
+
+
+func test_throws_banana_at_enemy_in_line() -> void:
+	var sim := _sim(_corridor(), Vector2i(1, 1))
+	sim.give(PowerUp.Kind.BANANA)
+	sim.add_enemy(Vector2i(5, 1))
+	sim.run(1.5)
+	check_eq(sim.uses, 1, "threw the banana")
+	check_eq(sim.peel_hits, 1, "the peel hit the enemy")
+	check_eq(sim.drops, 0, "no bomb")
+
+
+func test_no_banana_when_blocked() -> void:
+	var grid := _corridor()
+	grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
+	var sim := _sim(grid, Vector2i(1, 1))
+	sim.give(PowerUp.Kind.BANANA)
+	sim.add_enemy(Vector2i(5, 1))
+	sim.run(3.0)
+	check_eq(sim.uses, 0, "no throw into a brick")
+	check_eq(sim.bomb_while_holding, 0, "no bomb asked for while holding the banana")
+
+
+func test_hammers_adjacent_brick() -> void:
+	var grid := _open_arena()
+	grid.set_cell(Vector2i(2, 1), ArenaGrid.Cell.BRICK)
+	var sim := _sim(grid, Vector2i(1, 1))
+	sim.give(PowerUp.Kind.HAMMER)
+	sim.run(2.0)
+	check(sim.smashes >= 1, "smashed the brick")
+	check_eq(grid.get_cell(Vector2i(2, 1)), ArenaGrid.Cell.FLOOR, "brick gone")
+	check_eq(sim.drops, 0, "no bomb")
+
+
+func test_hammers_adjacent_enemy() -> void:
+	var sim := _sim(_open_arena(), Vector2i(1, 1))
+	sim.give(PowerUp.Kind.HAMMER)
+	sim.add_enemy(Vector2i(2, 1))
+	sim.run(1.5)
+	check(sim.hammer_kills >= 1, "hit the enemy in front")
+
+
+func test_no_hammer_in_danger() -> void:
+	var grid := _open_arena()
+	grid.set_cell(Vector2i(4, 1), ArenaGrid.Cell.BRICK)
+	var sim := _sim(grid, Vector2i(3, 1))
+	sim.give(PowerUp.Kind.HAMMER)
+	sim.add_bomb(Vector2i(3, 3), 1.5, 2)
+	sim.run(4.0)
+	check(sim.alive, "still alive")
+	check_eq(sim.unsafe_uses, 0, "never wound up inside a blast zone")
+	check(sim.uses >= 1, "smashed once safe")
+
+
+func test_never_steps_on_own_mine() -> void:
+	var sim := _sim(_open_arena(), Vector2i(1, 1))
+	sim.mines[Vector2i(2, 1)] = true
+	sim.power_ups[Vector2i(3, 1)] = PowerUp.Kind.FLAME
+	sim.run(6.0)
+	check(not sim.stepped_on_mine, "walked around its armed mine")
+	check_eq(sim.picked, 1, "still took the power-up behind it")
+
+
+func test_buries_mine_and_walks_away() -> void:
+	var sim := _sim(_open_arena(), Vector2i(5, 5))
+	sim.give(PowerUp.Kind.MINE)
+	sim.add_enemy(Vector2i(11, 9))
+	sim.run(4.0)
+	check_eq(sim.mines.size(), 1, "buried the mine")
+	check(not sim.stepped_on_mine, "never stepped back on it")
+	var mine: Vector2i = sim.mines.keys()[0]
+	var blast := Explosion.compute(sim.grid, {mine: sim.flame_range}, [mine])
+	check(not blast.has_flame(ArenaGrid.world_to_cell(sim.position)), "out of its blast")
+
+
+func test_confused_bot_does_not_bomb() -> void:
+	var grid := _open_arena()
+	grid.set_cell(Vector2i(2, 1), ArenaGrid.Cell.BRICK)
+	var sim := _sim(grid, Vector2i(1, 1))
+	sim.confused = true
+	sim.run(3.0)
+	check_eq(sim.drops, 0, "no bomb at 0.5 cells/s")
+	check(sim.alive, "still alive")
+
+
+func test_escapes_while_confused() -> void:
+	# At 0.5 cells/s, one step out of the line takes 2 s.
+	var sim := _sim(_open_arena(), Vector2i(3, 1))
+	sim.confused = true
+	sim.add_bomb(Vector2i(1, 1), 3.0, 2)
+	sim.run(3.5)
+	check(sim.explosions >= 1, "the bomb exploded")
+	check(sim.alive, "escaped at the confused speed")
+
+
+func test_no_bomb_while_holding_item() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	var sim := _sim(ArenaGrid.generate(rng), ArenaGrid.spawn_cells()[0])
+	sim.give(PowerUp.Kind.BANANA)
+	sim.run(4.0)
+	check_eq(sim.drops, 0, "no bomb while holding the banana")
+	check_eq(sim.bomb_while_holding, 0, "never asked for one")
+
+
+func test_steps_out_of_banana_line() -> void:
+	var sim := _sim(_open_arena(), Vector2i(1, 3))
+	sim.add_enemy(Vector2i(7, 3), PowerUp.Kind.BANANA, Vector2i.LEFT)
+	sim.run(1.0)
+	check(ArenaGrid.world_to_cell(sim.position).y != 3, "left the enemy's line")

@@ -801,6 +801,7 @@ func _host_try_use_item(peer_id: int, cell: Vector2i, direction: Vector2i) -> vo
 		action.time_left = _item_action_time(kind)
 		_item_actions[peer_id] = action
 	stats.use_item()
+	print("[Match] item used kind=%d owner=%d" % [kind, peer_id])
 	_rpc_item_used.rpc(peer_id, kind, direction, stats.item, stats.item_uses)
 
 
@@ -980,8 +981,7 @@ func _request_bomb_for(peer_id: int) -> void:
 
 
 ## Asks to use the held item of player [param peer_id] (which needs a [Pilot]) from its
-## cell, facing its facing direction (host: used at once if valid). Bots do not call
-## it yet.
+## cell, facing its facing direction (host: used at once if valid).
 func _use_item_for(peer_id: int) -> void:
 	var player: Player = _players.get(peer_id)
 	var pilot: Pilot = _pilots.get(peer_id)
@@ -1094,13 +1094,26 @@ func _drive_by_brain(peer_id: int, delta: float) -> void:
 		_drive_player_straight(peer_id, intent.direction, intent.max_distance, delta)
 	else:
 		_pilots[peer_id].push_cooldown -= delta
-	if intent.drop_bomb:
+	if intent.use_item:
+		_turn_player(peer_id, intent.face)
+		_use_item_for(peer_id)
+	elif intent.drop_bomb and not _stats_of(peer_id).has_item():
 		_request_bomb_for(peer_id)
 	if intent.push_direction != Vector2i.ZERO:
 		_request_push_for(peer_id, intent.push_direction)
 
 
-## What the brain of [param peer_id] knows this frame.
+## Turns player [param peer_id] to [param direction] without moving it (ZERO: no turn).
+func _turn_player(peer_id: int, direction: Vector2i) -> void:
+	var pilot: Pilot = _pilots.get(peer_id)
+	if direction == Vector2i.ZERO or pilot == null or pilot.busy > 0.0:
+		return
+	var player := _players[peer_id]
+	_place_player(player, pilot, player.position, direction)
+
+
+## What the brain of [param peer_id] knows this frame. Mines: only its own (the host
+## knows them all; a client only where its own markers are).
 func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
 	var snap := BotBrain.Snapshot.new()
 	var stats := _stats_of(peer_id)
@@ -1111,6 +1124,10 @@ func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
 	snap.bombs_left = stats.bomb_capacity - _count_bombs(peer_id)
 	snap.flame_range = stats.flame_range
 	snap.can_push = stats.glove
+	snap.item = stats.item
+	snap.item_uses = stats.item_uses
+	snap.confused = stats.is_confused()
+	snap.frozen_left = _pilots[peer_id].busy if _pilots.has(peer_id) else 0.0
 	snap.flames = _flames.duplicate()
 	for cell: Vector2i in _power_ups:
 		snap.power_ups[cell] = _power_ups[cell].kind
@@ -1126,7 +1143,17 @@ func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
 	for other_id: int in _players:
 		var other := _players[other_id]
 		if other_id != peer_id and other.alive:
-			snap.enemies.append(other.latest_position)
+			snap.add_enemy(other_id, other.latest_position, _direction_of(other.facing),
+					_stats_of(other_id).item)
+	var my_cell := ArenaGrid.world_to_cell(snap.position)
+	if Net.is_host():
+		for mine: Items.Mine in _mines.values():
+			if mine.owner_id == peer_id:
+				snap.add_mine(mine.cell, mine.flame_range, mine.armed)
+	elif peer_id == Net.my_id():
+		for marker: Sprite2D in _mine_markers.values():
+			var cell := ArenaGrid.world_to_cell(marker.position)
+			snap.add_mine(cell, stats.flame_range, cell != my_cell)
 	return snap
 
 

@@ -95,6 +95,13 @@ if ((BOTS > 0)); then
 		fail "no lobby bot bomb"
 	fi
 fi
+if ((BOTS > 0)); then
+	if grep -qE '\[Match\] item used kind=[0-9]+ owner=-[1-4]$' "$LOGS/host.log"; then
+		pass "lobby bots use items ($(grep -cE '\[Match\] item used .* owner=-' "$LOGS/host.log") uses)"
+	else
+		fail "no lobby bot used an item"
+	fi
+fi
 if grep -qE '\[Match\] explosion .* bricks=[1-9]' "$LOGS/host.log"; then
 	pass "explosions destroy bricks ($(grep -c '\[Match\] explosion' "$LOGS/host.log") explosions)"
 else
