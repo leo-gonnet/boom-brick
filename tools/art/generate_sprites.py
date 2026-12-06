@@ -23,7 +23,6 @@ FONTS_OUT = ROOT / "game" / "assets" / "fonts"
 ART = ROOT / "tools" / "art"
 SRC_FONTS = ROOT / "Squib" / "fonts"
 LOGO_FONT = SRC_FONTS / "Luckiest_Guy" / "LuckiestGuy-Regular.ttf"
-EXPLOSION_SRC = ROOT / "Squib" / "images" / "explosionBombe.png"
 
 CELL = 64
 S = 2               # supersampling factor
@@ -70,6 +69,11 @@ PAL = {
     "badge_bomb": "#9361DB",
     "badge_flame": "#FF6A3D",
     "badge_speed": "#25B8E0",
+    "badge_glove": "#F25AB4",
+    "badge_skate": "#FFC233",
+
+    # explosion ramp, hot -> cold (white core ... dark red edge)
+    "fire_ink": "#5C1A2B",
 
     "sky_top": "#5EC8F2",
     "sky_bottom": "#D7F5FF",
@@ -697,35 +701,287 @@ def flame_mask(cx, cy, s):
     return m
 
 
+def rounded(m, r):
+    """Round off the corners of a flat mask."""
+    return soft(m, r).point(lambda v: 255 if v >= 128 else 0)
+
+
+def burst_points(cx, cy, radii, rot=0.0):
+    n = len(radii)
+    return [(cx + r * math.cos(math.pi * 2 * i / n + rot - math.pi / 2),
+             cy + r * math.sin(math.pi * 2 * i / n + rot - math.pi / 2)) for i, r in enumerate(radii)]
+
+
 def draw_powerup_flame():
+    """Bigger blasts: a spiky cartoon explosion burst."""
     img = badge(PAL["badge_flame"])
-    outer = flame_mask(64, 74, 32)
-    # side licks
-    lick, ld = mask((HI, HI))
-    ld.polygon([(34, 82), (30, 56), (46, 70)], fill=255)
-    ld.polygon([(94, 82), (100, 60), (84, 70)], fill=255)
-    outer = union(outer, lick)
+    outer_r = [48, 25, 42, 24, 47, 26, 40, 24, 46, 25, 43, 23, 47, 26, 41, 24]
+    outer, od = mask((HI, HI))
+    od.polygon(burst_points(64, 66, outer_r), fill=255)
+    outer = rounded(outer, 1.5)
     paint(img, dilate(outer, 5), PAL["ink"])
     paint(img, outer, PAL["spark_out"])
-    mid = flame_mask(64, 82, 22)
-    paint(img, mid, PAL["spark"])
-    core = flame_mask(64, 90, 11)
-    paint(img, core, PAL["spark_core"])
+    mid, md = mask((HI, HI))
+    md.polygon(burst_points(64, 66, [r * 0.66 for r in outer_r]), fill=255)
+    paint(img, rounded(mid, 1.5), PAL["spark"])
+    core, cd = mask((HI, HI))
+    cd.polygon(burst_points(64, 66, [r * 0.36 for r in outer_r]), fill=255)
+    paint(img, soft(rounded(core, 2), 1.5), PAL["spark_core"])
+    d = ImageDraw.Draw(img)
+    d.ellipse((58, 60, 70, 72), fill=rgba(PAL["white"]))
     return down(img)
 
 
 def draw_powerup_speed():
+    """Faster walk: a sporty running boot with speed lines."""
     img = badge(PAL["badge_speed"])
-    bolt, bd = mask((HI, HI))
-    bd.polygon([(72, 20), (36, 72), (60, 72), (50, 108), (92, 54), (68, 54), (82, 20)], fill=255)
-    paint(img, dilate(bolt, 5), PAL["ink"])
-    paint(img, bolt, PAL["spark"])
-    paint(img, minus(bolt, shift(bolt, -5, 0)), PAL["spark_out"], 230)
-    # motion lines
+    red, red_l, red_d = PLAYERS["red"]
+    upper, ud = mask((HI, HI))
+    ud.polygon([(44, 28), (70, 28), (72, 50), (90, 58), (106, 66), (112, 78), (112, 86), (42, 86)], fill=255)
+    upper = rounded(upper, 4)
+    sole, sd = mask((HI, HI))
+    sd.rounded_rectangle((38, 80, 114, 96), radius=8, fill=255)
+    collar, cd = mask((HI, HI))
+    cd.rounded_rectangle((40, 22, 74, 36), radius=7, fill=255)
+    paint(img, dilate(union(union(upper, sole), collar), 5), PAL["ink"])
+    paint(img, upper, red)
+    top_highlight(img, upper, red_l, 8, alpha=170, blur=2)
+    # toe cap
+    toe, td = mask((HI, HI))
+    td.ellipse((88, 60, 122, 92), fill=255)
+    paint(img, inter(toe, upper), red_l, 150)
+    # stripe on the side
+    stripe, std = mask((HI, HI))
+    std.line((48, 70, 64, 60, 84, 72, 100, 72), fill=255, width=7, joint="curve")
+    paint(img, inter(stripe, upper), PAL["white"])
+    # laces
     d = ImageDraw.Draw(img)
-    for (y, x0, x1) in ((44, 22, 40), (62, 18, 34), (80, 22, 36)):
+    for (x0, y0) in ((70, 44), (78, 52), (86, 59)):
+        d.line((x0 - 6, y0 + 4, x0 + 5, y0 - 3), fill=rgba(PAL["white"]), width=4)
+    # sole and collar
+    paint(img, dilate(sole, 2), PAL["ink"])
+    paint(img, sole, PAL["cream"])
+    bottom_shade(img, sole, PAL["smoke_dark"], 5, alpha=200, blur=1)
+    paint(img, dilate(collar, 2), PAL["ink"])
+    paint(img, collar, PAL["white"])
+    d.ellipse((48, 25, 66, 33), fill=rgba(red_d))
+    # speed lines
+    for (y, x0, x1) in ((44, 18, 36), (60, 16, 34), (76, 18, 34)):
+        d.line((x0, y, x1, y), fill=rgba(PAL["white"]), width=5)
+        d.ellipse((x0 - 2.5, y - 2.5, x0 + 2.5, y + 2.5), fill=rgba(PAL["white"]))
+        d.ellipse((x1 - 2.5, y - 2.5, x1 + 2.5, y + 2.5), fill=rgba(PAL["white"]))
+    return down(img)
+
+
+def draw_powerup_glove():
+    """Push bombs: a big red cartoon boxing glove punching right."""
+    img = badge(PAL["badge_glove"])
+    red, red_l, red_d = "#E8302E", "#FF7A6E", "#A51E2A"
+    fist, fd = mask((HI, HI))
+    fd.ellipse((38, 22, 110, 86), fill=255)
+    fd.rounded_rectangle((36, 44, 70, 96), radius=16, fill=255)
+    thumb, thd = mask((HI, HI))
+    thd.ellipse((58, 62, 108, 94), fill=255)
+    cuff, cd = mask((HI, HI))
+    cd.rounded_rectangle((16, 50, 46, 98), radius=9, fill=255)
+    glove = union(fist, thumb)
+    paint(img, dilate(union(glove, cuff), 5), PAL["ink"])
+    paint(img, cuff, PAL["cream"])
+    bottom_shade(img, cuff, PAL["smoke_dark"], 6, alpha=200, blur=1)
+    band, bd = mask((HI, HI))
+    bd.rectangle((25, 40, 32, 104), fill=255)
+    paint(img, inter(band, cuff), red)
+    paint(img, glove, red)
+    top_highlight(img, fist, red_l, 10, alpha=170, blur=2)
+    bottom_shade(img, glove, red_d, 8, alpha=180, blur=2)
+    # crease between the thumb and the fist
+    d = ImageDraw.Draw(img)
+    d.arc((58, 62, 108, 94), 200, 300, fill=rgba(PAL["ink"]), width=4)
+    # knuckle line and glossy shine
+    d.arc((60, 30, 112, 74), 300, 20, fill=rgba(red_d), width=3)
+    hl, hd = mask((HI, HI))
+    hd.ellipse((54, 30, 80, 44), fill=255)
+    paint(img, soft(hl, 2), PAL["white"], 210)
+    return down(img)
+
+
+def draw_powerup_skate():
+    """Skateboard, side view: thick deck with kicked-up tails, tilted as if riding."""
+    img = badge(PAL["badge_skate"])
+    lay = new()
+    blue, blue_l, blue_d = PLAYERS["blue"]
+    deck, dd = mask((HI, HI))
+    dd.line((20, 50, 32, 60, 96, 60, 108, 50), fill=255, width=16, joint="curve")
+    for (x, y) in ((20, 50), (108, 50)):
+        dd.ellipse((x - 8, y - 8, x + 8, y + 8), fill=255)
+    parts, pd = mask((HI, HI))
+    for x in (42, 86):
+        pd.rectangle((x - 3, 64, x + 3, 76), fill=255)
+    wheels, wd = mask((HI, HI))
+    for x in (42, 86):
+        wd.ellipse((x - 9, 70, x + 9, 88), fill=255)
+    paint(lay, dilate(union(union(deck, parts), wheels), 5), PAL["ink"])
+    paint(lay, parts, PAL["stone_light"])
+    paint(lay, dilate(wheels, 2), PAL["ink"])
+    paint(lay, wheels, PAL["spark_out"])
+    top_highlight(lay, wheels, PAL["spark"], 6, alpha=255, blur=1)
+    paint(lay, deck, blue)
+    top_highlight(lay, deck, blue_l, 6, alpha=220, blur=1)
+    bottom_shade(lay, deck, blue_d, 5, alpha=200, blur=1)
+    # grip tape on top
+    grip = minus(deck, shift(deck, 0, 4))
+    paint(lay, grip, PAL["ink"], 230)
+    lay = lay.rotate(12, resample=Image.BICUBIC, center=(64, 66))
+    img.alpha_composite(lay, (0, 4))
+    # motion lines behind the board
+    d = ImageDraw.Draw(img)
+    for (y, x0, x1) in ((88, 18, 34), (100, 24, 42)):
         d.line((x0, y, x1, y), fill=rgba(PAL["white"]), width=5)
     return down(img)
+
+
+# --------------------------------------------------------------------------
+# Explosion sheet: 7 frames x 5 pieces, generated so pieces join seamlessly.
+# --------------------------------------------------------------------------
+# Rows (horizontal reference, tip of the arm end points right):
+#   0 centre cross (L R U D), 1 middle arm (L R), 2 arm end (L), 3 T (L R D), 4 corner (L D)
+EXP_CENTER, EXP_MIDDLE, EXP_END, EXP_T, EXP_CORNER = range(5)
+EXP_OPEN = {EXP_CENTER: "LRUD", EXP_MIDDLE: "LR", EXP_END: "L", EXP_T: "LRD", EXP_CORNER: "LD"}
+EXP_W = 3 * HI          # each piece is drawn in the middle of a 3x3 canvas
+EXP_C = EXP_W // 2      # canvas centre = cell centre
+FIRE_RAMP = ["#FFFFFF", "#FFF3A6", "#FFD23D", "#FF9A1F", "#F0502A", "#B8282C", "#7A2230", "#4E2A30"]
+# per frame: arm half-width (hi-res), puff pulse (0/1), heat shift (+ = darker), alpha, smoke amount
+EXP_FRAMES = [
+    (17, 0, -1.2, 255, 0.0),
+    (36, 0, -0.3, 255, 0.0),
+    (41, 1, 0.0, 255, 0.0),
+    (38, 0, 0.15, 255, 0.0),
+    (31, 1, 0.6, 255, 0.15),
+    (22, 0, 1.2, 235, 0.45),
+    (13, 1, 1.9, 170, 0.75),
+]
+
+
+def lerp_col(a, b, t):
+    a, b = rgba(a), rgba(b)
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3)) + (255,)
+
+
+def fire_col(i):
+    i = max(0.0, min(len(FIRE_RAMP) - 1.0, i))
+    lo = int(i)
+    hi = min(lo + 1, len(FIRE_RAMP) - 1)
+    return lerp_col(FIRE_RAMP[lo], FIRE_RAMP[hi], i - lo)
+
+
+def erode_round(m, depth):
+    """Round erosion: blur then threshold (corners get rounder, not square)."""
+    if depth <= 0:
+        return m
+    return m.filter(ImageFilter.GaussianBlur(depth / 2)).point(lambda v: 255 if v >= 250 else 0)
+
+
+def exp_disc(d, dx, dy, r):
+    c = EXP_C
+    d.ellipse((c + dx - r, c + dy - r, c + dx + r, c + dy + r), fill=255)
+
+
+def exp_half_arm(h, phase):
+    """Arm from the cell centre to the right canvas edge, bubbly puffs on both edges.
+
+    The puff pattern repeats every 64 hi-res px from the centre, so every cell
+    of a straight arm is identical and the arm is symmetric under 90 deg turns.
+    """
+    m, d = mask((EXP_W, EXP_W))
+    c = EXP_C
+    d.rectangle((c, c - h, EXP_W, c + h - 1), fill=255)
+    for k in range(0, 7):
+        # big puffs half-way between seams, small ones on the centre and the seams
+        # (keeps the cell corners clear so two seams never fight over them)
+        r = h * ((0.42 + 0.05 * phase) if k % 2 else 0.26)
+        for dy in (-h * 0.86, h * 0.86):
+            exp_disc(d, k * 32, dy, r)
+    return union(m, m.transpose(Image.FLIP_TOP_BOTTOM))
+
+
+def exp_mask(row, h, phase):
+    right = exp_half_arm(h, phase)
+    arms = {"R": right, "L": right.transpose(Image.ROTATE_180),
+            "U": right.transpose(Image.ROTATE_90), "D": right.transpose(Image.ROTATE_270)}
+    m = Image.new("L", (EXP_W, EXP_W), 0)
+    for side in EXP_OPEN[row]:
+        m = union(m, arms[side])
+    extra, d = mask((EXP_W, EXP_W))
+    if row == EXP_CENTER:
+        exp_disc(d, 0, 0, 1.25 * h)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                exp_disc(d, sx * 0.8 * h, sy * 0.8 * h, 0.42 * h)
+    elif row == EXP_END:
+        # rounded, bubbly tip pointing right (stays inside the cell)
+        d.ellipse((EXP_C - h, EXP_C - h, EXP_C + 1.2 * h, EXP_C + h), fill=255)
+        for sy in (-1, 1):
+            exp_disc(d, 0.62 * h, sy * 0.55 * h, 0.5 * h)
+    elif row == EXP_T:
+        exp_disc(d, 0, 0, 1.1 * h)
+        for sx in (-1, 1):
+            exp_disc(d, sx * 0.78 * h, 0.78 * h, 0.4 * h)
+    elif row == EXP_CORNER:
+        exp_disc(d, 0, 0, h)
+        exp_disc(d, 0.5 * h, -0.5 * h, 0.62 * h)
+        exp_disc(d, -0.78 * h, 0.78 * h, 0.4 * h)
+    return union(m, extra)
+
+
+def exp_render(m, h, heat, alpha, smoke):
+    img = new(EXP_W, EXP_W)
+    ink = lerp_col(PAL["fire_ink"], "#3E3640", smoke)
+    paint(img, dilate(m, OUTLINE), ink)
+    # layers from the edge inward: red, orange, yellow, cream, white
+    for k, depth in enumerate((0, 0.24, 0.48, 0.74, 1.0)):
+        col = fire_col(4 - k + heat * 1.6)
+        col = lerp_col(col, PAL["smoke_dark"], smoke * (0.7 - 0.15 * k))
+        layer = m if depth == 0 else inter(soft(erode_round(m, depth * h), 2.5), m)
+        paint(img, layer, col)
+    if alpha < 255:
+        a = img.getchannel("A").point(lambda v: v * alpha // 255)
+        img.putalpha(a)
+    return img
+
+
+def exp_blend_edges(piece, arm, open_sides, solid=4, band=6):
+    """Make each open side identical to the plain arm (solid px, then a `band` px fade)."""
+    for side in open_sides:
+        ref = arm if side in "LR" else arm.transpose(Image.ROTATE_90)
+        g = Image.new("L", (HI, HI), 0)
+        gd = ImageDraw.Draw(g)
+        for i in range(solid + band):
+            v = 255 if i < solid else int(255 * (1 - (i - solid) / band) ** 1.5)
+            if side == "R":
+                gd.line((HI - 1 - i, 0, HI - 1 - i, HI), fill=v)
+            elif side == "L":
+                gd.line((i, 0, i, HI), fill=v)
+            elif side == "D":
+                gd.line((0, HI - 1 - i, HI, HI - 1 - i), fill=v)
+            else:
+                gd.line((0, i, HI, i), fill=v)
+        piece = Image.composite(ref, piece, g)
+    return piece
+
+
+def draw_explosion_sheet():
+    sheet = Image.new("RGBA", (CELL * 7, CELL * 5), (0, 0, 0, 0))
+    box = (HI, HI, 2 * HI, 2 * HI)
+    for f, (h, phase, heat, alpha, smoke) in enumerate(EXP_FRAMES):
+        arm = exp_render(exp_mask(EXP_MIDDLE, h, phase), h, heat, alpha, smoke).crop(box)
+        for row in range(5):
+            if row == EXP_MIDDLE:
+                piece = arm
+            else:
+                piece = exp_render(exp_mask(row, h, phase), h, heat, alpha, smoke).crop(box)
+                piece = exp_blend_edges(piece, arm, EXP_OPEN[row])
+            sheet.alpha_composite(down(piece), (f * CELL, row * CELL))
+    return sheet
 
 
 # --------------------------------------------------------------------------
@@ -913,11 +1169,10 @@ def draw_app_icon():
 
 
 # --------------------------------------------------------------------------
-# Copies: explosion sheet and fonts
+# Copies: fonts
 # --------------------------------------------------------------------------
 def copy_assets():
     OUT.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(EXPLOSION_SRC, OUT / "explosion.png")
     lg = FONTS_OUT / "luckiest_guy"
     po = FONTS_OUT / "passion_one"
     lg.mkdir(parents=True, exist_ok=True)
@@ -932,8 +1187,9 @@ def copy_assets():
 # --------------------------------------------------------------------------
 # Previews
 # --------------------------------------------------------------------------
-# Explosion sheet layout: rows = piece type, columns = frames over time.
-EXP_CENTER, EXP_MIDDLE, EXP_END = 0, 1, 2   # middle/end are drawn horizontal, tip pointing right
+# Explosion pieces: rotating a piece CCW by 90 deg maps its open sides L->D->R->U->L.
+_CCW = {"L": "D", "D": "R", "R": "U", "U": "L"}
+_STEP = {"L": (-1, 0), "R": (1, 0), "U": (0, -1), "D": (0, 1)}
 
 
 def exp_piece(sheet, row, frame, rot=0):
@@ -941,14 +1197,48 @@ def exp_piece(sheet, row, frame, rot=0):
     return tile.rotate(rot, expand=False) if rot else tile
 
 
+def exp_pick(sides):
+    """Sheet row and CCW rotation (deg) for a cell whose flame links to `sides`."""
+    want = set(sides)
+    for row, base in EXP_OPEN.items():
+        cur = set(base)
+        for rot in (0, 90, 180, 270):
+            if cur == want:
+                return row, rot
+            cur = {_CCW[s] for s in cur}
+    raise ValueError(sides)
+
+
+def blast_links(blasts):
+    """{cell: set of linked sides} for a list of (cx, cy, range) blasts."""
+    links = {}
+    for (cx, cy, rng) in blasts:
+        links.setdefault((cx, cy), set())
+        for side, (dx, dy) in _STEP.items():
+            back = {"L": "R", "R": "L", "U": "D", "D": "U"}[side]
+            prev = (cx, cy)
+            for i in range(1, rng + 1):
+                cell = (cx + dx * i, cy + dy * i)
+                links[prev].add(side)
+                links.setdefault(cell, set()).add(back)
+                prev = cell
+    return links
+
+
 def build_arena():
     cols, rows = 13, 11
     img = Image.new("RGBA", (cols * CELL, rows * CELL))
     t = {n: Image.open(OUT / f"{n}.png").convert("RGBA") for n in
          ("floor", "floor_alt", "wall", "border", "brick", "bomb", "powerup_bomb",
-          "powerup_flame", "powerup_speed", "player_dead", "bomb_spark")}
+          "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
+          "player_dead", "bomb_spark")}
     sheet = Image.open(OUT / "explosion.png").convert("RGBA")
     players = {c: Image.open(OUT / f"player_{c}.png").convert("RGBA") for c in PLAYERS}
+    # two blasts: (5,5) range 3 and (7,7) range 2 -> crossings, T-junctions and ends
+    links = blast_links([(5, 5, 3), (7, 7, 2)])
+    items = {(9, 3): "powerup_flame", (3, 1): "powerup_speed", (1, 3): "powerup_bomb",
+             (9, 1): "powerup_glove", (11, 3): "powerup_skate"}
+    reserved = set(links) | set(items) | {(3, 9)}
 
     def put(im, cx, cy):
         img.alpha_composite(im, (cx * CELL, cy * CELL))
@@ -962,11 +1252,9 @@ def build_arena():
             elif x % 2 == 0 and y % 2 == 0:
                 put(t["wall"], x, y)
             else:
-                safe = (x + y <= 3) or (x + (rows - 1 - y) <= 3) or ((cols - 1 - x) + y <= 3) or \
+                safe = (x + y <= 2) or (x + (rows - 1 - y) <= 3) or ((cols - 1 - x) + y <= 3) or \
                        ((cols - 1 - x) + (rows - 1 - y) <= 3)
-                busy = (y == 5 and 2 <= x <= 8) or (x == 5 and 2 <= y <= 8) or \
-                       (x, y) in ((3, 7), (9, 3), (7, 7), (9, 7))
-                if not safe and not busy and rnd.random() < 0.55:
+                if not safe and (x, y) not in reserved and rnd.random() < 0.55:
                     put(t["brick"], x, y)
 
     def frame(sheet_img, i):
@@ -976,33 +1264,27 @@ def build_arena():
     put(frame(players["blue"], 3), 11, 1)
     put(frame(players["green"], 2), 1, 9)
     put(frame(players["yellow"], 1), 11, 9)
-    put(t["bomb"], 3, 7)
-    put(t["powerup_flame"], 9, 3)
-    # explosion cross centred at (6,5), range 2, frame 3 (peak)
-    f = 3
-    cx, cy = 5, 5
-    put(exp_piece(sheet, EXP_CENTER, f), cx, cy)
-    for (dx, dy, rot) in ((1, 0, 0), (-1, 0, 180), (0, -1, 90), (0, 1, 270)):
-        put(exp_piece(sheet, EXP_MIDDLE, f, rot), cx + dx, cy + dy)
-        put(exp_piece(sheet, EXP_END, f, rot), cx + 2 * dx, cy + 2 * dy)
-    put(t["powerup_speed"], 7, 7)
-    put(t["powerup_bomb"], 9, 7)
+    put(t["bomb"], 3, 9)
+    for (x, y), name in items.items():
+        put(t[name], x, y)
+    f = 2   # peak frame
+    for (x, y), sides in links.items():
+        row, rot = exp_pick(sides)
+        put(exp_piece(sheet, row, f, rot), x, y)
     return img.convert("RGB")
 
 
 def build_previews():
-    tmp = ART / "_contact_tmp"
-    tmp.mkdir(exist_ok=True)
     names = ["floor", "floor_alt", "wall", "border", "brick", "bomb", "bomb_spark",
              "player_red", "player_blue", "player_green", "player_yellow", "player_dead",
-             "powerup_bomb", "powerup_flame", "powerup_speed", "explosion", "app_icon", "logo"]
+             "powerup_bomb", "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
+             "explosion", "app_icon", "logo"]
     files = [str(OUT / f"{n}.png") for n in names]
     try:
         subprocess.run(["magick", "montage", "-label", "%t", "-pointsize", "14", *files,
                         "-background", "#7F7F7F", "-geometry", "+12+12", "-tile", "6x", str(ART / "preview_contact.png")], check=True)
     except (FileNotFoundError, subprocess.CalledProcessError) as e:
         print("contact sheet skipped:", e)
-    shutil.rmtree(tmp, ignore_errors=True)
     build_arena().save(ART / "preview_arena.png")
 
 
@@ -1022,6 +1304,9 @@ def main():
     save(draw_powerup_bomb(), "powerup_bomb.png")
     save(draw_powerup_flame(), "powerup_flame.png")
     save(draw_powerup_speed(), "powerup_speed.png")
+    save(draw_powerup_glove(), "powerup_glove.png")
+    save(draw_powerup_skate(), "powerup_skate.png")
+    save(draw_explosion_sheet(), "explosion.png")
     save(draw_logo(), "logo.png")
     save(draw_menu_background(), "menu_background.png")
     icon = draw_app_icon()

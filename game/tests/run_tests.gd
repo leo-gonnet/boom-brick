@@ -5,6 +5,8 @@ extends SceneTree
 const TestCase := preload("res://tests/test_case.gd")
 const SUITES: Array[GDScript] = [
 	preload("res://tests/test_arena_grid.gd"),
+	preload("res://tests/test_bot_brain.gd"),
+	preload("res://tests/test_bomb_slide.gd"),
 	preload("res://tests/test_explosion.gd"),
 	preload("res://tests/test_movement.gd"),
 	preload("res://tests/test_power_ups.gd"),

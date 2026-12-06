@@ -209,7 +209,7 @@ func test_intent_buffer_turns_within_window() -> void:
 	var intent := MoveIntent.new()
 	var start := Vector2(2.7 * CELL, 3.5 * CELL)
 	var pos := intent.update(start, Vector2i.RIGHT, Vector2i.ZERO, 2.0, FRAME, _solid)
-	var path := _run(intent, pos, Vector2i.UP, Vector2i.ZERO, 30)
+	var path := _run(intent, pos, Vector2i.UP, Vector2i.ZERO, 36)
 	check_eq(intent.buffered(), Vector2i.ZERO, "buffer used")
 	var end := path.back() as Vector2
 	check_eq(ArenaGrid.world_to_cell(end).x, 3, "turned into column 3")

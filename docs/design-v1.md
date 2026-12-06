@@ -12,15 +12,20 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
 - Bricks (breakable) fill **~70 %** of the remaining free cells, chosen randomly by the host.
 - Each spawn corner is kept free: the corner cell and its two neighbours (L shape).
 - Cell size: **64 px** in world units.
-- On screen: the border ring is indestructible, so only **half of each border cell** is
-  shown on every side (the inner 11 × 9 cells + half a cell all around). That view is
+- On screen: the left and right border columns are shown in **full**; the top and
+  bottom border rows are shown at **half height** (13 × 10 cells shown). That view is
   scaled to fill the screen as much as possible (see "Screen layout").
 
 ### Players
 - 2 to 4 players (1 allowed for testing). Spawn order: top-left, bottom-right, top-right, bottom-left.
 - Each player has a colour: red, blue, green, yellow (by join order).
+- **Bots**: there are 4 slots (one per colour). Every slot without a human holds a
+  computer player by default ("Bot Red", ...). In the lobby the host taps a bot to
+  remove it (slot "none") or a free slot to add one back. A joining human takes the
+  lowest slot without a human, replacing its bot. The host simulates the bots.
 - Movement: free movement in 4 directions only (no diagonals), constant speed, no acceleration.
-- Base speed **2.5 cells/s**, **+0.35** per speed bonus, max **4** speed bonuses
+- Base speed **2.2 cells/s**, **+0.3** per Boots, max **4** Boots; the Skateboard gives
+  a flat **+0.6**, not added to the Boots (the larger bonus counts)
   (a slower, more deliberate pace, close to the Flash game "Bomb It").
 - Collision is grid-based, not physics: a player is a circle of radius ~0.4 cell
   against solid cells (walls, bricks, bombs).
@@ -39,21 +44,35 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
 
 ### Bombs
 - Placed on the cell under the player's centre. One bomb per cell.
-- Fuse: **3.0 s**. Default capacity **1** bomb, default range **2** cells.
+- Fuse: **4.0 s**. Default capacity **1** bomb, default range **2** cells.
 - Explosion: a cross from the bomb cell, stopped by walls. Destroys the **first** brick
   in each direction and stops there. Triggers other bombs it reaches (chain reaction).
-- Flames are lethal for their whole lifetime (**0.6 s**), and destroy power-ups.
+- Flames are lethal for their whole lifetime (**0.5 s**), and destroy power-ups.
+- **Pushing** (Glove owned): walking into a resting bomb in the next cell (the player
+  touches it, the bomb is the next cell from the player's centre cell in the walking
+  direction) pushes it. It slides at **7 cells/s**, cell by cell, and stops on the last
+  free cell before a wall, brick, bomb, power-up or an alive player's centre cell. The
+  host checks the way again at each cell centre, so something that moves into the path
+  stops the bomb early. A bomb only explodes centred on a cell: if its fuse runs out
+  while sliding, or it reaches a burning cell, it explodes on the next cell centre it
+  reaches. A sliding bomb is out of chain reactions until then. For collisions and
+  explosions a sliding bomb counts as being in the cell it is moving into.
 
 ### Power-ups
 - A destroyed brick drops a power-up with **30 %** probability (decided by the host).
-- Three kinds only: **Bomb+** (capacity +1), **Flame+** (range +1), **Speed+**.
+- Five kinds, with drop weights: **Bomb+** 30 (capacity +1), **Flame+** 30 (range +1),
+  **Boots** 20 (speed +0.3, max 4), **Glove** 10 (push bombs), **Skateboard** 10
+  (speed +0.6, not cumulative with Boots). A second Glove or Skateboard does nothing.
+- The HUD shows bombs, range and Boots counts, plus Glove and Skateboard icons
+  (dimmed until owned).
 - Picked up by walking onto the cell.
 
 ### Tuning
 All tuning values live in **one place**: `game/rules/tuning.gd` (`Tuning` constants:
-speeds, bonus step and cap, capacity, range, fuse, flame lifetime, drop chance, corner
-assist, turn buffer). Rules and match read them from there. Check after a change: a
-bot must still escape its own bomb (3 cells at base speed = 1.2 s < 3.0 s fuse).
+speeds, Boots step and cap, Skateboard bonus, capacity, range, fuse, flame lifetime,
+slide speed, drop chance and weights, corner assist, turn buffer). Rules and match read
+them from there. Check after a change: a bot must still escape its own bomb (3 cells at
+base speed = 1.4 s < 4.0 s fuse).
 
 ### Round and match
 - Round ends when ≤ 1 player is alive. The survivor scores 1 point. All dead = draw.
@@ -67,8 +86,9 @@ bot must still escape its own bomb (3 cells at base speed = 1.2 s < 3.0 s fuse).
    buttons *Host game*, *Join game*, *Quit*.
 2. **Join**: list of games found on the local network (auto-refreshing), plus a manual
    IP field. *Back* button.
-3. **Lobby**: list of up to 4 players with their colours. The host sees *Start*
-   (enabled with ≥ 1 player). Everyone sees *Leave*.
+3. **Lobby**: the 4 slots with their colours: a human, a bot (tagged *Bot*) or free.
+   The host taps a bot or free slot to switch it between bot and none; clients only see
+   the rows. The host sees *Start* (enabled with ≥ 1 player). Everyone sees *Leave*.
 4. **Match**: arena + a slim HUD (each player's colour, name, score, alive/dead).
    Round-start countdown, round-end banner.
 5. **Results**: winner, final scores, *Back to lobby*.
@@ -95,7 +115,7 @@ Input goes through the InputMap actions `move_up`, `move_down`, `move_left`,
   (design size) of a screen corner, on every screen (phones have rounded corners).
 - On Android, the match HUD and controls stay inside the display safe area (notch,
   cut-out). Dev flag `--safe-inset=PX` simulates a notch on the left.
-- Match: the shown arena (half border, see Arena) is as large as the safe area allows,
+- Match: the shown arena (full side walls, half top and bottom rows, see Arena) is as large as the safe area allows,
   centred. Wide screens (16:9, 2.2:1, 4:3): player list left and stats right of the
   arena, 40 px below the top. Narrow screens (portrait fallback): player list above,
   stats below. On 16:9 and 4:3 the touch controls overlap the arena edges.
@@ -113,7 +133,8 @@ Input goes through the InputMap actions `move_up`, `move_down`, `move_left`,
   - Each peer is authoritative over **its own player's position** (smooth movement).
     It sends position + facing at ~30 Hz (unreliable ordered). Other peers interpolate.
   - The **host** is authoritative over everything else: arena generation, bomb
-    placement (clients *request*, host validates), explosions, brick destruction,
+    placement and pushes (clients *request*, host validates and simulates the slide;
+    every peer animates it from the host's start message), explosions, brick destruction,
     power-up spawn and pickup, player stats, deaths, scores, round and match flow.
   - The host decides deaths from the latest known positions.
 - Map transfer: the host sends the full cell grid at round start.
@@ -142,7 +163,8 @@ game/
   rules/
     tuning.gd         # every gameplay tuning value
     arena_grid.gd  explosion.gd  movement.gd  move_intent.gd  player_stats.gd  power_up.gd
-                      # pure logic (no nodes): generation, explosions, movement, stats
+    bomb_slide.gd     # pure logic (no nodes): generation, explosions, movement, stats, pushes
+    bot_brain.gd      # BotBrain: computer player decisions (danger map, goals, paths)
   assets/
     sprites/ fonts/ ui/
   tests/
@@ -165,12 +187,16 @@ for a local move by emitting `navigate_requested(scene_path)` with a `Main.*` co
 ### Net API for the match
 Full reference: the doc comment at the top of `autoload/net.gd`.
 
-- **Players**: `Net.players: Dictionary[int, Dictionary]`, peer id →
-  `{"name": String, "color": int}`. `color` is 0..3 (red, blue, green, yellow) and is
-  also the spawn slot (0 top-left, 1 bottom-right, 2 top-right, 3 bottom-left).
-  Helpers: `get_player_ids()` (sorted by colour), `get_player_name(id)`,
+- **Players**: `Net.players: Dictionary[int, Dictionary]`, player id →
+  `{"name": String, "color": int, "is_bot": bool}`. `color` is 0..3 (red, blue, green,
+  yellow) and is also the slot and spawn slot (0 top-left, 1 bottom-right, 2 top-right,
+  3 bottom-left). Helpers: `get_player_ids()` (sorted by colour), `get_player_name(id)`,
   `get_color_index(id)`, `get_color(id)`, `Net.PLAYER_COLORS`, `Net.COLOR_NAMES`.
   The registry is frozen during a match except for leavers. Do not edit it.
+- **Bots**: entries with `is_bot` true; their id is `Net.bot_id(slot)` = -1..-4, never
+  an ENet peer id. Helpers: `is_bot(id)`, `human_count()`, `get_slot_player(slot)`
+  (0 = empty). Lobby (host): `can_toggle_bot_slot(slot)`, `toggle_bot_slot(slot)`.
+  Bots never leave during a match; the host simulates them (no RPC comes from them).
 - **Who am I**: `Net.my_id()`, `Net.is_host()`, `Net.HOST_ID` (= 1). Host-only logic
   checks `Net.is_host()`; host → clients RPCs use `@rpc("authority", ...)`.
 - **State**: `Net.match_running` is true on every peer from start to end of a match.
@@ -184,7 +210,7 @@ Full reference: the doc comment at the top of `autoload/net.gd`.
 - **End**: the host calls `Net.end_match(scores: Dictionary, winner_id: int)` with
   peer id → points and the winner's id (0 = no winner). Every peer then has
   `Net.last_results = {"winner_id": int, "winner_name": String, "rows": Array}`
-  (rows: `{"peer_id", "name", "color", "score"}`, best first), `match_running` is
+  (rows: `{"peer_id", "name", "color", "score", "is_bot"}`, best first), `match_running` is
   false, and Main shows Results. *Back to lobby* returns to the Lobby; the session
   stays open, so the host can start again.
 - **Placeholder**: the current `scenes/match/match.tscn/gd` is a stand-in (names +
@@ -201,5 +227,5 @@ Full reference: the doc comment at the top of `autoload/net.gd`.
 
 ## Later (not V1)
 Sounds and music, shrinking-arena sudden death,
-more power-ups and weapons (mines, dynamite…), themes and map variety, bots,
+more power-ups and weapons (mines, dynamite…), themes and map variety,
 online play, settings screen, animations polish.

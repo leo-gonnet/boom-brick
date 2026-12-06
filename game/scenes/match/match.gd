@@ -10,6 +10,11 @@ extends Control
 ## countdown -> host sends GO -> play -> when at most one player is left alive, the
 ## host waits [constant END_DELAY] s, sends the round result -> banner, scoreboard ->
 ## next round, or [method Net.end_match] when someone reached the target score.
+##
+## Driving a player from code (host): every player this peer moves has a [Pilot]
+## (movement state). [method _drive_player] applies a movement intent to one,
+## [method _request_bomb_for] and [method _request_push_for] ask for a bomb or a
+## push (the host validates them like any client request).
 
 enum Phase { WAITING, COUNTDOWN, PLAYING, ENDING, ROUND_OVER }
 
@@ -36,10 +41,10 @@ const MOVE_ACTIONS: Dictionary[StringName, Vector2i] = {
 	&"move_left": Vector2i.LEFT,
 	&"move_right": Vector2i.RIGHT,
 }
-## Part of the arena shown on screen (world units): the inner cells plus half of
-## the indestructible border ring on every side.
-const VIEW_RECT := Rect2(Vector2.ONE * ArenaGrid.CELL_SIZE / 2.0,
-		Arena.PIXEL_SIZE - Vector2.ONE * ArenaGrid.CELL_SIZE)
+## Part of the arena shown on screen (world units): the full left and right border
+## columns, and half of the top and bottom border rows.
+const VIEW_RECT := Rect2(Vector2(0.0, ArenaGrid.CELL_SIZE / 2.0),
+		Arena.PIXEL_SIZE - Vector2(0.0, ArenaGrid.CELL_SIZE))
 ## HUD layout, in design pixels: smallest panel width beside the arena (side mode),
 ## panel height above and below it (top mode, narrow screens), gap around panels.
 const SIDE_GUTTER := 172.0
@@ -47,6 +52,8 @@ const TOP_GUTTER := 96.0
 const MARGIN := 8.0
 ## Vibration when the local player's bomb is placed (phones only), in ms.
 const BOMB_VIBRATION_MS := 30
+## Seconds between two push requests of one player (avoids flooding the host).
+const PUSH_REQUEST_INTERVAL := 0.25
 
 var _phase := Phase.WAITING
 var _round := 0
@@ -56,18 +63,20 @@ var _scores: Dictionary[int, int] = {}
 var _players: Dictionary[int, Player] = {}
 ## Owned by the host, mirrored to clients (speed, HUD, bot).
 var _stats: Dictionary[int, PlayerStats] = {}
+## Bombs by logical cell (see [member Bomb.cell]); a sliding bomb is re-keyed as it moves.
 var _bombs: Dictionary[Vector2i, Bomb] = {}
 var _power_ups: Dictionary[Vector2i, PowerUpItem] = {}
 ## Burning cell -> seconds left. The host kills players standing in these.
 var _flames: Dictionary[Vector2i, float] = {}
 var _is_solid: Callable
 
+## peer id -> movement state, for every player this peer moves (its own player;
+## on the host, later also bots).
+var _pilots: Dictionary[int, Pilot] = {}
+
 # Local player.
-## Own-bomb protocol of Movement: solid cells the local player may still overlap.
-var _ignored: Array[Vector2i] = []
 ## Held move actions, most recently pressed last.
 var _held: Array[StringName] = []
-var _intent := MoveIntent.new()
 var _send_cooldown := 0.0
 var _bot: Bot
 
@@ -80,6 +89,7 @@ var _ready_peers: Dictionary[int, bool] = {}
 var _end_timer := 0.0
 var _round_player_count := 0
 var _started_with_several := false
+var _next_bomb_id := 1
 
 @onready var _view: Control = $View
 @onready var _world: Node2D = $View/World
@@ -128,8 +138,10 @@ func _physics_process(delta: float) -> void:
 		if _flames[cell] <= 0.0:
 			_flames.erase(cell)
 	_control_local_player(delta)
-	if Net.is_host() and (_phase == Phase.PLAYING or _phase == Phase.ENDING):
-		_host_tick(delta)
+	if _phase == Phase.PLAYING or _phase == Phase.ENDING:
+		_advance_sliding_bombs(delta)
+		if Net.is_host():
+			_host_tick(delta)
 
 
 # --- RPCs ----------------------------------------------------------------------
@@ -174,6 +186,8 @@ func _rpc_start_round(round_number: int, grid_data: PackedByteArray, scores: Dic
 				peer_id == Net.my_id())
 		_players[peer_id] = player
 		_stats[peer_id] = PlayerStats.new()
+		if peer_id == Net.my_id():
+			_pilots[peer_id] = Pilot.new()
 	_round_player_count = ids.size()
 
 	_hud.set_players(ids, Net.my_id(), _target_score)
@@ -222,38 +236,87 @@ func _rpc_request_bomb(round_number: int, cell: Vector2i) -> void:
 		_host_try_place_bomb(sender, cell)
 
 
-## Host -> all, reliable. A bomb appears on [param cell], owned by [param owner_id],
-## with the owner's flame range at drop time.
+## Host -> all, reliable. Bomb [param bomb_id] appears on [param cell], owned by
+## [param owner_id], with the owner's flame range at drop time.
 @rpc("authority", "call_local", "reliable")
-func _rpc_bomb_placed(cell: Vector2i, owner_id: int, flame_range: int) -> void:
+func _rpc_bomb_placed(bomb_id: int, cell: Vector2i, owner_id: int, flame_range: int) -> void:
 	if _bombs.has(cell):
 		return
 	var bomb := BOMB_SCENE.instantiate() as Bomb
 	_bomb_layer.add_child(bomb)
-	bomb.setup(cell, owner_id, flame_range)
+	bomb.setup(bomb_id, cell, owner_id, flame_range)
 	_bombs[cell] = bomb
-	# Own-bomb protocol: the local player may walk off a bomb it overlaps.
-	var me := _local_player()
-	if me != null and Movement.overlapping_cells(me.position).has(cell) and not _ignored.has(cell):
-		_ignored.append(cell)
+	# Own-bomb protocol: a player may walk off a bomb it overlaps.
+	for peer_id: int in _pilots:
+		var pilot := _pilots[peer_id]
+		var player: Player = _players.get(peer_id)
+		if player != null and Movement.overlapping_cells(player.position).has(cell) \
+				and not pilot.ignored.has(cell):
+			pilot.ignored.append(cell)
 	if owner_id == Net.my_id() and OS.has_feature("mobile"):
 		Input.vibrate_handheld(BOMB_VIBRATION_MS)
 	if Net.is_host():
 		print("[Match] bomb placed cell=%s owner=%d" % [cell, owner_id])
 
 
+## Client -> host, reliable. Asks to push the bomb on [param cell] in
+## [param direction] (the sender presses against it). The host checks it.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_push(round_number: int, cell: Vector2i, direction: Vector2i) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if Net.is_host() and round_number == _round and _sender_is_player(sender):
+		_host_try_push(sender, cell, direction)
+
+
+## Host -> all, reliable. Bomb [param bomb_id], resting on [param from], starts
+## sliding in [param direction] at [constant BombSlide.SPEED] and plans to stop on
+## [param end]. Every peer animates it the same way; the host may stop it earlier
+## (see [method _rpc_bomb_stopped]) or blow it up on a cell centre.
+@rpc("authority", "call_local", "reliable")
+func _rpc_bomb_pushed(bomb_id: int, from: Vector2i, direction: Vector2i, end: Vector2i) -> void:
+	var bomb := _find_bomb(bomb_id)
+	if bomb == null:
+		return
+	if bomb.cell != from:
+		_move_bomb_key(bomb, from)
+	# The pushed bomb is no longer one a player may stand on.
+	for pilot: Pilot in _pilots.values():
+		pilot.ignored.erase(from)
+	bomb.start_slide(direction, end)
+	if Net.is_host():
+		print("[Match] bomb pushed from=%s dir=%s end=%s" % [from, direction, end])
+
+
+## Host -> clients, reliable. Sliding bomb [param bomb_id] stops on [param cell],
+## before its planned end (something moved into its way).
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bomb_stopped(bomb_id: int, cell: Vector2i) -> void:
+	var bomb := _find_bomb(bomb_id)
+	if bomb == null or not bomb.sliding:
+		return
+	var offset := cell - bomb.cell
+	if offset.x * bomb.slide_direction.x + offset.y * bomb.slide_direction.y >= 0:
+		# Not reached yet (the usual case: clients run slightly behind the host).
+		bomb.slide_end = cell
+	else:
+		_move_bomb_key(bomb, cell)
+		bomb.stop_slide()
+
+
 ## Host -> all, reliable. One whole explosion chain, already applied by the host:
 ## [param flames] = 6 ints per burning cell (x, y, Explosion.Piece, direction x,
-## direction y, links); [param bombs], [param bricks], [param lost_power_ups] = x, y
-## pairs of exploded bombs, destroyed bricks and burnt power-ups;
+## direction y, links); [param bombs] = ids of the exploded bombs;
+## [param bricks], [param lost_power_ups] = x, y pairs of destroyed bricks and
+## burnt power-ups;
 ## [param new_power_ups] = x, y, PowerUp.Kind triples dropped by the bricks.
 @rpc("authority", "call_local", "reliable")
 func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: PackedInt32Array,
 		lost_power_ups: PackedInt32Array, new_power_ups: PackedInt32Array) -> void:
-	for cell: Vector2i in _unpack_cells(bombs):
-		if _bombs.has(cell):
-			_bombs[cell].queue_free()
-			_bombs.erase(cell)
+	for bomb_id: int in bombs:
+		var bomb := _find_bomb(bomb_id)
+		if bomb != null:
+			_bombs.erase(bomb.cell)
+			bomb.queue_free()
 	for cell: Vector2i in _unpack_cells(lost_power_ups):
 		if _power_ups.has(cell):
 			_power_ups[cell].queue_free()
@@ -272,15 +335,15 @@ func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: P
 		_spawn_power_up(Vector2i(new_power_ups[index], new_power_ups[index + 1]),
 				new_power_ups[index + 2] as PowerUp.Kind)
 	if Net.is_host():
-		print("[Match] explosion bombs=%d flames=%d bricks=%d" % [bombs.size() / 2, flames.size() / 6,
+		print("[Match] explosion bombs=%d flames=%d bricks=%d" % [bombs.size(), flames.size() / 6,
 				brick_cells.size()])
 
 
 ## Host -> all, reliable. [param peer_id] picked up the power-up on [param cell];
-## the player's new stats follow.
+## the player's new stats follow (see [PlayerStats]).
 @rpc("authority", "call_local", "reliable")
 func _rpc_power_up_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame_range: int,
-		speed_bonuses: int) -> void:
+		speed_bonuses: int, glove: bool, skate: bool) -> void:
 	if _power_ups.has(cell):
 		_power_ups[cell].take()
 		_power_ups.erase(cell)
@@ -289,6 +352,8 @@ func _rpc_power_up_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame
 		stats.bomb_capacity = bomb_capacity
 		stats.flame_range = flame_range
 		stats.speed_bonuses = speed_bonuses
+		stats.glove = glove
+		stats.skate = skate
 	if peer_id == Net.my_id():
 		_hud.set_local_stats(_my_stats())
 
@@ -356,7 +421,8 @@ func _host_tick(delta: float) -> void:
 	for cell: Vector2i in _bombs:
 		var bomb := _bombs[cell]
 		bomb.fuse_left -= delta
-		if bomb.fuse_left <= 0.0:
+		# A sliding bomb waits for its next cell centre (see _on_bomb_centre).
+		if bomb.fuse_left <= 0.0 and not bomb.sliding:
 			expired.append(cell)
 	if not expired.is_empty():
 		_host_explode(expired)
@@ -372,7 +438,7 @@ func _host_tick(delta: float) -> void:
 			var stats := _stats[peer_id]
 			stats.apply(_power_ups[cell].kind)
 			_rpc_power_up_taken.rpc(cell, peer_id, stats.bomb_capacity, stats.flame_range,
-					stats.speed_bonuses)
+					stats.speed_bonuses, stats.glove, stats.skate)
 
 	if _phase == Phase.ENDING:
 		_end_timer -= delta
@@ -393,13 +459,45 @@ func _host_try_place_bomb(peer_id: int, cell: Vector2i) -> void:
 	var known := ArenaGrid.world_to_cell(player.latest_position)
 	if absi(known.x - cell.x) + absi(known.y - cell.y) > MAX_BOMB_DISTANCE:
 		return
-	_rpc_bomb_placed.rpc(cell, peer_id, _stats[peer_id].flame_range)
+	_rpc_bomb_placed.rpc(_next_bomb_id, cell, peer_id, _stats[peer_id].flame_range)
+	_next_bomb_id += 1
+
+
+## Pushes the bomb on [param cell] in [param direction] if [param peer_id] may:
+## glove owned, bomb at rest, player's cell right behind it, room to slide.
+func _host_try_push(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
+	if _phase != Phase.PLAYING and _phase != Phase.ENDING:
+		return
+	var player: Player = _players.get(peer_id)
+	if player == null or not player.alive or not _stats[peer_id].glove:
+		return
+	var bomb: Bomb = _bombs.get(cell)
+	if bomb == null or bomb.sliding:
+		return
+	if not BombSlide.is_valid_push(ArenaGrid.world_to_cell(player.latest_position), cell, direction):
+		return
+	var end := BombSlide.end_cell(cell, direction, _host_slide_blocked)
+	if end != cell:
+		_rpc_bomb_pushed.rpc(bomb.id, cell, direction, end)
+
+
+## What stops a sliding bomb: walls, bricks, bombs, power-ups, alive players' centre cells.
+func _host_slide_blocked(cell: Vector2i) -> bool:
+	if _arena.grid.is_solid(cell) or _bombs.has(cell) or _power_ups.has(cell):
+		return true
+	for player: Player in _players.values():
+		if player.alive and ArenaGrid.world_to_cell(player.latest_position) == cell:
+			return true
+	return false
 
 
 func _host_explode(triggered: Array[Vector2i]) -> void:
+	# Sliding bombs stay out of the chain: they explode on their next cell centre if
+	# a flame is there when they reach it (see _on_bomb_centre).
 	var ranges: Dictionary[Vector2i, int] = {}
 	for cell: Vector2i in _bombs:
-		ranges[cell] = _bombs[cell].flame_range
+		if not _bombs[cell].sliding:
+			ranges[cell] = _bombs[cell].flame_range
 	var power_up_cells: Array[Vector2i] = []
 	power_up_cells.assign(_power_ups.keys())
 	var result := Explosion.compute(_arena.grid, ranges, triggered, power_up_cells)
@@ -414,7 +512,10 @@ func _host_explode(triggered: Array[Vector2i]) -> void:
 		var kind := PowerUp.roll(_rng)
 		if kind != PowerUp.Kind.NONE:
 			drops.append_array([cell.x, cell.y, kind])
-	_rpc_explosion.rpc(flames, _pack_cells(result.exploded_bombs), _pack_cells(result.destroyed_bricks),
+	var bomb_ids := PackedInt32Array()
+	for cell: Vector2i in result.exploded_bombs:
+		bomb_ids.append(_bombs[cell].id)
+	_rpc_explosion.rpc(flames, bomb_ids, _pack_cells(result.destroyed_bricks),
 			_pack_cells(result.destroyed_power_ups), drops)
 
 
@@ -449,6 +550,100 @@ func _host_end_match(winner_id: int) -> void:
 	Net.end_match(_scores, winner_id)
 
 
+# --- Players moved by this peer -------------------------------------------------
+
+## Movement state of a player this peer moves: the local player, and on the host
+## any player driven by code (bots).
+class Pilot:
+	extends RefCounted
+	## Turns held directions into moves (buffered turns, corner assist).
+	var intent := MoveIntent.new()
+	## Own-bomb protocol of Movement: solid cells this player may still overlap.
+	var ignored: Array[Vector2i] = []
+	## Seconds before this player may ask for another push.
+	var push_cooldown := 0.0
+
+
+## Moves player [param peer_id] (which needs a [Pilot]) for one frame, like held
+## keys would: [param primary] and [param secondary] as in [MoveIntent]. With the
+## Glove, pressing against a bomb also asks to push it. Returns the new position.
+func _drive_player(peer_id: int, primary: Vector2i, secondary: Vector2i, delta: float) -> Vector2:
+	var player: Player = _players.get(peer_id)
+	var pilot: Pilot = _pilots.get(peer_id)
+	if player == null or pilot == null or not player.alive:
+		return Vector2.ZERO if player == null else player.position
+	pilot.push_cooldown -= delta
+	if primary == Vector2i.ZERO and pilot.intent.buffered() == Vector2i.ZERO:
+		return player.position
+	var distance := _stats_of(peer_id).speed_pixels() * delta
+	var moved := pilot.intent.update(player.position, primary, secondary, distance, delta,
+			_is_solid, pilot.ignored)
+	_place_player(player, pilot, moved, pilot.intent.facing)
+	if primary != Vector2i.ZERO:
+		_push_if_pressing(peer_id, primary)
+	return moved
+
+
+## Moves player [param peer_id] straight in [param direction] by up to
+## [param max_distance] world units this frame (no turn assist besides corners).
+func _drive_player_straight(peer_id: int, direction: Vector2i, max_distance: float, delta: float) -> void:
+	var player: Player = _players.get(peer_id)
+	var pilot: Pilot = _pilots.get(peer_id)
+	if player == null or pilot == null or not player.alive or direction == Vector2i.ZERO:
+		return
+	pilot.push_cooldown -= delta
+	var distance := minf(_stats_of(peer_id).speed_pixels() * delta, max_distance)
+	var moved := Movement.move(player.position, direction, distance, _is_solid, pilot.ignored)
+	_place_player(player, pilot, moved, direction)
+	_push_if_pressing(peer_id, direction)
+
+
+## Asks to drop a bomb under player [param peer_id] (host: placed at once if valid).
+func _request_bomb_for(peer_id: int) -> void:
+	var player: Player = _players.get(peer_id)
+	if player == null or not player.alive:
+		return
+	var cell := ArenaGrid.world_to_cell(player.position)
+	if _bombs.has(cell) or _count_bombs(peer_id) >= _stats_of(peer_id).bomb_capacity:
+		return
+	if Net.is_host():
+		_host_try_place_bomb(peer_id, cell)
+	elif peer_id == Net.my_id():
+		_rpc_request_bomb.rpc_id(Net.HOST_ID, _round, cell)
+
+
+## Asks to push the bomb next to player [param peer_id] in [param direction]
+## (host: pushed at once if valid). Needs the Glove.
+func _request_push_for(peer_id: int, direction: Vector2i) -> void:
+	var player: Player = _players.get(peer_id)
+	var pilot: Pilot = _pilots.get(peer_id)
+	if player == null or pilot == null or not player.alive or pilot.push_cooldown > 0.0:
+		return
+	var cell := ArenaGrid.world_to_cell(player.position) + direction
+	pilot.push_cooldown = PUSH_REQUEST_INTERVAL
+	if Net.is_host():
+		_host_try_push(peer_id, cell, direction)
+	elif peer_id == Net.my_id():
+		_rpc_request_push.rpc_id(Net.HOST_ID, _round, cell, direction)
+
+
+func _push_if_pressing(peer_id: int, direction: Vector2i) -> void:
+	if not _stats_of(peer_id).glove:
+		return
+	var player := _players[peer_id]
+	var cell := ArenaGrid.world_to_cell(player.position) + direction
+	var bomb: Bomb = _bombs.get(cell)
+	if bomb == null or bomb.sliding or _pilots[peer_id].ignored.has(cell):
+		return
+	if BombSlide.is_pressing(player.position, direction, cell):
+		_request_push_for(peer_id, direction)
+
+
+func _place_player(player: Player, pilot: Pilot, new_position: Vector2, direction: Vector2i) -> void:
+	pilot.ignored = Movement.still_overlapping(new_position, pilot.ignored)
+	player.set_local_state(new_position, _facing_of(direction))
+
+
 # --- Local player ----------------------------------------------------------------
 
 func _control_local_player(delta: float) -> void:
@@ -456,35 +651,24 @@ func _control_local_player(delta: float) -> void:
 	if me == null or not me.alive or _phase == Phase.WAITING or _phase == Phase.ROUND_OVER:
 		return
 	var can_act := (_phase == Phase.PLAYING or _phase == Phase.ENDING) and not _hud.is_leave_dialog_open()
-	var distance := _my_stats().speed_pixels() * delta
+	var my_id := Net.my_id()
 	var drop := false
 	if can_act and _bot != null:
-		# The bot steers cell by cell itself: plain moves, no intent.
+		# The dev bot steers cell by cell itself: plain moves, no intent.
 		_update_bot(delta, me)
 		drop = _bot.wants_bomb
-		if _bot.direction != Vector2i.ZERO:
-			var moved := Movement.move(me.position, _bot.direction, minf(distance, _bot.step_limit),
-					_is_solid, _ignored)
-			_apply_local_move(me, moved, _bot.direction)
+		_drive_player_straight(my_id, _bot.direction, _bot.step_limit, delta)
 	elif can_act:
 		var directions := _read_directions()
 		drop = Input.is_action_just_pressed(&"drop_bomb")
-		if directions[0] != Vector2i.ZERO or _intent.buffered() != Vector2i.ZERO:
-			var moved := _intent.update(me.position, directions[0], directions[1], distance, delta,
-					_is_solid, _ignored)
-			_apply_local_move(me, moved, _intent.facing)
+		_drive_player(my_id, directions[0], directions[1], delta)
 	if drop:
-		_request_bomb(ArenaGrid.world_to_cell(me.position))
+		_request_bomb_for(my_id)
 
 	_send_cooldown -= delta
 	if _send_cooldown <= 0.0:
 		_send_cooldown += 1.0 / SEND_RATE
 		_rpc_position.rpc(_round, me.position, me.facing, Time.get_ticks_msec())
-
-
-func _apply_local_move(me: Player, new_position: Vector2, direction: Vector2i) -> void:
-	_ignored = Movement.still_overlapping(new_position, _ignored)
-	me.set_local_state(new_position, _facing_of(direction))
 
 
 ## [primary, secondary]: the most recently pressed move action still held, and the
@@ -508,15 +692,6 @@ func _read_directions() -> Array[Vector2i]:
 	return [primary, secondary]
 
 
-func _request_bomb(cell: Vector2i) -> void:
-	if _bombs.has(cell) or _count_bombs(Net.my_id()) >= _my_stats().bomb_capacity:
-		return
-	if Net.is_host():
-		_host_try_place_bomb(Net.HOST_ID, cell)
-	else:
-		_rpc_request_bomb.rpc_id(Net.HOST_ID, _round, cell)
-
-
 func _update_bot(delta: float, me: Player) -> void:
 	var ranges: Dictionary[Vector2i, int] = {}
 	for cell: Vector2i in _bombs:
@@ -529,6 +704,70 @@ func _update_bot(delta: float, me: Player) -> void:
 	var stats := _my_stats()
 	_bot.update(delta, me.position, _arena.grid, ranges, _flames, enemies,
 			stats.bomb_capacity - _count_bombs(Net.my_id()), stats.flame_range)
+
+
+# --- Sliding bombs (every peer) ----------------------------------------------------
+
+## Moves every sliding bomb toward the centre of its logical cell. Each time one
+## reaches a centre, [method _on_bomb_centre] decides what comes next.
+func _advance_sliding_bombs(delta: float) -> void:
+	var to_explode: Array[Vector2i] = []
+	for bomb: Bomb in _bombs.values():
+		var budget := BombSlide.SPEED_PIXELS * delta
+		while bomb.sliding and budget > 0.0:
+			var target := ArenaGrid.cell_to_world(bomb.cell)
+			var gap := bomb.position.distance_to(target)
+			if gap > budget:
+				bomb.position = bomb.position.move_toward(target, budget)
+				break
+			bomb.position = target
+			budget -= gap
+			if not _on_bomb_centre(bomb, to_explode):
+				break
+	if not to_explode.is_empty():
+		_host_explode(to_explode)
+
+
+## A sliding bomb is on the centre of [member Bomb.cell]. Returns true if it moves
+## on to the next cell (re-keyed now), false if it stops or waits here.
+## Host: a burnt-out fuse or a burning cell makes it explode here (added to
+## [param to_explode]); something in the next cell stops it (clients are told).
+func _on_bomb_centre(bomb: Bomb, to_explode: Array[Vector2i]) -> bool:
+	if Net.is_host() and (bomb.fuse_left <= 0.0 or _flames.has(bomb.cell)):
+		bomb.stop_slide()
+		to_explode.append(bomb.cell)
+		return false
+	if bomb.cell == bomb.slide_end:
+		bomb.stop_slide()
+		return false
+	var next := bomb.cell + bomb.slide_direction
+	if Net.is_host():
+		if _host_slide_blocked(next):
+			bomb.stop_slide()
+			_rpc_bomb_stopped.rpc(bomb.id, bomb.cell)
+			return false
+	elif _bombs.has(next):
+		# Clients follow the host: wait here for its stop (or for the way to clear).
+		return false
+	_move_bomb_key(bomb, next)
+	return true
+
+
+## Re-keys [param bomb] to [param cell] in the bomb table (collisions follow).
+func _move_bomb_key(bomb: Bomb, cell: Vector2i) -> void:
+	if _bombs.get(bomb.cell) == bomb:
+		_bombs.erase(bomb.cell)
+	for pilot: Pilot in _pilots.values():
+		pilot.ignored.erase(bomb.cell)
+	bomb.cell = cell
+	_bombs[cell] = bomb
+
+
+func _find_bomb(bomb_id: int) -> Bomb:
+	for bomb: Bomb in _bombs.values():
+		if bomb.id == bomb_id:
+			return bomb
+	return null
 
 
 # --- Display helpers -------------------------------------------------------------
@@ -602,9 +841,8 @@ func _clear_round() -> void:
 	_bombs.clear()
 	_power_ups.clear()
 	_flames.clear()
-	_ignored.clear()
+	_pilots.clear()
 	_held.clear()
-	_intent.reset()
 	if _bot != null:
 		_bot = Bot.new()
 
@@ -628,7 +866,11 @@ func _local_player() -> Player:
 
 
 func _my_stats() -> PlayerStats:
-	var stats: PlayerStats = _stats.get(Net.my_id())
+	return _stats_of(Net.my_id())
+
+
+func _stats_of(peer_id: int) -> PlayerStats:
+	var stats: PlayerStats = _stats.get(peer_id)
 	return stats if stats != null else PlayerStats.new()
 
 

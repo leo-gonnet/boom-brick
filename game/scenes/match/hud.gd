@@ -8,11 +8,12 @@ extends Control
 ## Emitted when the player confirms "Leave the match?".
 signal leave_confirmed()
 
-const STAT_ICONS: Array[Texture2D] = [
-	preload("res://assets/sprites/powerup_bomb.png"),
-	preload("res://assets/sprites/powerup_flame.png"),
-	preload("res://assets/sprites/powerup_speed.png"),
-]
+## Stats shown with a count: bombs, range, boots.
+const COUNTED_STATS: Array[PowerUp.Kind] = [PowerUp.Kind.BOMB, PowerUp.Kind.FLAME, PowerUp.Kind.SPEED]
+## Gear shown as an icon, dimmed until owned.
+const GEAR: Array[PowerUp.Kind] = [PowerUp.Kind.GLOVE, PowerUp.Kind.SKATE]
+const STAT_ICON_SIZE := 34.0
+const GEAR_MISSING := Color(0.45, 0.45, 0.45, 0.35)
 const BADGE_SIZE := 44.0
 ## Widest a side panel gets on very wide screens.
 const MAX_PANEL_WIDTH := 240.0
@@ -25,6 +26,7 @@ var _rows: Dictionary[int, Control] = {}
 var _row_stars: Dictionary[int, ScorePips] = {}
 var _row_crosses: Dictionary[int, CrossMark] = {}
 var _stat_labels: Array[Label] = []
+var _gear_icons: Dictionary[PowerUp.Kind, TextureRect] = {}
 var _banner_tween: Tween
 ## Whether the local player may use the touch controls (the leave dialog also blocks them).
 var _controls_wanted := false
@@ -54,20 +56,23 @@ func _ready() -> void:
 	_pause_button.pressed.connect(open_leave_dialog)
 	_pause_button.visible = _touch_controls.visible
 	_hint.visible = not _touch_controls.visible
-	for icon: Texture2D in STAT_ICONS:
+	for kind: PowerUp.Kind in COUNTED_STATS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
-		var picture := TextureRect.new()
-		picture.texture = icon
-		picture.custom_minimum_size = Vector2(34, 34)
-		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		row.add_child(picture)
+		row.add_child(_make_stat_icon(kind))
 		var label := Label.new()
 		label.add_theme_font_size_override("font_size", 26)
 		row.add_child(label)
 		_stats_list.add_child(row)
 		_stat_labels.append(label)
+	var gear_row := HBoxContainer.new()
+	gear_row.add_theme_constant_override("separation", 8)
+	for kind: PowerUp.Kind in GEAR:
+		var picture := _make_stat_icon(kind)
+		picture.modulate = GEAR_MISSING
+		gear_row.add_child(picture)
+		_gear_icons[kind] = picture
+	_stats_list.add_child(gear_row)
 	_big_label.hide()
 	_scoreboard.hide()
 	_leave_dialog.hide()
@@ -149,6 +154,8 @@ func set_local_stats(stats: PlayerStats) -> void:
 	_stat_labels[0].text = "x%d" % stats.bomb_capacity
 	_stat_labels[1].text = "x%d" % stats.flame_range
 	_stat_labels[2].text = "x%d" % (stats.speed_bonuses + 1)
+	_gear_icons[PowerUp.Kind.GLOVE].modulate = Color.WHITE if stats.glove else GEAR_MISSING
+	_gear_icons[PowerUp.Kind.SKATE].modulate = Color.WHITE if stats.skate else GEAR_MISSING
 
 
 ## Big centred text over the arena with a pop. Empty text hides it.
@@ -261,6 +268,15 @@ func _make_player_row(peer_id: int, is_local: bool, stars_out: Dictionary[int, S
 	vbox.add_child(stars)
 	stars_out[peer_id] = stars
 	return row
+
+
+static func _make_stat_icon(kind: PowerUp.Kind) -> TextureRect:
+	var picture := TextureRect.new()
+	picture.texture = PowerUpItem.icon(kind)
+	picture.custom_minimum_size = Vector2(STAT_ICON_SIZE, STAT_ICON_SIZE)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	return picture
 
 
 static func _row_style() -> StyleBoxFlat:

@@ -45,7 +45,7 @@ echo "Logs: $LOGS"
 
 # Host: starts the match at 2 players; both play as bots until one scores a point,
 # then the host quits 1 s after results.
-run_godot host --auto-host --name=Hosty --auto-start=2 --bot --target-score=1 --quit-after-results
+run_godot host --auto-host --name=Hosty --no-bots --auto-start=2 --bot --target-score=1 --quit-after-results
 check "host is hosting" host "[Net] hosting on port 24680" 15
 
 # Wrong version: must be refused with a readable reason and be back on the menu.

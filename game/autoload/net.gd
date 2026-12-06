@@ -13,13 +13,23 @@ extends Node
 ##   signals to the right screen; screens and the match never switch screens on their own.
 ##
 ## [b]Player registry[/b] (same content on every peer, the host is the source of truth)[br]
-## [code]players: Dictionary[int, Dictionary][/code] maps a peer id to
-## [code]{"name": String, "color": int}[/code]. [code]color[/code] is 0..3 (red, blue,
-## green, yellow): the lowest free index at join time, reused when a player leaves.
-## Use it as the spawn slot too (0 top-left, 1 bottom-right, 2 top-right, 3 bottom-left).
+## [code]players: Dictionary[int, Dictionary][/code] maps a player id to
+## [code]{"name": String, "color": int, "is_bot": bool}[/code]. [code]color[/code] is
+## 0..3 (red, blue, green, yellow) and is the player's [b]slot[/b]: use it as the spawn
+## slot too (0 top-left, 1 bottom-right, 2 top-right, 3 bottom-left).
 ## [method get_player_ids] returns the ids sorted by colour. [signal players_changed]
 ## fires after every change, together with [signal player_joined] or
 ## [signal player_left].
+##
+## [b]Slots and bots[/b] (computer players, simulated by the host during a match)[br]
+## There are [constant MAX_PLAYERS] slots. A human takes the lowest slot without a
+## human at join time (replacing the bot there, if any). Every slot without a human
+## holds a bot by default; in the lobby the host may switch such a slot between
+## "bot" and "none" with [method toggle_bot_slot]. A bot's id is
+## [method bot_id] (-1..-4 for slots 0..3), so it never clashes with ENet peer ids
+## (always positive), and its name is "Bot <colour>". Use [method is_bot].
+## Bots never leave during a match; a slot a human left gets its bot back when the
+## match ends. Dev flag [code]--no-bots[/code] (host) starts with every free slot on "none".
 ##
 ## [b]Match hand-off[/b][br]
 ## - Lobby (host): [method start_match] sets [member match_running] on every peer and
@@ -36,8 +46,8 @@ extends Node
 ##   [signal match_ended]; the main scene shows the Results screen, whose
 ##   [i]Back to lobby[/i] button returns to the Lobby. The session stays open.[br]
 ## [code]last_results = {"winner_id": int, "winner_name": String, "rows": Array}[/code],
-## winner_id 0 means no winner. Each row is
-## [code]{"peer_id": int, "name": String, "color": int, "score": int}[/code],
+## winner_id 0 means no winner (bot ids are negative, never 0). Each row is
+## [code]{"peer_id": int, "name": String, "color": int, "score": int, "is_bot": bool}[/code],
 ## sorted by score (highest first), then colour.
 
 ## Emitted when the local session is ready: right after hosting, or when a join is accepted.
@@ -75,7 +85,7 @@ const PLAYER_COLORS: Array[Color] = [
 ]
 const COLOR_NAMES: Array[String] = ["Red", "Blue", "Green", "Yellow"]
 
-## peer id -> {"name": String, "color": int}. Read-only outside Net.
+## player id -> {"name": String, "color": int, "is_bot": bool}. Read-only outside Net.
 var players: Dictionary[int, Dictionary] = {}
 ## True on every peer between match_started and match_ended.
 var match_running: bool = false
@@ -90,6 +100,8 @@ var _join_address: String = ""
 ## Host only: peers that passed the join check but are not connected yet (id -> name).
 var _pending_joins: Dictionary[int, String] = {}
 var _connect_timer: Timer
+## Host only: slots switched to "none" by the host (no bot there while free).
+var _bot_off: Array[bool] = [false, false, false, false]
 
 
 func _ready() -> void:
@@ -126,11 +138,13 @@ func host_game(player_name: String) -> Error:
 	multiplayer.multiplayer_peer = peer
 	_state = State.ONLINE
 	_local_name = Settings.clean_name(player_name)
-	players = {HOST_ID: {"name": _local_name, "color": 0}}
+	players = {HOST_ID: {"name": _local_name, "color": 0, "is_bot": false}}
+	_bot_off.fill(DevFlags.has("no-bots"))
 	LanDiscovery.start_responding()
 	_log("hosting on port %d as '%s'" % [PORT, _local_name])
 	joined.emit()
 	player_joined.emit(HOST_ID)
+	_sync_bots()
 	players_changed.emit()
 	return OK
 
@@ -201,6 +215,54 @@ func get_color_index(peer_id: int) -> int:
 	return int(players[peer_id].get("color", -1))
 
 
+## True when [param peer_id] is a computer player (see "Slots and bots").
+func is_bot(peer_id: int) -> bool:
+	return players.has(peer_id) and bool(players[peer_id].get("is_bot", false))
+
+
+## Id of the bot playing in [param slot] (0..3): -1..-4. Never a valid ENet peer id.
+static func bot_id(slot: int) -> int:
+	return -(slot + 1)
+
+
+## Number of human players in the session (bots excluded).
+func human_count() -> int:
+	var count := 0
+	for peer_id: int in players:
+		if not is_bot(peer_id):
+			count += 1
+	return count
+
+
+## Id of the player in [param slot] (0..3), or 0 when the slot is empty ("none").
+func get_slot_player(slot: int) -> int:
+	for peer_id: int in players:
+		if get_color_index(peer_id) == slot:
+			return peer_id
+	return 0
+
+
+## True when the host may switch [param slot] between bot and none now (lobby only,
+## no human in the slot).
+func can_toggle_bot_slot(slot: int) -> bool:
+	if not is_host() or match_running or slot < 0 or slot >= MAX_PLAYERS:
+		return false
+	var occupant := get_slot_player(slot)
+	return occupant == 0 or is_bot(occupant)
+
+
+## Host, lobby only: switches a slot without a human between bot and none.
+func toggle_bot_slot(slot: int) -> void:
+	if not can_toggle_bot_slot(slot):
+		push_warning("Net.toggle_bot_slot: only the host, in the lobby, on a slot without a human.")
+		return
+	_bot_off[slot] = not _bot_off[slot]
+	_log("slot %d: %s" % [slot, "none" if _bot_off[slot] else "bot"])
+	_sync_bots()
+	_broadcast_players()
+	players_changed.emit()
+
+
 ## Display colour of the player (white when unknown).
 func get_color(peer_id: int) -> Color:
 	var index := get_color_index(peer_id)
@@ -235,6 +297,7 @@ func end_match(scores: Dictionary, winner_id: int) -> void:
 			"name": get_player_name(peer_id),
 			"color": get_color_index(peer_id),
 			"score": int(scores.get(peer_id, 0)),
+			"is_bot": is_bot(peer_id),
 		})
 	rows.sort_custom(_compare_rows)
 	var results := {
@@ -249,7 +312,7 @@ func end_match(scores: Dictionary, winner_id: int) -> void:
 func get_announce_info() -> Dictionary:
 	return {
 		"name": "%s's game" % _local_name,
-		"players": players.size(),
+		"players": human_count(),
 		"max_players": MAX_PLAYERS,
 		"version": game_version,
 		"in_match": match_running,
@@ -271,6 +334,11 @@ func _rpc_end_match(results: Dictionary) -> void:
 	match_running = false
 	_log("match ended, winner %d" % int(results.get("winner_id", 0)))
 	match_ended.emit()
+	if is_host():
+		# Slots that humans left during the match get their bot back.
+		_sync_bots()
+		_broadcast_players()
+		players_changed.emit()
 
 
 ## Host only: sends the player list to every registered client that is still connected.
@@ -331,7 +399,7 @@ func _check_join_request(peer_id: int, text: String) -> void:
 		reason = "Version mismatch: the host runs %s, you run %s." % [game_version, version]
 	elif match_running:
 		reason = "A match is in progress. Try again when it ends."
-	elif players.size() + _pending_joins.size() >= MAX_PLAYERS:
+	elif human_count() + _pending_joins.size() >= MAX_PLAYERS:
 		reason = "The game is full (%d players)." % MAX_PLAYERS
 	elif not Settings.is_valid_name(player_name):
 		reason = "Invalid player name."
@@ -365,8 +433,11 @@ func _on_peer_connected(peer_id: int) -> void:
 		return
 	var player_name: String = _pending_joins[peer_id]
 	_pending_joins.erase(peer_id)
-	players[peer_id] = {"name": player_name, "color": _first_free_color()}
+	var slot := _first_free_slot()
+	_bot_off[slot] = false
+	players[peer_id] = {"name": player_name, "color": slot, "is_bot": false}
 	_log("player %d '%s' joined" % [peer_id, player_name])
+	_sync_bots()
 	_broadcast_players()
 	player_joined.emit(peer_id)
 	players_changed.emit()
@@ -380,6 +451,8 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		return
 	_log("player %d '%s' left" % [peer_id, get_player_name(peer_id)])
 	players.erase(peer_id)
+	if not match_running:
+		_sync_bots()
 	_broadcast_players()
 	player_left.emit(peer_id)
 	players_changed.emit()
@@ -431,14 +504,32 @@ func _close() -> void:
 	match_running = false
 
 
-func _first_free_color() -> int:
-	var used: Array[int] = []
-	for info: Dictionary in players.values():
-		used.append(int(info.get("color", -1)))
-	for index: int in MAX_PLAYERS:
-		if not used.has(index):
-			return index
+## Lowest slot without a human (a bot there is replaced).
+func _first_free_slot() -> int:
+	for slot: int in MAX_PLAYERS:
+		var occupant := get_slot_player(slot)
+		if occupant == 0 or is_bot(occupant):
+			return slot
 	return 0
+
+
+## Host: puts a bot in every slot without a human, unless the slot is set to "none",
+## and removes bots elsewhere. Emits player_joined / player_left for each change;
+## the caller broadcasts and emits players_changed.
+func _sync_bots() -> void:
+	for slot: int in MAX_PLAYERS:
+		var bot := bot_id(slot)
+		var has_human := false
+		for peer_id: int in players:
+			if peer_id != bot and get_color_index(peer_id) == slot:
+				has_human = true
+		var wanted := not has_human and not _bot_off[slot]
+		if wanted and not players.has(bot):
+			players[bot] = {"name": "Bot %s" % COLOR_NAMES[slot], "color": slot, "is_bot": true}
+			player_joined.emit(bot)
+		elif not wanted and players.has(bot):
+			players.erase(bot)
+			player_left.emit(bot)
 
 
 func _compare_rows(a: Dictionary, b: Dictionary) -> bool:

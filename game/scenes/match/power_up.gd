@@ -3,12 +3,19 @@ extends Node2D
 ## A power-up lying on the arena, with a gentle bob. Pickup and destruction are
 ## decided by the host; this node only shows them.
 
-const TEXTURES: Dictionary[PowerUp.Kind, Texture2D] = {
-	PowerUp.Kind.BOMB: preload("res://assets/sprites/powerup_bomb.png"),
-	PowerUp.Kind.FLAME: preload("res://assets/sprites/powerup_flame.png"),
-	PowerUp.Kind.SPEED: preload("res://assets/sprites/powerup_speed.png"),
+## Icon file of each kind. Loaded on first use, so a missing file (art in
+## progress) falls back to [constant FALLBACK_PATH] instead of breaking the game.
+const TEXTURE_PATHS: Dictionary[PowerUp.Kind, String] = {
+	PowerUp.Kind.BOMB: "res://assets/sprites/powerup_bomb.png",
+	PowerUp.Kind.FLAME: "res://assets/sprites/powerup_flame.png",
+	PowerUp.Kind.SPEED: "res://assets/sprites/powerup_speed.png",
+	PowerUp.Kind.GLOVE: "res://assets/sprites/powerup_glove.png",
+	PowerUp.Kind.SKATE: "res://assets/sprites/powerup_skate.png",
 }
+const FALLBACK_PATH := "res://assets/sprites/powerup_speed.png"
 const SIZE := 0.82
+
+static var _textures: Dictionary[PowerUp.Kind, Texture2D] = {}
 
 var kind := PowerUp.Kind.BOMB
 
@@ -21,7 +28,18 @@ var _leaving := false
 func setup(item_cell: Vector2i, item_kind: PowerUp.Kind) -> void:
 	kind = item_kind
 	position = ArenaGrid.cell_to_world(item_cell)
-	_icon.texture = TEXTURES[kind]
+	_icon.texture = icon(kind)
+
+
+## Icon of a power-up kind (shared with the HUD).
+static func icon(power_up_kind: PowerUp.Kind) -> Texture2D:
+	if not _textures.has(power_up_kind):
+		var path: String = TEXTURE_PATHS.get(power_up_kind, FALLBACK_PATH)
+		if not ResourceLoader.exists(path):
+			push_warning("[PowerUp] missing icon %s, using a fallback" % path)
+			path = FALLBACK_PATH
+		_textures[power_up_kind] = load(path) as Texture2D
+	return _textures[power_up_kind]
 
 
 func _process(delta: float) -> void:

@@ -4,19 +4,31 @@ extends RefCounted
 ## Change a value, then run the tests: cd game && godot --headless -s tests/run_tests.gd
 
 ## Player speed, in cells per second.
-const BASE_SPEED := 2.5
-## Speed added by each Speed+ power-up, in cells per second.
-const SPEED_STEP := 0.35
+const BASE_SPEED := 2.2
+## Speed added by each Boots power-up (Kind.SPEED), in cells per second.
+const SPEED_STEP := 0.3
 const MAX_SPEED_BONUSES := 4
+## Flat speed bonus of the Skateboard, in cells per second. Not added to the Boots:
+## a player gets the larger of the two bonuses.
+const SKATE_BONUS := 0.6
 
 const BASE_BOMB_CAPACITY := 1
 const BASE_FLAME_RANGE := 2
 ## Seconds between a bomb drop and its explosion.
-const BOMB_FUSE := 3.0
+const BOMB_FUSE := 4.0
 ## Seconds a flame stays on screen and stays lethal.
-const FLAME_LIFETIME := 0.6
+const FLAME_LIFETIME := 0.5
+## Speed of a bomb pushed with the Glove, in cells per second.
+const BOMB_SLIDE_SPEED := 7.0
+
 ## Chance that a destroyed brick drops a power-up.
 const POWER_UP_DROP_CHANCE := 0.3
+## Relative weights of the power-up kinds, when a brick drops one.
+const WEIGHT_BOMB := 30
+const WEIGHT_FLAME := 30
+const WEIGHT_BOOTS := 20
+const WEIGHT_GLOVE := 10
+const WEIGHT_SKATE := 10
 
 ## Corner assist reach, as a share of a cell: a blocked player this close to a free
 ## lane slides into it.

@@ -6,7 +6,8 @@ extends RefCounted
 ## --auto-host          host a game at start-up
 ## --auto-join=IP       join IP at start-up
 ## --auto-discover      open the Join screen and join the first game found
-## --auto-start=N       host: start the match as soon as N players are in the lobby
+## --auto-start=N       host: start the match as soon as N humans are in the lobby
+## --no-bots            host: every free lobby slot starts on "none" instead of a bot
 ## --leave-after=SECONDS leave the session SECONDS after start-up
 ## --quit-after-results quit 1 s after the Results screen shows
 ## --fake-version=X     announce version X (to test the version check)
