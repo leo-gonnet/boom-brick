@@ -4,7 +4,7 @@ extends Node2D
 ## counted down by the match, which triggers the explosion.
 
 ## Seconds between placement and explosion.
-const FUSE_TIME := 2.5
+const FUSE_TIME := Tuning.BOMB_FUSE
 
 var cell := Vector2i.ZERO
 var owner_id := 0

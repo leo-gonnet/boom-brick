@@ -13,6 +13,9 @@ extends RefCounted
 ## --bot                the local player plays by itself (random but plausible)
 ## --target-score=N     host: points needed to win the match (default 3)
 ## --touch              show the touch controls (the mouse acts as a finger)
+## --fast-rounds        shorter countdown, banners and scoreboard (smoke tests)
+## --safe-inset=PX      pretend a notch hides PX design pixels on the left
+## --screenshot=SECONDS:PATH  save a PNG of the screen after SECONDS, then quit
 
 
 ## Value of --[param flag]=VALUE, or [param default] when absent.

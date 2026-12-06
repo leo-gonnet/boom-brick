@@ -11,31 +11,49 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
   are odd (i.e. grid x and y both even, border excluded).
 - Bricks (breakable) fill **~70 %** of the remaining free cells, chosen randomly by the host.
 - Each spawn corner is kept free: the corner cell and its two neighbours (L shape).
-- Cell size: **64 px** in world units. A `Camera2D` fits the arena to the screen.
+- Cell size: **64 px** in world units.
+- On screen: the border ring is indestructible, so only **half of each border cell** is
+  shown on every side (the inner 11 × 9 cells + half a cell all around). That view is
+  scaled to fill the screen as much as possible (see "Screen layout").
 
 ### Players
 - 2 to 4 players (1 allowed for testing). Spawn order: top-left, bottom-right, top-right, bottom-left.
 - Each player has a colour: red, blue, green, yellow (by join order).
 - Movement: free movement in 4 directions only (no diagonals), constant speed, no acceleration.
-- Base speed **3.5 cells/s**, **+0.5** per speed bonus, max 3 speed bonuses.
+- Base speed **2.5 cells/s**, **+0.35** per speed bonus, max **4** speed bonuses
+  (a slower, more deliberate pace, close to the Flash game "Bomb It").
 - Collision is grid-based, not physics: a player is a circle of radius ~0.4 cell
   against solid cells (walls, bricks, bombs).
-- **Corner assist**: if movement is blocked but the player is within 0.35 cell of the
-  free lane, slide them toward the lane centre. Essential for touch controls later.
+- **Corner assist**: if movement is blocked but the player is within **0.45 cell** of the
+  free lane, slide them toward the lane centre (forgiving turns).
+- **Two directions** (keyboard and touch): the most recently pressed direction is the
+  *primary*; another held perpendicular direction (two keys, or a D-pad diagonal) is the
+  *secondary*. If the primary is blocked, the player moves along the secondary and takes
+  the primary as soon as it opens (corner assist included). Holding up + right in a
+  horizontal corridor walks right and turns up at the first opening.
+- **Input buffering**: a newly pressed direction that is blocked is remembered for
+  **0.2 s**; meanwhile the player keeps moving as before and turns as soon as possible.
+- Facing follows the actual movement direction.
 - A player may walk off a bomb they stand on, but not back onto it.
 - One hit from an explosion kills.
 
 ### Bombs
 - Placed on the cell under the player's centre. One bomb per cell.
-- Fuse: **2.5 s**. Default capacity **1** bomb, default range **2** cells.
+- Fuse: **3.0 s**. Default capacity **1** bomb, default range **2** cells.
 - Explosion: a cross from the bomb cell, stopped by walls. Destroys the **first** brick
   in each direction and stops there. Triggers other bombs it reaches (chain reaction).
-- Flames are lethal for their whole lifetime (**0.5 s**), and destroy power-ups.
+- Flames are lethal for their whole lifetime (**0.6 s**), and destroy power-ups.
 
 ### Power-ups
 - A destroyed brick drops a power-up with **30 %** probability (decided by the host).
 - Three kinds only: **Bomb+** (capacity +1), **Flame+** (range +1), **Speed+**.
 - Picked up by walking onto the cell.
+
+### Tuning
+All tuning values live in **one place**: `game/rules/tuning.gd` (`Tuning` constants:
+speeds, bonus step and cap, capacity, range, fuse, flame lifetime, drop chance, corner
+assist, turn buffer). Rules and match read them from there. Check after a change: a
+bot must still escape its own bomb (3 cells at base speed = 1.2 s < 3.0 s fuse).
 
 ### Round and match
 - Round ends when ≤ 1 player is alive. The survivor scores 1 point. All dead = draw.
@@ -55,10 +73,32 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
    Round-start countdown, round-end banner.
 5. **Results**: winner, final scores, *Back to lobby*.
 
-Controls (V1, keyboard): arrows or WASD to move, Space or Enter to drop a bomb,
-Escape to leave the match (with confirmation). Input goes through the InputMap actions
-`move_up`, `move_down`, `move_left`, `move_right`, `drop_bomb`, so touch controls can
-be added later without touching gameplay code.
+Controls, keyboard: arrows or WASD to move (two keys = two directions, see Players),
+Space or Enter to drop a bomb, Escape to leave the match (with confirmation).
+
+Controls, touch (shown on touch screens, or with the dev flag `--touch`):
+- A big **fixed D-pad** cross at the bottom left (250 px across at the 1152 × 648 design
+  size), semi-transparent, pressed arms highlighted. Any touch in the left 45 % of the
+  screen counts: its angle from the cross centre picks the direction. A 30° wedge
+  between two arms holds **both** directions (diagonal). Small dead zone at the centre.
+  Sliding the thumb switches direction at once (no hysteresis).
+- A big **bomb button** at the bottom right (192 px wide, 140 px hit radius). A short
+  vibration (30 ms) confirms each own bomb on phones.
+- A *Pause* button in the HUD replaces the Esc hint. The Android back button = Escape.
+- Every held action is released on death, round end, leave dialog and focus loss.
+
+Input goes through the InputMap actions `move_up`, `move_down`, `move_left`,
+`move_right`, `drop_bomb`: gameplay code reads keys and touch the same way.
+
+### Screen layout
+- **No UI in screen corners**: nothing interactive or informative within **40 px**
+  (design size) of a screen corner, on every screen (phones have rounded corners).
+- On Android, the match HUD and controls stay inside the display safe area (notch,
+  cut-out). Dev flag `--safe-inset=PX` simulates a notch on the left.
+- Match: the shown arena (half border, see Arena) is as large as the safe area allows,
+  centred. Wide screens (16:9, 2.2:1, 4:3): player list left and stats right of the
+  arena, 40 px below the top. Narrow screens (portrait fallback): player list above,
+  stats below. On 16:9 and 4:3 the touch controls overlap the arena edges.
 
 ## 3. Network
 
@@ -92,7 +132,7 @@ game/
   scenes/
     main/             # entry scene, switches screens
     menu/  join/  lobby/  results/
-    match/            # match.tscn: round flow, HUD, camera
+    match/            # match.tscn: round flow, layout, HUD, touch controls
       arena.gd        # grid state + drawing (TileMapLayer)
       player.tscn/gd
       bomb.tscn/gd
@@ -100,7 +140,9 @@ game/
       power_up.tscn/gd
     common/           # shared UI theme, widgets
   rules/
-    arena_rules.gd    # pure logic: generation, explosion propagation (no nodes)
+    tuning.gd         # every gameplay tuning value
+    arena_grid.gd  explosion.gd  movement.gd  move_intent.gd  player_stats.gd  power_up.gd
+                      # pure logic (no nodes): generation, explosions, movement, stats
   assets/
     sprites/ fonts/ ui/
   tests/
@@ -158,6 +200,6 @@ Full reference: the doc comment at the top of `autoload/net.gd`.
 - Fonts: Luckiest Guy (titles), Passion One (UI) — both under the SIL Open Font License.
 
 ## Later (not V1)
-Touch controls and Android build, sounds and music, shrinking-arena sudden death,
+Sounds and music, shrinking-arena sudden death,
 more power-ups and weapons (mines, dynamite…), themes and map variety, bots,
 online play, settings screen, animations polish.

@@ -4,7 +4,7 @@ extends RefCounted
 
 enum Kind { NONE = -1, BOMB, FLAME, SPEED }
 
-const DROP_CHANCE := 0.3
+const DROP_CHANCE := Tuning.POWER_UP_DROP_CHANCE
 
 
 ## Rolls a drop for one destroyed brick: [constant Kind.NONE] or a random kind.

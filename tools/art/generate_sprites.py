@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Boom Brick V1 sprites.
+"""Generate the Boom Brick V1 sprites (players are chibi monkeys).
 
 Everything is drawn at 2x (128 px per cell) with flat masks, then reduced to
 64 px with LANCZOS for clean antialiasing.
@@ -386,101 +386,231 @@ def draw_bomb(with_spark=False):
 
 
 # --------------------------------------------------------------------------
-# Players: Squib the firecracker
+# Players: chibi monkeys (big head, tiny body, coloured bandana + shirt)
 # --------------------------------------------------------------------------
-def draw_squib(color, facing, sz=HI, spark=True):
-    """facing: down, up, left, right. Coordinates are written for a 128 canvas."""
+FUR = ("#8A5A3B", "#B07A50", "#5E3A26")        # fur, fur light, fur dark
+SKIN = ("#F6D3A4", "#FFE8C6", "#D9A877")       # face mask, light, dark
+BLUSH = "#FF8F8F"
+
+
+def draw_monkey(color, facing, sz=HI, head_only=False):
+    """facing: down, up, left, right. Coordinates are written for a 128 canvas.
+
+    Left is the mirror of right. The head is ~72 % of the sprite height.
+    """
+    if facing == "left":
+        return draw_monkey(color, "right", sz, head_only).transpose(Image.FLIP_LEFT_RIGHT)
     body_c, light_c, dark_c = PLAYERS[color] if isinstance(color, str) else color
+    fur, fur_l, fur_d = FUR
+    skin, skin_l, skin_d = SKIN
     k = sz / 128.0
 
     def P(*v):
         return tuple(x * k for x in v)
 
+    def ell(d, cx, cy, rx, ry):
+        d.ellipse(P(cx - rx, cy - ry, cx + rx, cy + ry), fill=255)
+
     ow = max(2, round(OUTLINE * k))
     img = new(sz, sz)
+    side = facing == "right"
+    # head position: centred, a bit higher when only the head is drawn
+    hx, hy, hr = 64, (60 if head_only else 50), (46 if head_only else 41)
+    hk = hr / 41.0                       # head features scale with the head
 
-    # horizontal look offset
-    look = {"down": 0, "up": 0, "left": -1, "right": 1}[facing]
-    bx = look * 3  # body leans slightly in the look direction
+    def H(x, y):                        # head-local -> canvas
+        return hx + x * hk, hy + y * hk
 
-    body, bd = mask((sz, sz))
-    bd.rounded_rectangle(P(27 + bx, 32, 101 + bx, 110), radius=18 * k, fill=255)
-    feet, fd = mask((sz, sz))
-    if facing in ("left", "right"):
-        fd.ellipse(P(40 + look * 8, 104, 64 + look * 8, 122), fill=255)
-        fd.ellipse(P(64 + look * 8, 104, 88 + look * 8, 122), fill=255)
-    else:
-        fd.ellipse(P(34, 104, 60, 122), fill=255)
-        fd.ellipse(P(68, 104, 94, 122), fill=255)
-    fuse, fud = mask((sz, sz))
-    fx = 64 + bx
-    fud.line(P(fx, 34, fx + 2, 22, fx + 10, 12, fx + 16, 10), fill=255, width=round(6 * k), joint="curve")
-
-    paint(img, dilate(union(union(body, feet), fuse), ow), PAL["ink"])
-    paint(img, feet, shade(dark_c, 0.75))
-    top_highlight(img, feet, light_c, round(4 * k), alpha=120, blur=k)
-    paint(img, fuse, PAL["fuse"])
-    paint(img, body, body_c)
-
-    # stripes (diagonal white bands, lower half so the eyes stay clean)
-    stripes, sd = mask((sz, sz))
-    for y0 in (80, 96):
-        sd.polygon([P(0, y0 + 8), P(128, y0 - 8), P(128, y0 - 1), P(0, y0 + 15)], fill=255)
-    stripes = inter(stripes, body)
-    paint(img, stripes, PAL["cream"])
-
-    # cylinder shading: lit band on the left, shade on the right, top rim
-    left_band, ld = mask((sz, sz))
-    ld.rounded_rectangle(P(35 + bx, 44, 44 + bx, 100), radius=4 * k, fill=255)
-    paint(img, inter(soft(left_band, 2 * k), body), light_c, 170)
-    right_band = minus(body, shift(body, -round(12 * k), 0))
-    paint(img, inter(soft(right_band, 3 * k), body), dark_c, 150)
-    rim, rd = mask((sz, sz))
-    rd.rounded_rectangle(P(27 + bx, 32, 101 + bx, 45), radius=9 * k, fill=255)
-    paint(img, inter(rim, body), light_c, 200)
-    bottom_shade(img, body, dark_c, round(8 * k), alpha=160, blur=2 * k)
-
-    # eyes
-    if facing != "up":
-        if facing == "down":
-            eyes = [(49, 60), (79, 60)]
-            pupil_off = (0, 3)
+    # ---- body group (shirt, arms, feet, tail) ----------------------------
+    if not head_only:
+        tail, td = mask((sz, sz))
+        if facing == "up":
+            td.line(P(64, 110, 70, 118, 82, 116, 86, 104, 78, 98, 72, 104), fill=255,
+                    width=round(6 * k), joint="curve")
+        elif side:
+            td.line(P(44, 108, 30, 112, 20, 104, 22, 92, 32, 92, 32, 100), fill=255,
+                    width=round(6 * k), joint="curve")
         else:
-            base = 64 + bx + look * 6
-            eyes = [(base - 14, 60), (base + 14, 60)]
-            pupil_off = (look * 5, 1)
-        eye_m, ed = mask((sz, sz))
-        for (ex, ey) in eyes:
-            ed.ellipse(P(ex - 13, ey - 16, ex + 13, ey + 16), fill=255)
-        paint(img, dilate(eye_m, max(1, round(2 * k))), PAL["ink"])
-        paint(img, eye_m, PAL["white"])
-        d = ImageDraw.Draw(img)
-        for (ex, ey) in eyes:
-            px, py = ex + pupil_off[0], ey + pupil_off[1]
-            d.ellipse(P(px - 7, py - 9, px + 7, py + 9), fill=rgba(PAL["ink"]))
-            d.ellipse(P(px - 4, py - 7, px + 1, py - 2), fill=rgba(PAL["white"]))
-        if facing == "down":
-            # little smile
-            d.arc(P(56, 72, 72, 86), 20, 160, fill=rgba(PAL["ink"]), width=max(2, round(3 * k)))
-    else:
-        # back view: a small knot where the fuse enters
-        d = ImageDraw.Draw(img)
-        d.ellipse(P(fx - 8, 36, fx + 8, 47), fill=dark_c)
+            td.line(P(82, 108, 98, 110, 108, 100, 104, 90, 96, 92, 98, 98), fill=255,
+                    width=round(6 * k), joint="curve")
+        shirt, sd = mask((sz, sz))
+        bx = 4 if side else 0
+        sd.rounded_rectangle(P(44 + bx, 84, 84 + bx, 114), radius=12 * k, fill=255)
+        arms, ad = mask((sz, sz))
+        if side:
+            ell(ad, 74, 100, 7, 9)
+        else:
+            ell(ad, 41, 99, 7, 9)
+            ell(ad, 87, 99, 7, 9)
+        feet, fd = mask((sz, sz))
+        if side:
+            ell(fd, 58, 117, 10, 6)
+            ell(fd, 80, 117, 10, 6)
+        else:
+            ell(fd, 52, 117, 9, 6)
+            ell(fd, 76, 117, 9, 6)
+        paint(img, dilate(union(union(union(tail, shirt), arms), feet), ow), PAL["ink"])
+        paint(img, tail, fur)
+        paint(img, feet, skin_d)
+        top_highlight(img, feet, skin_l, round(3 * k), alpha=160, blur=k)
+        paint(img, shirt, body_c)
+        top_highlight(img, shirt, light_c, round(8 * k), alpha=150, blur=2 * k)
+        bottom_shade(img, shirt, dark_c, round(6 * k), alpha=170, blur=2 * k)
+        # arms get their own thin outline so they read over the shirt
+        paint(img, dilate(arms, max(1, ow // 2)), PAL["ink"])
+        paint(img, arms, fur)
+        hands, hd_ = mask((sz, sz))
+        if side:
+            ell(hd_, 75, 104, 5, 5)
+        else:
+            ell(hd_, 41, 104, 5, 5)
+            ell(hd_, 87, 104, 5, 5)
+        paint(img, inter(hands, arms), skin)
 
-    if spark:
-        draw_spark(sz, *P(fx + 17, 10), 9 * k, img)
+    # ---- head group --------------------------------------------------------
+    head, hd = mask((sz, sz))
+    hd.ellipse(P(hx - hr, hy - hr * 0.96, hx + hr, hy + hr * 0.96), fill=255)
+    ears, ed = mask((sz, sz))
+    inner_ears, ied = mask((sz, sz))
+    if facing == "down":
+        ear_pts = [(-40, 4), (40, 4)]
+    elif facing == "up":
+        ear_pts = [(-40, 2), (40, 2)]
+    else:
+        ear_pts = []                     # side ear is drawn on the head below
+    for (ex, ey) in ear_pts:
+        cx, cy = H(ex, ey)
+        ell(ed, cx, cy, 13 * hk, 13 * hk)
+        if facing != "up":
+            ell(ied, cx, cy, 7.5 * hk, 7.5 * hk)
+    # bandana: band across the forehead, knot + tails at the back
+    band, bnd = mask((sz, sz))
+    by0, by1 = H(0, -32)[1], H(0, -17)[1]
+    if facing == "down":
+        bnd.polygon([P(0, by0 + 4 * hk), P(128, by0 + 4 * hk), P(128, by1 + 4 * hk), P(0, by1 + 4 * hk)], fill=255)
+    elif facing == "up":
+        bnd.polygon([P(0, by0 + 2 * hk), P(128, by0 + 2 * hk), P(128, by1 + 2 * hk), P(0, by1 + 2 * hk)], fill=255)
+    else:
+        # tilted band on the side view, lower at the front
+        bnd.polygon([P(0, by0 - 2 * hk), P(128, by0 + 8 * hk), P(128, by1 + 8 * hk), P(0, by1 - 2 * hk)], fill=255)
+    band = inter(band, head)
+    tails, tld = mask((sz, sz))
+    if facing == "up":
+        kx, ky = H(0, -22)
+        tld.polygon([P(kx - 2, ky), P(kx - 20 * hk, ky + 14 * hk), P(kx - 12 * hk, ky + 20 * hk)], fill=255)
+        tld.polygon([P(kx + 2, ky), P(kx + 20 * hk, ky + 14 * hk), P(kx + 12 * hk, ky + 20 * hk)], fill=255)
+        ell(tld, kx, ky, 7 * hk, 6 * hk)
+    elif side:
+        kx, ky = H(-38, -24)
+        tld.polygon([P(kx + 4, ky - 4), P(kx - 18 * hk, ky - 10 * hk), P(kx - 14 * hk, ky + 2 * hk)], fill=255)
+        tld.polygon([P(kx + 4, ky + 2), P(kx - 16 * hk, ky + 12 * hk), P(kx - 8 * hk, ky + 18 * hk)], fill=255)
+        ell(tld, kx, ky, 7 * hk, 7 * hk)
+    else:
+        # front: knot tails peek out behind the head on the right
+        kx, ky = H(36, -26)
+        tld.polygon([P(kx, ky - 4 * hk), P(kx + 20 * hk, ky - 14 * hk), P(kx + 16 * hk, ky - 2 * hk)], fill=255)
+        tld.polygon([P(kx, ky + 2 * hk), P(kx + 18 * hk, ky + 8 * hk), P(kx + 10 * hk, ky + 14 * hk)], fill=255)
+
+    if facing == "down":
+        # tails behind the head: outline + paint first
+        paint(img, dilate(tails, ow), PAL["ink"])
+        paint(img, tails, body_c)
+        paint(img, minus(tails, shift(tails, 0, -round(3 * k))), dark_c, 200)
+    paint(img, dilate(union(head, ears), ow), PAL["ink"])
+    paint(img, ears, fur)
+    paint(img, inner_ears, skin)
+    if facing != "up":
+        # keep a dark seam between ears and head
+        paint(img, minus(dilate(head, max(1, ow // 2)), head), PAL["ink"])
+    paint(img, head, fur)
+    top_highlight(img, head, fur_l, round(10 * k * hk), alpha=200, blur=3 * k)
+    bottom_shade(img, head, fur_d, round(8 * k * hk), alpha=150, blur=2 * k)
+
+    if side:
+        sear, sed = mask((sz, sz))
+        ell(sed, *H(-16, 6), 11 * hk, 12 * hk)
+        sin_, sid = mask((sz, sz))
+        ell(sid, *H(-15, 6), 6 * hk, 7 * hk)
+        paint(img, dilate(sear, max(1, ow // 2)), PAL["ink"])
+        paint(img, sear, fur)
+        paint(img, sin_, skin)
+
+    # face mask (heart shape: two eye circles + muzzle)
+    face, fcd = mask((sz, sz))
+    if facing == "down":
+        for ex in (-14, 14):
+            ell(fcd, *H(ex, 0), 17 * hk, 18 * hk)
+        ell(fcd, *H(0, 18), 27 * hk, 18 * hk)
+        eyes = [(-13, 2, 0), (13, 2, 0)]
+    elif side:
+        ell(fcd, *H(10, 0), 15 * hk, 18 * hk)
+        ell(fcd, *H(30, 0), 11 * hk, 17 * hk)
+        ell(fcd, *H(25, 18), 22 * hk, 16 * hk)
+        eyes = [(10, 2, 0), (32, 2, 1)]       # far eye is narrower
+    else:
+        eyes = []
+    if facing != "up":
+        face = inter(face, head)
+        paint(img, face, skin)
+        top_highlight(img, face, skin_l, round(5 * k * hk), alpha=180, blur=2 * k)
+        d = ImageDraw.Draw(img)
+        for (ex, ey, far) in eyes:
+            cx, cy = H(ex, ey)
+            rx = (7.5 if far else 9) * hk
+            ry = 11 * hk
+            d.ellipse(P(cx - rx, cy - ry, cx + rx, cy + ry), fill=rgba(PAL["ink"]))
+            lx = 3 if side else 0
+            d.ellipse(P(cx - 4.5 * hk + lx * hk, cy - 8 * hk, cx + 1.5 * hk + lx * hk, cy - 2 * hk),
+                      fill=rgba(PAL["white"]))
+            d.ellipse(P(cx + 2 * hk + lx * hk, cy + 3 * hk, cx + 5 * hk + lx * hk, cy + 6 * hk),
+                      fill=rgba(PAL["white"]))
+        blush, bld = mask((sz, sz))
+        if facing == "down":
+            nx, ny = H(0, 16)
+            for bxx in (-24, 24):
+                ell(bld, *H(bxx, 15), 6 * hk, 3.5 * hk)
+            smile = (nx - 7 * hk, ny + 2 * hk, nx + 7 * hk, ny + 12 * hk)
+        else:
+            nx, ny = H(36, 16)
+            ell(bld, *H(16, 16), 6 * hk, 3.5 * hk)
+            smile = (nx - 12 * hk, ny + 2 * hk, nx + 2 * hk, ny + 12 * hk)
+        paint(img, inter(blush, face), BLUSH, 170)
+        for nxo in (-3, 3):
+            d.ellipse(P(nx + nxo * hk - 1.8 * hk, ny - 1.5 * hk, nx + nxo * hk + 1.8 * hk, ny + 1.5 * hk),
+                      fill=rgba(PAL["ink"]))
+        d.arc(P(*smile), 20, 160, fill=rgba(PAL["ink"]), width=max(2, round(3 * k * hk)))
+    else:
+        # back of the head: a lighter swirl of fur
+        sw, swd = mask((sz, sz))
+        ell(swd, *H(0, 8), 12 * hk, 10 * hk)
+        paint(img, soft(sw, 3 * k), fur_l, 150)
+
+    # bandana on top of the head
+    paint(img, dilate(band, max(1, ow // 2)), PAL["ink"])
+    paint(img, band, body_c)
+    top_highlight(img, band, light_c, round(4 * k * hk), alpha=200, blur=k)
+    bottom_shade(img, band, dark_c, round(4 * k * hk), alpha=200, blur=k)
+    if facing != "down":
+        paint(img, dilate(tails, ow), PAL["ink"])
+        paint(img, tails, body_c)
+        paint(img, minus(tails, shift(tails, 0, -round(3 * k))), dark_c, 200)
     return img
 
 
 def draw_player_sheet(color):
     sheet = Image.new("RGBA", (CELL * 4, CELL), (0, 0, 0, 0))
     for i, facing in enumerate(("down", "up", "left", "right")):
-        sheet.paste(down(draw_squib(color, facing)), (i * CELL, 0))
+        sheet.paste(down(draw_monkey(color, facing)), (i * CELL, 0))
     return sheet
 
 
 def draw_dead():
     img = new()
+    # little monkey tail curling out of the puff (drawn first, puff covers its base)
+    tail, td = mask((HI, HI))
+    td.line((90, 56, 100, 38, 112, 26, 122, 30, 120, 42, 110, 40), fill=255, width=7, joint="curve")
+    paint(img, dilate(tail, OUTLINE), PAL["ink"])
+    paint(img, tail, FUR[0])
     puff, pd = mask((HI, HI))
     for (x, y, r) in ((44, 76, 26), (80, 72, 28), (62, 50, 26), (96, 92, 18),
                       (30, 96, 18), (62, 96, 24)):
@@ -494,7 +624,7 @@ def draw_dead():
     paint(img, soft(hl, 2), PAL["smoke_light"], 230)
     # small wisps
     d = ImageDraw.Draw(img)
-    for (x, y, r) in ((104, 50, 6), (22, 52, 5), (110, 34, 4)):
+    for (x, y, r) in ((22, 52, 5), (14, 36, 4)):
         d.ellipse((x - r - 2, y - r - 2, x + r + 2, y + r + 2), fill=rgba(PAL["ink"]))
         d.ellipse((x - r, y - r, x + r, y + r), fill=rgba(PAL["smoke_light"]))
     # X eyes
@@ -638,9 +768,9 @@ def draw_logo():
     bottom_shade(img, tm, "#C2410C", 5 * S, alpha=170, blur=S)
 
     # mascot on the left, tilted
-    sq = draw_squib("red", "down", sz=170 * S)
-    sq = sq.rotate(-12, resample=Image.BICUBIC, expand=False)
-    img.alpha_composite(sq, (-4 * S, 26 * S))
+    sq = draw_monkey("red", "down", sz=156 * S, head_only=True)
+    sq = sq.rotate(8, resample=Image.BICUBIC, expand=False)
+    img.alpha_composite(sq, (2 * S, 28 * S))
     return down(img, (600, 220))
 
 
@@ -777,8 +907,8 @@ def draw_app_icon():
     gl, gd = mask((SZ, SZ))
     gd.rounded_rectangle((20 * S, 16 * S, SZ - 20 * S, 110 * S), radius=44 * S, fill=255)
     paint(img, inter(soft(gl, 6 * S), m), "#FFFFFF", 40)
-    sq = draw_squib("red", "down", sz=230 * S)
-    img.alpha_composite(sq, (int(12 * S), int(10 * S)))
+    sq = draw_monkey("red", "down", sz=240 * S, head_only=True)
+    img.alpha_composite(sq, (int(8 * S), int(6 * S)))
     return down(img, (256, 256))
 
 

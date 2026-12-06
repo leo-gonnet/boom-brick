@@ -124,6 +124,11 @@ func _apply_dev_flags() -> void:
 	if DevFlags.has("fake-version"):
 		Net.game_version = DevFlags.get_value("fake-version")
 
+	var screenshot := DevFlags.get_value("screenshot")
+	if not screenshot.is_empty():
+		get_tree().create_timer(float(screenshot.get_slice(":", 0))).timeout.connect(
+				_save_screenshot.bind(screenshot.get_slice(":", 1)))
+
 	var leave_after := float(DevFlags.get_value("leave-after", "0"))
 	if leave_after > 0.0:
 		get_tree().create_timer(leave_after).timeout.connect(Net.leave)
@@ -140,3 +145,11 @@ func _apply_dev_flags() -> void:
 		var error := Net.join_game(DevFlags.get_value("auto-join"), Settings.player_name)
 		if error != OK:
 			show_message("Invalid address.")
+
+
+## Dev flag --screenshot: saves the screen to [param path], then quits.
+func _save_screenshot(path: String) -> void:
+	await RenderingServer.frame_post_draw
+	var error := get_viewport().get_texture().get_image().save_png(path)
+	print("[Main] screenshot %s (error %d)" % [path, error])
+	get_tree().quit()

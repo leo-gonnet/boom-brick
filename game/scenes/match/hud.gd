@@ -14,6 +14,8 @@ const STAT_ICONS: Array[Texture2D] = [
 	preload("res://assets/sprites/powerup_speed.png"),
 ]
 const BADGE_SIZE := 44.0
+## Widest a side panel gets on very wide screens.
+const MAX_PANEL_WIDTH := 240.0
 const DEAD_ALPHA := 0.4
 const GOLD := Color(1.0, 0.82, 0.25)
 
@@ -72,22 +74,35 @@ func _ready() -> void:
 	_update_controls()
 
 
-## Places the side panels around [param arena_rect] (screen coordinates).
-## [param side_mode]: panels left and right of the arena, else above and below.
-func place(arena_rect: Rect2, side_mode: bool, gutter: float, margin: float) -> void:
+## Places the panels around [param arena_rect] (screen coordinates), inside
+## [param safe] (the display safe area). [param side_mode]: panels left and right
+## of the arena, else above and below. Panels keep the screen corners free
+## ([constant ScreenSafe.CORNER]).
+func place(arena_rect: Rect2, side_mode: bool, safe: Rect2, margin: float) -> void:
 	_player_list.vertical = side_mode
 	_stats_box.vertical = side_mode
 	_stats_list.vertical = side_mode
-	var panel_width := gutter if side_mode else arena_rect.size.x
-	# Shrink to the content first: size never goes below the minimum size.
-	_players_panel.size = Vector2(panel_width, 0.0)
-	_stats_panel.size = Vector2(panel_width, 0.0)
+	var corner := ScreenSafe.CORNER
 	if side_mode:
-		_players_panel.position = Vector2(arena_rect.position.x - margin - gutter, margin)
-		_stats_panel.position = Vector2(arena_rect.end.x + margin, margin)
+		var left_gutter := arena_rect.position.x - safe.position.x
+		var right_gutter := safe.end.x - arena_rect.end.x
+		var left_width := clampf(left_gutter - 2.0 * margin, 0.0, MAX_PANEL_WIDTH)
+		var right_width := clampf(right_gutter - 2.0 * margin, 0.0, MAX_PANEL_WIDTH)
+		# Shrink to the content first: size never goes below the minimum size.
+		_players_panel.size = Vector2(left_width, 0.0)
+		_stats_panel.size = Vector2(right_width, 0.0)
+		# Centred in each gutter, below the top corners.
+		var left_x := safe.position.x + (left_gutter - _players_panel.size.x) / 2.0
+		var right_x := arena_rect.end.x + (right_gutter - _stats_panel.size.x) / 2.0
+		_players_panel.position = Vector2(left_x, safe.position.y + corner).round()
+		_stats_panel.position = Vector2(right_x, safe.position.y + corner).round()
 	else:
-		_players_panel.position = Vector2(arena_rect.position.x, margin)
-		_stats_panel.position = Vector2(arena_rect.position.x, size.y - margin - _stats_panel.size.y)
+		var left := maxf(arena_rect.position.x, safe.position.x + corner)
+		var width := minf(arena_rect.end.x, safe.end.x - corner) - left
+		_players_panel.size = Vector2(width, 0.0)
+		_stats_panel.size = Vector2(width, 0.0)
+		_players_panel.position = Vector2(left, safe.position.y + margin).round()
+		_stats_panel.position = Vector2(left, safe.end.y - margin - _stats_panel.size.y).round()
 	_overlay.position = arena_rect.position
 	_overlay.size = arena_rect.size
 

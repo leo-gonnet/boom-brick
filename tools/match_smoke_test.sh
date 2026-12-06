@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Match smoke test: a headless host and 1-3 headless clients, all driven by --bot,
 # play a full match to the Results screen. Checks the arena sync, bombs, explosions,
-# deaths, round count and the final winner on every peer.
+# deaths, round count and the final winner on every peer. --fast-rounds only shortens
+# the countdown, banners and scoreboard; gameplay timing is unchanged.
 # Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (exit code 0 = all PASS)
 set -u
 
@@ -45,11 +46,11 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 
 echo "Logs: $LOGS ($CLIENTS clients, target score $TARGET)"
 PEERS=(host)
-run_godot host --auto-host --name=Hosty --auto-start=$((CLIENTS + 1)) --bot \
+run_godot host --auto-host --name=Hosty --auto-start=$((CLIENTS + 1)) --bot --fast-rounds \
 	--target-score="$TARGET" --quit-after-results
 check "host is hosting" host "[Net] hosting on port 24680"
 for index in $(seq 1 "$CLIENTS"); do
-	run_godot "client$index" --auto-join=127.0.0.1 --name="Bot$index" --bot --quit-after-results
+	run_godot "client$index" --auto-join=127.0.0.1 --name="Bot$index" --bot --fast-rounds --quit-after-results
 	PEERS+=("client$index")
 done
 for peer in "${PEERS[@]}"; do

@@ -23,7 +23,7 @@ extends RefCounted
 ## so the player can never get stuck inside a cell.
 
 const RADIUS := 0.4 * ArenaGrid.CELL_SIZE
-const ASSIST_RANGE := 0.35 * ArenaGrid.CELL_SIZE
+const ASSIST_RANGE := Tuning.CORNER_ASSIST * ArenaGrid.CELL_SIZE
 ## Longest straight step checked at once (prevents tunnelling at high speed).
 const MAX_STEP := 8.0
 ## Overlap allowed before a contact counts as a collision (float safety).

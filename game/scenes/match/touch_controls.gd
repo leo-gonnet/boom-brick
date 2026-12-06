@@ -1,23 +1,36 @@
 class_name TouchControls
 extends Control
-## On-screen controls for touch screens: a floating joystick on the left half of the
-## screen and a bomb button at the bottom right. They press and release the InputMap
+## On-screen controls for touch screens: a fixed D-pad cross at the bottom left and
+## a big bomb button at the bottom right. They press and release the InputMap
 ## actions (move_*, drop_bomb), so the match reads them exactly like keys.
+##
+## D-pad: a touch anywhere in the left part of the screen gives directions by its
+## angle from the cross centre (not only on the drawn arms). Inside a
+## [constant DIAGONAL_WEDGE] degree wedge between two arms, both directions are held.
+## Sliding the thumb switches at once (no hysteresis). A small dead zone sits at the
+## centre.
 ##
 ## Shown on touch devices, or with the dev flag --touch. Every held action is released
 ## when the controls are deactivated or hidden, leave the tree, or the app loses focus.
+## Positions follow the display safe area (notches) and keep the screen corners free.
 
-const JOYSTICK_RADIUS := 90.0
-const KNOB_RADIUS := 38.0
-const BOMB_RADIUS := 70.0
-## The bomb button reacts a bit outside its circle: thumbs are not precise.
-const BOMB_HIT_SCALE := 1.35
-const EDGE_MARGIN := 24.0
-## Below this share of the joystick radius, the stick gives no direction.
-const DEAD_ZONE := 0.2
-## To switch to the other axis, it must beat the current one by this factor
-## (so the direction does not flicker on diagonals).
-const HYSTERESIS := 1.3
+## Half the D-pad width (design pixels): the cross is 250 px across.
+const DPAD_RADIUS := 125.0
+const ARM_WIDTH := 92.0
+## Arm tips are cut at 45 degrees by this much.
+const ARM_CHAMFER := 14.0
+## No direction closer than this to the D-pad centre.
+const DEAD_ZONE := 22.0
+## Width in degrees of each diagonal zone (centred between two arms).
+const DIAGONAL_WEDGE := 30.0
+## Touches starting left of this share of the width belong to the D-pad.
+const DPAD_ZONE_SHARE := 0.45
+const BOMB_RADIUS := 96.0
+## The bomb button reacts well outside its circle: thumbs are not precise.
+const BOMB_HIT_RADIUS := 140.0
+## Distance from the safe area's left / right edges to the controls.
+const SIDE_MARGIN := 40.0
+const BOTTOM_MARGIN := 28.0
 const INACTIVE_ALPHA := 0.35
 const DIRECTION_ACTIONS: Dictionary[Vector2i, StringName] = {
 	Vector2i.UP: &"move_up",
@@ -27,20 +40,18 @@ const DIRECTION_ACTIONS: Dictionary[Vector2i, StringName] = {
 }
 const BOMB_ACTION := &"drop_bomb"
 const BOMB_TEXTURE := preload("res://assets/sprites/bomb.png")
-const BASE_FILL := Color(0.03, 0.1, 0.05, 0.35)
-const RING := Color(1.0, 0.97, 0.88, 0.55)
-const KNOB_FILL := Color(1.0, 0.97, 0.88, 0.6)
+const PAD_FILL := Color(0.03, 0.1, 0.05, 0.5)
+const RING := Color(1.0, 0.97, 0.88, 0.6)
+const ARROW := Color(1.0, 0.97, 0.88, 0.75)
+const PRESSED_FILL := Color(0.96, 0.58, 0.13, 0.62)
 const BOMB_FILL := Color(0.03, 0.1, 0.05, 0.45)
-const BOMB_PRESSED_FILL := Color(0.96, 0.58, 0.13, 0.6)
 
 ## False while the local player cannot play (dead, round over, leave dialog open).
 var active := true:
 	set = set_active
 
-var _stick_index := -1
-var _stick_center := Vector2.ZERO
-## Knob position relative to the stick centre, clamped to the radius.
-var _knob_offset := Vector2.ZERO
+var _pad_index := -1
+## Held directions: x and y each in -1..1 (both non-zero on a diagonal).
 var _direction := Vector2i.ZERO
 var _bomb_index := -1
 
@@ -50,21 +61,19 @@ static func is_wanted() -> bool:
 	return DisplayServer.is_touchscreen_available() or DevFlags.has("touch")
 
 
-## One of the 4 directions for a stick pushed by [param offset] (joystick of
-## [param radius]). [param current] is the direction given so far: it is kept until
-## the other axis clearly wins (hysteresis). ZERO inside the dead zone.
-static func pick_direction(offset: Vector2, radius: float, current: Vector2i) -> Vector2i:
-	if offset.length() < radius * DEAD_ZONE:
+## Directions held by a touch at [param offset] from the D-pad centre: one arm
+## (e.g. (1, 0)), or two in a diagonal wedge (e.g. (1, -1) = right + up).
+## ZERO inside the dead zone.
+static func dpad_direction(offset: Vector2) -> Vector2i:
+	if offset.length() < DEAD_ZONE:
 		return Vector2i.ZERO
-	var dominant := Vector2i(int(signf(offset.x)), 0)
-	if absf(offset.y) > absf(offset.x):
-		dominant = Vector2i(0, int(signf(offset.y)))
-	if current != Vector2i.ZERO and current != dominant:
-		var along := offset.dot(Vector2(current))
-		var across := absf(offset.y) if current.y == 0 else absf(offset.x)
-		if along > 0.0 and along * HYSTERESIS >= across:
-			return current
-	return dominant
+	var angle := rad_to_deg(offset.angle())
+	var from_diagonal := absf(fposmod(angle, 90.0) - 45.0)
+	if from_diagonal <= DIAGONAL_WEDGE / 2.0:
+		return Vector2i(int(signf(offset.x)), int(signf(offset.y)))
+	if absf(offset.x) > absf(offset.y):
+		return Vector2i(int(signf(offset.x)), 0)
+	return Vector2i(0, int(signf(offset.y)))
 
 
 func _ready() -> void:
@@ -99,13 +108,12 @@ func release_all() -> void:
 	_set_direction(Vector2i.ZERO)
 	if _bomb_index != -1:
 		Input.action_release(BOMB_ACTION)
-	_stick_index = -1
+	_pad_index = -1
 	_bomb_index = -1
-	_knob_offset = Vector2.ZERO
 	queue_redraw()
 
 
-## Direction currently pressed by the joystick (ZERO when none).
+## Directions currently held by the D-pad (ZERO when none; see [method dpad_direction]).
 func get_direction() -> Vector2i:
 	return _direction
 
@@ -121,45 +129,46 @@ func handle_event(event: InputEvent) -> bool:
 			return _on_touch_down(touch.index, touch.position)
 		return _on_touch_up(touch.index)
 	var drag := local as InputEventScreenDrag
-	if drag.index == _stick_index:
-		_move_stick(drag.position)
+	if drag.index == _pad_index:
+		_set_direction(dpad_direction(drag.position - dpad_center()))
 		return true
 	return false
 
 
-## Centre of the joystick when nobody touches it (bottom left).
-func idle_stick_center() -> Vector2:
-	return Vector2(EDGE_MARGIN + JOYSTICK_RADIUS, size.y - EDGE_MARGIN - JOYSTICK_RADIUS)
+## The safe part of the controls' area (notches excluded).
+func safe_rect() -> Rect2:
+	return ScreenSafe.safe_rect(self, size)
+
+
+func dpad_center() -> Vector2:
+	var safe := safe_rect()
+	return Vector2(safe.position.x + SIDE_MARGIN + DPAD_RADIUS, safe.end.y - BOTTOM_MARGIN - DPAD_RADIUS)
 
 
 func bomb_center() -> Vector2:
-	return Vector2(size.x - EDGE_MARGIN - BOMB_RADIUS, size.y - EDGE_MARGIN - BOMB_RADIUS)
+	var safe := safe_rect()
+	return Vector2(safe.end.x - SIDE_MARGIN - BOMB_RADIUS, safe.end.y - BOTTOM_MARGIN - BOMB_RADIUS)
 
 
 func _on_touch_down(index: int, point: Vector2) -> bool:
 	if not active:
 		return false
-	if point.x < size.x / 2.0:
-		if _stick_index != -1:
-			return false
-		_stick_index = index
-		_stick_center = point
-		_move_stick(point)
-		return true
-	if _bomb_index == -1 and point.distance_to(bomb_center()) <= BOMB_RADIUS * BOMB_HIT_SCALE:
+	if _bomb_index == -1 and point.distance_to(bomb_center()) <= BOMB_HIT_RADIUS:
 		_bomb_index = index
 		Input.action_press(BOMB_ACTION)
 		queue_redraw()
+		return true
+	if point.x < size.x * DPAD_ZONE_SHARE and _pad_index == -1:
+		_pad_index = index
+		_set_direction(dpad_direction(point - dpad_center()))
 		return true
 	return false
 
 
 func _on_touch_up(index: int) -> bool:
-	if index == _stick_index:
-		_stick_index = -1
-		_knob_offset = Vector2.ZERO
+	if index == _pad_index:
+		_pad_index = -1
 		_set_direction(Vector2i.ZERO)
-		queue_redraw()
 		return true
 	if index == _bomb_index:
 		_bomb_index = -1
@@ -169,41 +178,81 @@ func _on_touch_up(index: int) -> bool:
 	return false
 
 
-func _move_stick(point: Vector2) -> void:
-	_knob_offset = (point - _stick_center).limit_length(JOYSTICK_RADIUS)
-	_set_direction(pick_direction(point - _stick_center, JOYSTICK_RADIUS, _direction))
-	queue_redraw()
-
-
-## Swaps the pressed move action. Release first, then press: the match takes the
-## most recently pressed action, so the new one wins either way.
+## Releases the actions no longer wanted, then presses the new ones. The match takes
+## the most recently pressed action first, so an arm added by sliding into a
+## diagonal becomes the wanted turn.
 func _set_direction(direction: Vector2i) -> void:
 	if direction == _direction:
 		return
-	if _direction != Vector2i.ZERO:
-		Input.action_release(DIRECTION_ACTIONS[_direction])
+	var old := _held_arms(_direction)
+	var new := _held_arms(direction)
+	for arm: Vector2i in old:
+		if not new.has(arm):
+			Input.action_release(DIRECTION_ACTIONS[arm])
+	for arm: Vector2i in new:
+		if not old.has(arm):
+			Input.action_press(DIRECTION_ACTIONS[arm])
 	_direction = direction
-	if _direction != Vector2i.ZERO:
-		Input.action_press(DIRECTION_ACTIONS[_direction])
+	queue_redraw()
+
+
+## The single arms of a (possibly diagonal) direction, horizontal first.
+static func _held_arms(direction: Vector2i) -> Array[Vector2i]:
+	var arms: Array[Vector2i] = []
+	if direction.x != 0:
+		arms.append(Vector2i(direction.x, 0))
+	if direction.y != 0:
+		arms.append(Vector2i(0, direction.y))
+	return arms
 
 
 func _draw() -> void:
-	var held := _stick_index != -1
-	var stick_center := _stick_center if held else idle_stick_center()
-	var stick_alpha := 1.0 if held else 0.6
-	draw_circle(stick_center, JOYSTICK_RADIUS, _faded(BASE_FILL, stick_alpha))
-	draw_circle(stick_center, JOYSTICK_RADIUS, _faded(RING, stick_alpha), false, 3.0, true)
-	draw_circle(stick_center + _knob_offset, KNOB_RADIUS, _faded(KNOB_FILL, stick_alpha))
-	draw_circle(stick_center + _knob_offset, KNOB_RADIUS, _faded(RING, stick_alpha), false, 2.0, true)
-
+	_draw_dpad(dpad_center())
 	var bomb_pressed := _bomb_index != -1
 	var centre := bomb_center()
-	draw_circle(centre, BOMB_RADIUS, BOMB_PRESSED_FILL if bomb_pressed else BOMB_FILL)
-	draw_circle(centre, BOMB_RADIUS, RING, false, 3.0, true)
-	var icon_size := BOMB_RADIUS * (1.15 if bomb_pressed else 1.25)
+	draw_circle(centre, BOMB_RADIUS, PRESSED_FILL if bomb_pressed else BOMB_FILL)
+	draw_circle(centre, BOMB_RADIUS, RING, false, 4.0, true)
+	var icon_size := BOMB_RADIUS * (1.15 if bomb_pressed else 1.3)
 	var icon_rect := Rect2(centre - Vector2.ONE * icon_size / 2.0, Vector2.ONE * icon_size)
 	draw_texture_rect(BOMB_TEXTURE, icon_rect, false, Color(1, 1, 1, 0.9))
 
 
-static func _faded(colour: Color, alpha: float) -> Color:
-	return Color(colour, colour.a * alpha)
+func _draw_dpad(centre: Vector2) -> void:
+	# One polygon for the whole cross (no darker overlap in the middle).
+	var outline := PackedVector2Array()
+	for arm: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+		var arm_points := _arm_points(centre, arm)
+		for index: int in range(0, arm_points.size() - 1):
+			outline.append(arm_points[index])
+	draw_colored_polygon(outline, PAD_FILL)
+	for arm: Vector2i in _held_arms(_direction):
+		draw_colored_polygon(_arm_points(centre, arm), PRESSED_FILL)
+	var closed := outline.duplicate()
+	closed.append(outline[0])
+	draw_polyline(closed, RING, 3.0, true)
+	draw_circle(centre, DEAD_ZONE, Color(RING, 0.25))
+	for arm: Vector2i in DIRECTION_ACTIONS:
+		var forward := Vector2(arm)
+		var side := Vector2(-forward.y, forward.x)
+		var base := centre + forward * DPAD_RADIUS * 0.62
+		var arrow := PackedVector2Array([
+			base + forward * 22.0,
+			base - forward * 8.0 + side * 24.0,
+			base - forward * 8.0 - side * 24.0,
+		])
+		draw_colored_polygon(arrow, ARROW)
+
+
+## Outline of one arm, from the hub edge to the chamfered tip (6 points).
+static func _arm_points(centre: Vector2, arm: Vector2i) -> PackedVector2Array:
+	var forward := Vector2(arm)
+	var side := Vector2(-forward.y, forward.x)
+	var half := ARM_WIDTH / 2.0
+	return PackedVector2Array([
+		centre + forward * half - side * half,
+		centre + forward * (DPAD_RADIUS - ARM_CHAMFER) - side * half,
+		centre + forward * DPAD_RADIUS - side * (half - ARM_CHAMFER),
+		centre + forward * DPAD_RADIUS + side * (half - ARM_CHAMFER),
+		centre + forward * (DPAD_RADIUS - ARM_CHAMFER) + side * half,
+		centre + forward * half + side * half,
+	])

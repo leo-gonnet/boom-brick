@@ -36,10 +36,17 @@ const MOVE_ACTIONS: Dictionary[StringName, Vector2i] = {
 	&"move_left": Vector2i.LEFT,
 	&"move_right": Vector2i.RIGHT,
 }
-## HUD layout, in screen pixels.
-const SIDE_GUTTER := 190.0
+## Part of the arena shown on screen (world units): the inner cells plus half of
+## the indestructible border ring on every side.
+const VIEW_RECT := Rect2(Vector2.ONE * ArenaGrid.CELL_SIZE / 2.0,
+		Arena.PIXEL_SIZE - Vector2.ONE * ArenaGrid.CELL_SIZE)
+## HUD layout, in design pixels: smallest panel width beside the arena (side mode),
+## panel height above and below it (top mode, narrow screens), gap around panels.
+const SIDE_GUTTER := 172.0
 const TOP_GUTTER := 96.0
-const MARGIN := 10.0
+const MARGIN := 8.0
+## Vibration when the local player's bomb is placed (phones only), in ms.
+const BOMB_VIBRATION_MS := 30
 
 var _phase := Phase.WAITING
 var _round := 0
@@ -60,8 +67,12 @@ var _is_solid: Callable
 var _ignored: Array[Vector2i] = []
 ## Held move actions, most recently pressed last.
 var _held: Array[StringName] = []
+var _intent := MoveIntent.new()
 var _send_cooldown := 0.0
 var _bot: Bot
+
+## Dev flag --fast-rounds: countdown, banners and scoreboard are shorter (tests).
+var _pace := 1.0
 
 # Host only.
 var _rng := RandomNumberGenerator.new()
@@ -70,12 +81,13 @@ var _end_timer := 0.0
 var _round_player_count := 0
 var _started_with_several := false
 
-@onready var _world: Node2D = $World
-@onready var _arena: Arena = $World/Arena
-@onready var _power_up_layer: Node2D = $World/PowerUps
-@onready var _bomb_layer: Node2D = $World/Bombs
-@onready var _flame_layer: Node2D = $World/Flames
-@onready var _player_layer: Node2D = $World/Players
+@onready var _view: Control = $View
+@onready var _world: Node2D = $View/World
+@onready var _arena: Arena = $View/World/Arena
+@onready var _power_up_layer: Node2D = $View/World/PowerUps
+@onready var _bomb_layer: Node2D = $View/World/Bombs
+@onready var _flame_layer: Node2D = $View/World/Flames
+@onready var _player_layer: Node2D = $View/World/Players
 @onready var _hud: Hud = $Hud
 
 
@@ -87,6 +99,8 @@ func _ready() -> void:
 	_is_solid = Movement.solid_check(_arena.grid, _bombs)
 	if DevFlags.has("bot"):
 		_bot = Bot.new()
+	if DevFlags.has("fast-rounds"):
+		_pace = 0.3
 	print("[Match] ready with %d players" % Net.players.size())
 	if Net.is_host():
 		_rng.randomize()
@@ -170,10 +184,10 @@ func _rpc_start_round(round_number: int, grid_data: PackedByteArray, scores: Dic
 	_hud.set_controls_active(true)
 	_phase = Phase.COUNTDOWN
 	_show_count(3)
-	_after(1.0, _show_count.bind(2))
-	_after(2.0, _show_count.bind(1))
+	_after(COUNTDOWN_TIME * _pace / 3.0, _show_count.bind(2))
+	_after(COUNTDOWN_TIME * _pace * 2.0 / 3.0, _show_count.bind(1))
 	if Net.is_host():
-		_after(COUNTDOWN_TIME, _host_go)
+		_after(COUNTDOWN_TIME * _pace, _host_go)
 
 
 ## Host -> all, reliable. Countdown over: players may move and drop bombs.
@@ -222,6 +236,8 @@ func _rpc_bomb_placed(cell: Vector2i, owner_id: int, flame_range: int) -> void:
 	var me := _local_player()
 	if me != null and Movement.overlapping_cells(me.position).has(cell) and not _ignored.has(cell):
 		_ignored.append(cell)
+	if owner_id == Net.my_id() and OS.has_feature("mobile"):
+		Input.vibrate_handheld(BOMB_VIBRATION_MS)
 	if Net.is_host():
 		print("[Match] bomb placed cell=%s owner=%d" % [cell, owner_id])
 
@@ -308,7 +324,7 @@ func _rpc_round_over(round_number: int, winner_id: int, scores: Dictionary, matc
 	_hud.show_big_text(text, 52, 0.0, true)
 	print("[Match] round %d over winner=%d scores=%s" % [_round, winner_id, _scores])
 	if not match_over:
-		_after(BANNER_TIME, _show_scoreboard)
+		_after(BANNER_TIME * _pace, _show_scoreboard)
 
 
 # --- Host logic ------------------------------------------------------------------
@@ -408,7 +424,7 @@ func _host_check_round_end() -> void:
 	var limit := 1 if _round_player_count > 1 else 0
 	if _alive_ids().size() <= limit:
 		_phase = Phase.ENDING
-		_end_timer = END_DELAY
+		_end_timer = END_DELAY * _pace
 
 
 func _host_finish_round() -> void:
@@ -423,9 +439,9 @@ func _host_finish_round() -> void:
 		winner = Net.get_player_ids()[0] if Net.players.size() == 1 else 0
 	_rpc_round_over.rpc(_round, winner, _scores.duplicate(), match_over)
 	if match_over:
-		_after(BANNER_TIME + 1.0, _host_end_match.bind(winner))
+		_after((BANNER_TIME + 1.0) * _pace, _host_end_match.bind(winner))
 	else:
-		_after(BANNER_TIME + SCOREBOARD_TIME, _host_start_round)
+		_after((BANNER_TIME + SCOREBOARD_TIME) * _pace, _host_start_round)
 
 
 func _host_end_match(winner_id: int) -> void:
@@ -440,23 +456,23 @@ func _control_local_player(delta: float) -> void:
 	if me == null or not me.alive or _phase == Phase.WAITING or _phase == Phase.ROUND_OVER:
 		return
 	var can_act := (_phase == Phase.PLAYING or _phase == Phase.ENDING) and not _hud.is_leave_dialog_open()
-	var direction := Vector2i.ZERO
-	var limit := INF
+	var distance := _my_stats().speed_pixels() * delta
 	var drop := false
 	if can_act and _bot != null:
+		# The bot steers cell by cell itself: plain moves, no intent.
 		_update_bot(delta, me)
-		direction = _bot.direction
-		limit = _bot.step_limit
 		drop = _bot.wants_bomb
+		if _bot.direction != Vector2i.ZERO:
+			var moved := Movement.move(me.position, _bot.direction, minf(distance, _bot.step_limit),
+					_is_solid, _ignored)
+			_apply_local_move(me, moved, _bot.direction)
 	elif can_act:
-		direction = _read_direction()
+		var directions := _read_directions()
 		drop = Input.is_action_just_pressed(&"drop_bomb")
-
-	if direction != Vector2i.ZERO:
-		var distance := minf(_my_stats().speed_pixels() * delta, limit)
-		var new_position := Movement.move(me.position, direction, distance, _is_solid, _ignored)
-		_ignored = Movement.still_overlapping(new_position, _ignored)
-		me.set_local_state(new_position, _facing_of(direction))
+		if directions[0] != Vector2i.ZERO or _intent.buffered() != Vector2i.ZERO:
+			var moved := _intent.update(me.position, directions[0], directions[1], distance, delta,
+					_is_solid, _ignored)
+			_apply_local_move(me, moved, _intent.facing)
 	if drop:
 		_request_bomb(ArenaGrid.world_to_cell(me.position))
 
@@ -466,17 +482,30 @@ func _control_local_player(delta: float) -> void:
 		_rpc_position.rpc(_round, me.position, me.facing, Time.get_ticks_msec())
 
 
-## Direction of the most recently pressed move action still held.
-func _read_direction() -> Vector2i:
+func _apply_local_move(me: Player, new_position: Vector2, direction: Vector2i) -> void:
+	_ignored = Movement.still_overlapping(new_position, _ignored)
+	me.set_local_state(new_position, _facing_of(direction))
+
+
+## [primary, secondary]: the most recently pressed move action still held, and the
+## most recent other held one perpendicular to it (ZERO when none). See [MoveIntent].
+func _read_directions() -> Array[Vector2i]:
 	for action: StringName in MOVE_ACTIONS:
 		if Input.is_action_pressed(action):
 			if not _held.has(action):
 				_held.append(action)
 		else:
 			_held.erase(action)
-	if _held.is_empty():
-		return Vector2i.ZERO
-	return MOVE_ACTIONS[_held.back()]
+	var primary := Vector2i.ZERO
+	var secondary := Vector2i.ZERO
+	for index: int in range(_held.size() - 1, -1, -1):
+		var direction := MOVE_ACTIONS[_held[index]]
+		if primary == Vector2i.ZERO:
+			primary = direction
+		elif direction.x * primary.x + direction.y * primary.y == 0:
+			secondary = direction
+			break
+	return [primary, secondary]
 
 
 func _request_bomb(cell: Vector2i) -> void:
@@ -522,24 +551,27 @@ func _spawn_power_up(cell: Vector2i, kind: PowerUp.Kind) -> void:
 	_power_ups[cell] = item
 
 
-## Fits the arena in the screen, centred, with the HUD panels beside it (or above
-## and below it on narrow screens).
+## Fits the shown part of the arena (VIEW_RECT) in the safe screen area, as large as
+## possible, with the HUD panels beside it (or above and below it on narrow screens).
+## The shown arena may touch the screen edges: only half border cells are there.
 func _layout() -> void:
-	var view := size
-	if view.x <= 0.0 or view.y <= 0.0:
+	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	var arena_size := Arena.PIXEL_SIZE
-	var side_scale := minf((view.x - 2.0 * (SIDE_GUTTER + 2.0 * MARGIN)) / arena_size.x,
-			(view.y - 2.0 * MARGIN) / arena_size.y)
-	var top_scale := minf((view.x - 2.0 * MARGIN) / arena_size.x,
-			(view.y - 2.0 * (TOP_GUTTER + 2.0 * MARGIN)) / arena_size.y)
+	var safe := ScreenSafe.safe_rect(self, size)
+	var shown_size := VIEW_RECT.size
+	var side_scale := minf((safe.size.x - 2.0 * (SIDE_GUTTER + 2.0 * MARGIN)) / shown_size.x,
+			safe.size.y / shown_size.y)
+	var top_scale := minf(safe.size.x / shown_size.x,
+			(safe.size.y - 2.0 * (TOP_GUTTER + 2.0 * MARGIN)) / shown_size.y)
 	var side_mode := side_scale >= top_scale
 	var zoom := maxf(maxf(side_scale, top_scale), 0.05)
-	var shown := arena_size * zoom
-	var origin := ((view - shown) / 2.0).round()
+	var shown := (shown_size * zoom).round()
+	var origin := (safe.position + (safe.size - shown) / 2.0).round()
+	_view.position = origin
+	_view.size = shown
 	_world.scale = Vector2.ONE * zoom
-	_world.position = origin
-	_hud.place(Rect2(origin, shown), side_mode, SIDE_GUTTER, MARGIN)
+	_world.position = -VIEW_RECT.position * zoom
+	_hud.place(Rect2(origin, shown), side_mode, safe, MARGIN)
 
 
 # --- Events and small helpers ----------------------------------------------------
@@ -572,6 +604,7 @@ func _clear_round() -> void:
 	_flames.clear()
 	_ignored.clear()
 	_held.clear()
+	_intent.reset()
 	if _bot != null:
 		_bot = Bot.new()
 

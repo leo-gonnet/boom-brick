@@ -5,7 +5,7 @@ extends Sprite2D
 ## the host in the match script.
 
 ## Seconds a flame stays on screen (and stays lethal).
-const LIFETIME := 0.5
+const LIFETIME := Tuning.FLAME_LIFETIME
 const COLUMNS := 7
 const ROW_CENTER := 0
 const ROW_ARM := 1

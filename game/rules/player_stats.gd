@@ -2,12 +2,12 @@ class_name PlayerStats
 extends RefCounted
 ## A player's bomb capacity, flame range and speed, and how power-ups change them.
 
-const BASE_CAPACITY := 1
-const BASE_RANGE := 2
-## Speeds are in cells per second.
-const BASE_SPEED := 3.5
-const SPEED_STEP := 0.5
-const MAX_SPEED_BONUSES := 3
+## Values come from [Tuning]. Speeds are in cells per second.
+const BASE_CAPACITY := Tuning.BASE_BOMB_CAPACITY
+const BASE_RANGE := Tuning.BASE_FLAME_RANGE
+const BASE_SPEED := Tuning.BASE_SPEED
+const SPEED_STEP := Tuning.SPEED_STEP
+const MAX_SPEED_BONUSES := Tuning.MAX_SPEED_BONUSES
 
 var bomb_capacity := BASE_CAPACITY
 var flame_range := BASE_RANGE

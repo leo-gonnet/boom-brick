@@ -28,18 +28,23 @@ texture = ExtResource("2_backdrop")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="World" type="Node2D" parent="."]
+[node name="View" type="Control" parent="."]
+clip_contents = true
+layout_mode = 0
+mouse_filter = 2
 
-[node name="Arena" type="Node2D" parent="World"]
+[node name="World" type="Node2D" parent="View"]
+
+[node name="Arena" type="Node2D" parent="View/World"]
 script = ExtResource("3_arena")
 
-[node name="PowerUps" type="Node2D" parent="World"]
+[node name="PowerUps" type="Node2D" parent="View/World"]
 
-[node name="Bombs" type="Node2D" parent="World"]
+[node name="Bombs" type="Node2D" parent="View/World"]
 
-[node name="Flames" type="Node2D" parent="World"]
+[node name="Flames" type="Node2D" parent="View/World"]
 
-[node name="Players" type="Node2D" parent="World"]
+[node name="Players" type="Node2D" parent="View/World"]
 y_sort_enabled = true
 
 [node name="Hud" parent="." instance=ExtResource("4_hud")]

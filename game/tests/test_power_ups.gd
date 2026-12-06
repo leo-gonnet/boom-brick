@@ -30,8 +30,8 @@ func test_base_stats() -> void:
 	var stats := PlayerStats.new()
 	check_eq(stats.bomb_capacity, 1, "base capacity")
 	check_eq(stats.flame_range, 2, "base range")
-	check_near(stats.speed(), 3.5, "base speed", 0.0001)
-	check_near(stats.speed_pixels(), 3.5 * 64.0, "base speed px", 0.0001)
+	check_near(stats.speed(), 2.5, "base speed", 0.0001)
+	check_near(stats.speed_pixels(), 2.5 * 64.0, "base speed px", 0.0001)
 
 
 func test_bonuses() -> void:
@@ -45,10 +45,10 @@ func test_bonuses() -> void:
 
 func test_speed_cap() -> void:
 	var stats := PlayerStats.new()
-	for i: int in 3:
+	for i: int in 4:
 		check(stats.apply(PowerUp.Kind.SPEED), "speed bonus %d applies" % (i + 1))
-	check(not stats.apply(PowerUp.Kind.SPEED), "4th speed bonus refused")
-	check_eq(stats.speed_bonuses, 3, "3 bonuses max")
-	check_near(stats.speed(), 5.0, "capped speed", 0.0001)
+	check(not stats.apply(PowerUp.Kind.SPEED), "5th speed bonus refused")
+	check_eq(stats.speed_bonuses, 4, "4 bonuses max")
+	check_near(stats.speed(), 2.5 + 4 * 0.35, "capped speed", 0.0001)
 	stats.reset()
-	check_near(stats.speed(), 3.5, "reset speed", 0.0001)
+	check_near(stats.speed(), 2.5, "reset speed", 0.0001)
