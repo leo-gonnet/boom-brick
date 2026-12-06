@@ -1051,41 +1051,43 @@ def draw_mine_marker():
 
 
 def draw_skateboard_ride():
-    img = new(128, 48)
+    """Small board seen from above, 4 facings (down, up, left, right) x 2 roll phases, 40x20 each.
+
+    Up/down frames are foreshortened (the board runs along the view axis)."""
     yel = PAL["badge_skate"]
     wheel_c, wheel_l = PAL["spark_out"], PAL["spark"]
-    far, fd_ = mask((128, 48))
-    for x in (38, 90):
-        fd_.ellipse((x - 7, 24, x + 7, 40), fill=255)
-    near, nd = mask((128, 48))
-    for x in (20, 108):
-        nd.ellipse((x - 10, 24, x + 10, 44), fill=255)
-    top, td = mask((128, 48))
-    td.rounded_rectangle((4, 2, 124, 22), radius=8, fill=255)
-    slab, sd = mask((128, 48))
-    sd.rounded_rectangle((4, 12, 124, 26), radius=7, fill=255)
-    trucks, tr = mask((128, 48))
-    for x in (20, 108):
-        tr.rectangle((x - 4, 22, x + 4, 32), fill=255)
-    paint(img, dilate(union(union(union(far, near), union(top, slab)), trucks), 5), PAL["ink"])
-    paint(img, far, shade(wheel_c, 0.7))
-    paint(img, trucks, PAL["stone_light"])
-    paint(img, near, wheel_c)
-    top_highlight(img, near, wheel_l, 6, alpha=255, blur=1)
-    d = ImageDraw.Draw(img)
-    for x in (20, 108):
-        d.ellipse((x - 4, 31, x + 4, 39), fill=rgba(PAL["stone_light"]))
-        d.ellipse((x - 4, 31, x + 4, 39), outline=rgba(PAL["stone_dark"]), width=2)
-    paint(img, slab, yel)
-    top_highlight(img, slab, shade(yel, 1.5), 4, alpha=230, blur=1)
-    bottom_shade(img, slab, shade(yel, 0.75), 5, alpha=230, blur=1)
-    grip = minus(top, slab)
-    paint(img, grip, "#3B3342")
-    d.line((14, 6, 114, 6), fill=rgba("#5A5066"), width=2)
-    return down(img, (64, 24))
+    w, h = 40 * S, 20 * S
+    sheet = Image.new("RGBA", (4 * 40, 2 * 20), (0, 0, 0, 0))
+    for phase in range(2):
+        for i, facing in enumerate(("down", "up", "left", "right")):
+            img = new(w, h)
+            half = 17 if facing in ("left", "right") else 12
+            xs = (20 - half + 7, 20 + half - 7)
+            wheels, wd = mask((w, h))
+            for x in xs:
+                for y in (5, 15):
+                    wd.ellipse((x * S - 6, y * S - 5, x * S + 6, y * S + 5), fill=255)
+            deck, dd = mask((w, h))
+            dd.rounded_rectangle(((20 - half) * S, 5 * S, (20 + half) * S, 15 * S), radius=5 * S, fill=255)
+            paint(img, dilate(union(wheels, deck), 3), PAL["ink"])
+            paint(img, wheels, wheel_c)
+            paint(img, deck, yel)
+            top_highlight(img, deck, shade(yel, 1.5), 3, alpha=230, blur=1)
+            bottom_shade(img, deck, shade(yel, 0.75), 4, alpha=230, blur=1)
+            grip, gd = mask((w, h))
+            gd.rounded_rectangle(((20 - half + 5) * S, 7 * S, (20 + half - 5) * S, 13 * S), radius=3 * S, fill=255)
+            paint(img, grip, "#3B3342")
+            d = ImageDraw.Draw(img)
+            for x in xs:
+                for y in (5, 15):
+                    py = (y + (-1.5 if (phase == 0) == (y == 5) else 1.5)) * S
+                    r = 1.6 * S
+                    d.ellipse((x * S - r, py - r, x * S + r, py + r), fill=rgba(wheel_l))
+            sheet.paste(down(img, (40, 20)), (i * 40, phase * 20))
+    return sheet
 
 
-def draw_banana_tree(bananas=True):
+def draw_banana_tree(bananas=True, base=False):
     img = new()
     ground, gd = mask((HI, HI))
     gd.ellipse((14, 98, 114, 126), fill=255)
@@ -1122,7 +1124,9 @@ def draw_banana_tree(bananas=True):
     kd.ellipse((cx - 11, cy - 9, cx + 11, cy + 11), fill=255)
     paint(img, dilate(knob, 4), PAL["ink"])
     paint(img, knob, PAL["trunk"])
-    if bananas:
+    if base:
+        pass
+    elif bananas:
         ban = banana_layer(11)
         for (ang, dx, dy) in ((-34, -22, 8), (34, 22, 8), (0, 0, 16)):
             b = fit(ban.rotate(ang, resample=Image.BICUBIC, expand=True), 52)
@@ -1134,6 +1138,46 @@ def draw_banana_tree(bananas=True):
         paint(img, bud, "#8E3B6B")
         top_highlight(img, bud, "#B9588F", 6, alpha=230, blur=1)
     return down(img)
+
+
+def ripen(layer, t):
+    """Tint a yellow banana layer toward green (t=0 green, t=1 yellow)."""
+    alpha = layer.getchannel("A")
+    h, sat, v = layer.convert("RGB").convert("HSV").split()
+    shift_h = round((1 - t) * 52)
+    h = h.point(lambda x: (x + shift_h) % 256)
+    out = Image.merge("HSV", (h, sat, v)).convert("RGB")
+    out.putalpha(alpha)
+    return out
+
+
+def draw_banana_tree_fruit():
+    """Overlay frames (64 px each): 0 bud, 1-3 growing green to yellow, 4 ripe, 5 ripe with shine."""
+    stages = [(None, 0), (0.0, 20), (0.35, 30), (0.75, 40), (1.0, 52), (1.0, 52)]
+    sheet = Image.new("RGBA", (CELL * len(stages), CELL), (0, 0, 0, 0))
+    base = banana_layer(11)
+    for i, (t, size) in enumerate(stages):
+        img = new()
+        if t is None:
+            bud, bd = mask((HI, HI))
+            bd.ellipse((56, 56, 72, 82), fill=255)
+            paint(img, dilate(bud, 4), PAL["ink"])
+            paint(img, bud, "#8E3B6B")
+            top_highlight(img, bud, "#B9588F", 6, alpha=230, blur=1)
+        else:
+            ban = ripen(base, t)
+            k = size / 52
+            for (ang, dx, dy) in ((-34, -22, 8), (34, 22, 8), (0, 0, 16)):
+                b = fit(ban.rotate(ang, resample=Image.BICUBIC, expand=True), size)
+                paste_center(img, b, 64 + dx * k, 56 + (dy + 14) * k)
+        if i == 5:
+            d = ImageDraw.Draw(img)
+            for (x, y, r) in ((36, 66, 9), (96, 62, 7), (70, 86, 8)):
+                d.polygon([(x, y - r), (x + r * 0.3, y - r * 0.3), (x + r, y), (x + r * 0.3, y + r * 0.3),
+                           (x, y + r), (x - r * 0.3, y + r * 0.3), (x - r, y), (x - r * 0.3, y - r * 0.3)],
+                          fill=rgba("#FFFFFF"))
+        sheet.paste(down(img), (i * CELL, 0))
+    return sheet
 
 
 def draw_rock():
@@ -1766,6 +1810,8 @@ def main():
     save(draw_skateboard_ride(), "skateboard_ride.png")
     save(draw_banana_tree(True), "banana_tree.png")
     save(draw_banana_tree(False), "banana_tree_empty.png")
+    save(draw_banana_tree(False, base=True), "banana_tree_base.png")
+    save(draw_banana_tree_fruit(), "banana_tree_fruit.png")
     save(draw_rock(), "rock.png")
     save(draw_water("h"), "water_h.png")
     save(draw_water("v"), "water_v.png")

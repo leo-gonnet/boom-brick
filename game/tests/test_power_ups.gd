@@ -39,7 +39,7 @@ func test_roll_extremes() -> void:
 func test_base_stats() -> void:
 	var stats := PlayerStats.new()
 	check_eq(stats.bomb_capacity, 1, "base capacity")
-	check_eq(stats.flame_range, 2, "base range")
+	check_eq(stats.flame_range, 1, "base range")
 	check_near(stats.speed(), 2.0, "base speed", 0.0001)
 	check_near(stats.speed_pixels(), 2.0 * 64.0, "base speed px", 0.0001)
 	check(not stats.glove and not stats.skate, "no gear at start")
@@ -50,7 +50,7 @@ func test_bonuses() -> void:
 	check(stats.apply(PowerUp.Kind.BOMB), "bomb applies")
 	check(stats.apply(PowerUp.Kind.FLAME), "flame applies")
 	check_eq(stats.bomb_capacity, 2, "capacity +1")
-	check_eq(stats.flame_range, 3, "range +1")
+	check_eq(stats.flame_range, 2, "range +1")
 	check(not stats.apply(PowerUp.Kind.NONE), "NONE changes nothing")
 
 

@@ -352,6 +352,7 @@ func test_bombs_enemy_in_line() -> void:
 		snap.me_id = ME
 		snap.position = sim.position
 		snap.enemies = [ArenaGrid.cell_to_world(Vector2i(3, 1))]
+		snap.flame_range = 2
 		var intent := sim.brain.update(snap, 0.1)
 		if intent.drop_bomb:
 			drops_seen += 1
@@ -368,6 +369,7 @@ func test_traps_enemy_in_dead_end() -> void:
 	snap.me_id = ME
 	snap.position = ArenaGrid.cell_to_world(Vector2i(3, 1))
 	snap.enemies = [ArenaGrid.cell_to_world(Vector2i(1, 1))]
+	snap.flame_range = 2
 	var dropped := false
 	for attempt: int in 10:
 		dropped = dropped or brain.update(snap, 0.1).drop_bomb

@@ -15,7 +15,8 @@ const SNAP_DISTANCE := 1.5 * ArenaGrid.CELL_SIZE
 const MAX_SNAPSHOTS := 30
 const DEATH_PUFF_TIME := 0.8
 const SKATE_PATH := "res://assets/sprites/skateboard_ride.png"
-const SKATE_OFFSET := Vector2(0.0, 24.0)
+const SKATE_OFFSET := Vector2(0.0, 29.0)
+const SKATE_ROLL_FPS := 12.0
 const RIDE_LIFT := 5.0
 const DIRECTIONS: Array[Vector2i] = [Vector2i.DOWN, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT]
 const STARS_TEXTURE := preload("res://assets/sprites/confused_stars.png")
@@ -44,6 +45,8 @@ var _snapshot_positions: Array[Vector2] = []
 var _snapshot_facings: Array[int] = []
 var _clock_offset := INF
 var _walk_time := 0.0
+var _roll_time := 0.0
+var _ride_bob := 0.0
 var _last_drawn_position := Vector2.ZERO
 var _skate: Node2D
 var _action := Action.NONE
@@ -186,6 +189,8 @@ func _process(delta: float) -> void:
 		_animate_item_action(delta)
 		return
 	var riding := _skate != null and _skate.visible
+	if riding:
+		_animate_skate(moved, delta)
 	var lift := RIDE_LIFT if riding else 0.0
 	if moved and not riding:
 		_walk_time += delta
@@ -194,8 +199,19 @@ func _process(delta: float) -> void:
 		_body.scale = Vector2(1.0 - 0.04 * hop, 1.0 + 0.04 * hop)
 	else:
 		_walk_time = 0.0
-		_body.position.y = -lift
+		_body.position.y = -lift + _ride_bob
 		_body.scale = Vector2.ONE
+
+
+func _animate_skate(moving: bool, delta: float) -> void:
+	var sprite := _skate as Sprite2D
+	if sprite == null:
+		return
+	_roll_time = _roll_time + delta if moving else 0.0
+	var phase := int(_roll_time * SKATE_ROLL_FPS) % 2
+	sprite.frame_coords = Vector2i(facing, phase)
+	_ride_bob = float(phase) if moving else 0.0
+	sprite.position.y = SKATE_OFFSET.y + _ride_bob
 
 
 func _animate_item_action(delta: float) -> void:
@@ -277,6 +293,8 @@ static func _make_skate() -> Node2D:
 	if ResourceLoader.exists(SKATE_PATH):
 		var sprite := Sprite2D.new()
 		sprite.texture = load(SKATE_PATH) as Texture2D
+		sprite.hframes = 4
+		sprite.vframes = 2
 		return sprite
 	var board := Polygon2D.new()
 	board.color = Color(0.55, 0.3, 0.15)

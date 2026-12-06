@@ -1,7 +1,7 @@
 class_name Items
 extends RefCounted
 
-enum Smash { NOTHING, BREAK_BRICK, CLEAR_BLOCK }
+enum Smash { NOTHING, BREAK_BRICK, CLEAR_BLOCK, SHAKE_TREE }
 
 const PEEL_SPEED_PIXELS := Tuning.PEEL_SPEED * ArenaGrid.CELL_SIZE
 const PEEL_RADIUS := 0.25 * ArenaGrid.CELL_SIZE
@@ -87,8 +87,10 @@ static func hammer_smash(grid: ArenaGrid, target: Vector2i) -> Smash:
 	match grid.get_cell(target):
 		ArenaGrid.Cell.BRICK:
 			return Smash.BREAK_BRICK
-		ArenaGrid.Cell.ROCK, ArenaGrid.Cell.TREE, ArenaGrid.Cell.TREE_EMPTY:
+		ArenaGrid.Cell.ROCK:
 			return Smash.CLEAR_BLOCK
+		ArenaGrid.Cell.TREE:
+			return Smash.SHAKE_TREE
 	return Smash.NOTHING
 
 

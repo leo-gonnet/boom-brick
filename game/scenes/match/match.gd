@@ -696,8 +696,25 @@ func _host_smash(peer_id: int, target: Vector2i) -> void:
 	var smash := Items.hammer_smash(_arena.grid, target)
 	var drop := PowerUp.roll(_rng) if smash == Items.Smash.BREAK_BRICK else PowerUp.Kind.NONE
 	_rpc_hammer_smash.rpc(peer_id, target, smash, drop)
+	if smash == Items.Smash.SHAKE_TREE:
+		_host_shake_tree(target)
+	var bomb: Bomb = _bombs.get(target)
+	if bomb != null or _mines.has(target):
+		if bomb != null:
+			bomb.stop_slide()
+			bomb.drifting = false
+		_host_explode([target] as Array[Vector2i])
 	for victim: int in Items.hammer_victims(target, _alive_positions(peer_id)):
 		_rpc_player_died.rpc(victim)
+
+
+func _host_shake_tree(tree: Vector2i) -> void:
+	var spot := _host_banana_spot(tree, Explosion.Result.new(), {})
+	if spot == tree:
+		return
+	_tree_timers[tree] = Tuning.TREE_REGROW_TIME
+	_rpc_explosion.rpc(PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), _pack_cells([tree]),
+			PackedInt32Array(), PackedInt32Array([spot.x, spot.y, PowerUp.roll(_rng, 1.0)]))
 
 
 func _host_send_stats(peer_id: int, cell: Vector2i) -> void:
@@ -707,6 +724,10 @@ func _host_send_stats(peer_id: int, cell: Vector2i) -> void:
 
 
 func _host_give_dev_item() -> void:
+	if DevFlags.has("give-skate"):
+		for peer_id: int in _stats:
+			_stats[peer_id].apply(PowerUp.Kind.SKATE)
+			_host_send_stats(peer_id, Vector2i(-1, -1))
 	var name_index := ["banana", "mine", "hammer"].find(DevFlags.get_value("give-item"))
 	if name_index < 0:
 		return

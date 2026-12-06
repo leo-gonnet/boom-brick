@@ -7,7 +7,7 @@ const MAX_SPEED_BONUSES := 4
 const SKATE_BONUS := 1.3
 
 const BASE_BOMB_CAPACITY := 1
-const BASE_FLAME_RANGE := 2
+const BASE_FLAME_RANGE := 1
 const BOMB_FUSE := 4.0
 const FLAME_LIFETIME := 0.5
 const BOMB_SLIDE_SPEED := 7.0

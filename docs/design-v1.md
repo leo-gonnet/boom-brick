@@ -12,13 +12,13 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Collision | Circle r 0.4 cell vs walls, bricks, bombs; grid based |
 | Corner assist | 0.45 cell |
 | Turn buffer | 0.2 s |
-| Bomb | Fuse 4.0 s; capacity 1; range 2; one per cell |
+| Bomb | Fuse 4.0 s; capacity 1; range 1; one per cell |
 | Flames | Last 0.5 s, kill, destroy power-ups; first brick per direction stops them |
 | Glove push | Bomb slides 7 cells/s; explodes only centred on a cell |
 | River current | 1 cell/s on water (players, bombs, power-ups) |
 | Bricks | 75 % of free cells, never on water or in spawn L-shapes |
 | Rocks | 20 (Jungle), 14 (River) |
-| Banana trees | 0-2; flame pops a random power-up on a free neighbour; regrow 6 s |
+| Banana trees | 0-2; indestructible; flame or hammer on a ripe tree pops a random power-up on a free neighbour, then it regrows in 6 s (bananas grow green to yellow, ripe ones sway and shine) |
 | Power-up drop | 30 % per brick |
 | Round | Ends at <= 1 alive; survivor +1; all dead = draw |
 | Match | First to 3 points |
@@ -39,7 +39,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Kind | Weight | Effect |
 |---|---|---|
 | Bomb+ | 26 | Capacity +1 |
-| Flame+ | 26 | Range +1 |
+| Flame+ | 26 | Range +1 (base range 1) |
 | Boots | 16 | Speed +0.3 |
 | Glove | 8 | Push bombs |
 | Skateboard | 6 | Speed +1.3 |
@@ -50,7 +50,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - One held item; a new one replaces it. Bomb button uses the item. Rounds start empty.
 - Banana: eat 0.35 s, peel flies 9 cells/s; victim confused 3 s at 0.5 cells/s.
 - Mine: hidden, owner-only view; arms when owner leaves cell; any player's centre or a flame sets it off.
-- Hammer: wind-up 0.6 s, smashes the front cell (brick, rock, tree; kills a player there).
+- Hammer: wind-up 0.6 s, smashes the front cell (brick, rock; kills a player there). A ripe tree drops its item but stays. A bomb or buried mine in the cell explodes at once (also a sliding bomb).
 - Bots use all items.
 
 ## Bots
@@ -95,7 +95,7 @@ RPCs, client to host (`any_peer`):
 - Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds`, `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River`, `--give-item=banana|mine|hammer`, `--touch`, `--safe-inset=PX`, `--screenshot`, `--fake-version`
+`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds`, `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River`, `--give-item=banana|mine|hammer`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot`, `--fake-version`
 
 ## Later
 Sounds and music, sudden death, more weapons, online play, settings screen.

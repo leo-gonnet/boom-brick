@@ -144,9 +144,9 @@ func test_hammer_target_and_smash() -> void:
 	check_eq(Items.hammer_target(me, Vector2i.RIGHT), Vector2i(3, 2), "cell in front")
 	check_eq(Items.hammer_smash(grid, Vector2i(3, 2)), Items.Smash.BREAK_BRICK, "brick breaks")
 	check_eq(Items.hammer_smash(grid, Vector2i(2, 3)), Items.Smash.CLEAR_BLOCK, "rock cleared")
-	check_eq(Items.hammer_smash(grid, Vector2i(1, 2)), Items.Smash.CLEAR_BLOCK, "empty tree cleared")
+	check_eq(Items.hammer_smash(grid, Vector2i(1, 2)), Items.Smash.NOTHING, "empty tree stays")
 	grid.set_cell(Vector2i(1, 2), ArenaGrid.Cell.TREE)
-	check_eq(Items.hammer_smash(grid, Vector2i(1, 2)), Items.Smash.CLEAR_BLOCK, "tree cleared")
+	check_eq(Items.hammer_smash(grid, Vector2i(1, 2)), Items.Smash.SHAKE_TREE, "ripe tree is shaken, not cleared")
 	check_eq(Items.hammer_smash(grid, Vector2i(2, 1)), Items.Smash.NOTHING, "floor: nothing")
 	check_eq(Items.hammer_smash(grid, Vector2i(2, 0)), Items.Smash.NOTHING, "border wall: nothing")
 

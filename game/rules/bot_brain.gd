@@ -1214,7 +1214,8 @@ func _try_hammer(intent: Intent) -> bool:
 		return false
 	var enemies := _enemy_cells()
 	for direction: Vector2i in DIRECTIONS:
-		if enemies.has(Items.hammer_target(_cell, direction)):
+		if enemies.has(Items.hammer_target(_cell, direction)) \
+				and not _solid_bombs.has(Items.hammer_target(_cell, direction)):
 			return _use(intent, direction)
 	for direction: Vector2i in DIRECTIONS:
 		if _smash_worth(Items.hammer_target(_cell, direction), direction):
@@ -1223,10 +1224,14 @@ func _try_hammer(intent: Intent) -> bool:
 
 
 func _smash_worth(target: Vector2i, direction: Vector2i) -> bool:
+	if _solid_bombs.has(target):
+		return false
 	match _snap.grid.get_cell(target):
 		ArenaGrid.Cell.BRICK:
 			return true
-		ArenaGrid.Cell.ROCK, ArenaGrid.Cell.TREE, ArenaGrid.Cell.TREE_EMPTY:
+		ArenaGrid.Cell.TREE:
+			return true
+		ArenaGrid.Cell.ROCK:
 			var behind := target + direction
 			if _snap.power_ups.has(behind) or _snap.grid.get_cell(behind) == ArenaGrid.Cell.TREE:
 				return true
@@ -1248,7 +1253,7 @@ func _hammer_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int])
 		var follows := false
 		for direction: Vector2i in DIRECTIONS:
 			var target := cell + direction
-			if _profile.hammer_hunt and enemies.has(target) and depths[cell] <= _profile.hunt_reach:
+			if _profile.hammer_hunt and enemies.has(target) and not _solid_bombs.has(target) and depths[cell] <= _profile.hunt_reach:
 				value = 6.0
 				follows = true
 			elif _smash_worth(target, direction):

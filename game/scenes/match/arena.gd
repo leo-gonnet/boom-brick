@@ -12,8 +12,8 @@ const TEXTURES: Dictionary[Tile, Texture2D] = {
 }
 const OPTIONAL_PATHS: Dictionary[Tile, String] = {
 	Tile.ROCK: "res://assets/sprites/rock.png",
-	Tile.TREE: "res://assets/sprites/banana_tree.png",
-	Tile.TREE_EMPTY: "res://assets/sprites/banana_tree_empty.png",
+	Tile.TREE: "res://assets/sprites/banana_tree_base.png",
+	Tile.TREE_EMPTY: "res://assets/sprites/banana_tree_base.png",
 }
 const FALLBACK_TINTS: Dictionary[Tile, Color] = {
 	Tile.ROCK: Color(0.75, 0.75, 0.8),
@@ -37,7 +37,16 @@ const WATER_FALLBACK_COLOR := Color(0.25, 0.6, 0.9, 0.8)
 const BRICK_DEBRIS_COLOR := Color(0.78, 0.47, 0.2)
 const BANANA_COLOR := Color(1.0, 0.87, 0.2)
 const ROCK_DEBRIS_COLOR := Color(0.6, 0.6, 0.62)
-const TREE_DEBRIS_COLOR := Color(0.3, 0.62, 0.2)
+const FRUIT_TEXTURE := preload("res://assets/sprites/banana_tree_fruit.png")
+const FRUIT_FRAMES := 6
+const FRUIT_BUD := 0
+const FRUIT_RIPE := 4
+const FRUIT_SHINE := 5
+const FRUIT_CROWN := Vector2(0.0, -10.0)
+const SWAY_ANGLE := 0.05
+const SWAY_SPEED := 2.4
+const SHINE_PERIOD := 1.6
+const SHINE_TIME := 0.25
 const PIXEL_SIZE := Vector2(ArenaGrid.WIDTH, ArenaGrid.HEIGHT) * ArenaGrid.CELL_SIZE
 
 var grid := ArenaGrid.new()
@@ -46,6 +55,9 @@ var _floor := TileMapLayer.new()
 var _water := Node2D.new()
 var _blocks := TileMapLayer.new()
 var _effects := Node2D.new()
+var _trees := Node2D.new()
+var _tree_fruit: Dictionary[Vector2i, Sprite2D] = {}
+var _tree_emptied: Dictionary[Vector2i, int] = {}
 var _water_time := 0.0
 
 
@@ -56,10 +68,12 @@ func _ready() -> void:
 	_blocks.name = "Blocks"
 	_blocks.tile_set = tile_set
 	_effects.name = "Effects"
+	_trees.name = "Trees"
 	_water.name = "Water"
 	add_child(_floor)
 	add_child(_water)
 	add_child(_blocks)
+	add_child(_trees)
 	add_child(_effects)
 
 
@@ -69,13 +83,16 @@ func _process(delta: float) -> void:
 	for child: Node in _water.get_children():
 		if child is Sprite2D:
 			(child as Sprite2D).frame = frame
+	_animate_trees()
 
 
 func build(new_grid: ArenaGrid) -> void:
 	grid = new_grid
 	_floor.clear()
 	_blocks.clear()
-	for layer: Node2D in [_effects, _water]:
+	_tree_fruit.clear()
+	_tree_emptied.clear()
+	for layer: Node2D in [_effects, _water, _trees]:
 		for child: Node in layer.get_children():
 			child.queue_free()
 	for y: int in ArenaGrid.HEIGHT:
@@ -87,6 +104,8 @@ func build(new_grid: ArenaGrid) -> void:
 				_blocks.set_cell(cell, Tile.BORDER if _is_border(cell) else Tile.WALL, Vector2i.ZERO)
 			elif CELL_TILES.has(kind):
 				_blocks.set_cell(cell, CELL_TILES[kind], Vector2i.ZERO)
+				if kind == ArenaGrid.Cell.TREE or kind == ArenaGrid.Cell.TREE_EMPTY:
+					_add_fruit(cell, kind == ArenaGrid.Cell.TREE)
 			if grid.is_water(cell):
 				_water.add_child(_make_water(cell))
 
@@ -99,6 +118,37 @@ func set_tree(cell: Vector2i, has_bananas: bool) -> void:
 	_blocks.set_cell(cell, CELL_TILES[kind], Vector2i.ZERO)
 	if not has_bananas:
 		_burst(cell, BANANA_COLOR, 6)
+	_tree_emptied.erase(cell)
+	if not has_bananas:
+		_tree_emptied[cell] = Time.get_ticks_msec()
+	_animate_trees()
+
+
+func _add_fruit(cell: Vector2i, ripe: bool) -> void:
+	var fruit := Sprite2D.new()
+	fruit.texture = FRUIT_TEXTURE
+	fruit.hframes = FRUIT_FRAMES
+	fruit.offset = -FRUIT_CROWN
+	fruit.position = ArenaGrid.cell_to_world(cell) + FRUIT_CROWN
+	_trees.add_child(fruit)
+	_tree_fruit[cell] = fruit
+	if not ripe:
+		_tree_emptied[cell] = Time.get_ticks_msec()
+
+
+func _animate_trees() -> void:
+	var now := Time.get_ticks_msec()
+	for cell: Vector2i in _tree_fruit:
+		var fruit := _tree_fruit[cell]
+		if not _tree_emptied.has(cell):
+			var time := now / 1000.0
+			fruit.rotation = sin(time * SWAY_SPEED + cell.x * 1.7 + cell.y) * SWAY_ANGLE
+			var shining := fmod(time + cell.x * 0.37 + cell.y * 0.21, SHINE_PERIOD) < SHINE_TIME
+			fruit.frame = FRUIT_SHINE if shining else FRUIT_RIPE
+			continue
+		fruit.rotation = 0.0
+		var progress := clampf((now - _tree_emptied[cell]) / 1000.0 / Tuning.TREE_REGROW_TIME, 0.0, 1.0)
+		fruit.frame = FRUIT_BUD + mini(int(progress * (FRUIT_RIPE - FRUIT_BUD)), FRUIT_RIPE - FRUIT_BUD - 1)
 
 
 func destroy_brick(cell: Vector2i) -> void:
@@ -122,11 +172,11 @@ func destroy_brick(cell: Vector2i) -> void:
 
 func clear_block(cell: Vector2i) -> void:
 	var kind := grid.get_cell(cell)
-	if kind != ArenaGrid.Cell.ROCK and kind != ArenaGrid.Cell.TREE and kind != ArenaGrid.Cell.TREE_EMPTY:
+	if kind != ArenaGrid.Cell.ROCK:
 		return
 	grid.set_cell(cell, ArenaGrid.Cell.FLOOR)
 	_blocks.erase_cell(cell)
-	_burst(cell, ROCK_DEBRIS_COLOR if kind == ArenaGrid.Cell.ROCK else TREE_DEBRIS_COLOR, 12)
+	_burst(cell, ROCK_DEBRIS_COLOR, 12)
 
 
 func _burst(cell: Vector2i, color: Color, amount: int) -> void:
