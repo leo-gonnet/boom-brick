@@ -1,7 +1,7 @@
 class_name ArenaGrid
 extends RefCounted
 
-enum Cell { FLOOR, WALL, BRICK, ROCK, TREE, TREE_EMPTY }
+enum Cell { FLOOR, WALL, BRICK, ROCK, TREE, TREE_EMPTY, STONE }
 
 const FLOWS: Array[Vector2i] = [Vector2i.ZERO, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 

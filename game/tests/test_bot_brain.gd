@@ -76,6 +76,11 @@ class Sim:
 	var self_blasts := 0
 	var enemy_hits := 0
 	var refill := false
+	var sudden_death_at := INF
+	var time := 0.0
+	var closed := 0
+	var crushed_at := -1
+	var _order := SuddenDeath.spiral()
 	var _last_direction := Vector2i.ZERO
 	var _next_id := 1
 
@@ -122,6 +127,10 @@ class Sim:
 			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]))
 		for pineapple: Array in pineapples:
 			snap.add_pineapple(pineapple[0], int(pineapple[1]), float(pineapple[2]))
+		if time >= sudden_death_at - BotBrain.CLOSING_HORIZON:
+			snap.hurry = time >= sudden_death_at
+			for index: int in range(closed, _order.size()):
+				snap.closing[_order[index]] = SuddenDeath.land_time(index, sudden_death_at) - time
 		var intent := brain.update(snap, delta)
 		if grid.is_water(ArenaGrid.world_to_cell(position)) and intent.direction != Vector2i.ZERO:
 			water_moves += 1
@@ -142,6 +151,8 @@ class Sim:
 			ignored = Movement.still_overlapping(position, ignored)
 		position = Conveyor.drift(grid, position, delta, Movement.solid_check(grid, bombs), ignored)
 		ignored = Movement.still_overlapping(position, ignored)
+		time += delta
+		_close_cells()
 		var cell := ArenaGrid.world_to_cell(position)
 		if intent.drop_bomb and item != PowerUp.Kind.NONE:
 			bomb_while_holding += 1
@@ -212,6 +223,22 @@ class Sim:
 				stepped_on_mine = true
 				alive = false
 			mines[mine_cell] = mines[mine_cell] or mine_cell != cell
+
+	func _close_cells() -> void:
+		while closed < _order.size() and time >= SuddenDeath.land_time(closed, sudden_death_at):
+			var block := _order[closed]
+			closed += 1
+			if SuddenDeath.hit(position, block) == SuddenDeath.Hit.KILL and alive:
+				alive = false
+				crushed_at = closed
+			grid.set_cell(block, ArenaGrid.Cell.STONE)
+			grid.set_flow(block, Vector2i.ZERO)
+			if bombs.has(block):
+				bombs[block][1] = 0.0
+				bombs[block][4] = 0.0
+			power_ups.erase(block)
+			ignored.erase(block)
+			position = SuddenDeath.push_out(position, block, Movement.solid_check(grid, bombs))
 
 	func _use_item(face: Vector2i) -> void:
 		if item == PowerUp.Kind.NONE:
@@ -320,6 +347,22 @@ func test_danger_map_chain_and_flames() -> void:
 	check_near(danger[Vector2i(5, 1)].x, 1.0, "chained bomb explodes with the first one")
 	check_near(danger[Vector2i(9, 9)].y, 0.3, "burning cell is dangerous until it ends")
 	check(not danger.has(Vector2i(1, 5)), "cell out of reach is safe")
+
+
+func test_danger_map_closing_cells() -> void:
+	var grid := _open_arena()
+	var closing: Dictionary[Vector2i, float] = {Vector2i(1, 1): 0.5, Vector2i(3, 1): 1.9, Vector2i(5, 1): 2.5}
+	var bomb := BotBrain.BombInfo.new()
+	bomb.cell = Vector2i(1, 3)
+	bomb.time_left = 3.0
+	bomb.flame_range = 1
+	closing[bomb.cell] = 1.0
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
+	var danger := BotBrain.danger_map(grid, bombs, {}, {}, closing)
+	check_near(danger[Vector2i(1, 1)].x, 0.5, "closing soon is deadly from its landing")
+	check_eq(danger[Vector2i(3, 1)].y, INF, "and for good")
+	check(not danger.has(Vector2i(5, 1)), "closing later than the horizon is not danger yet")
+	check_near(danger[Vector2i(1, 4)].x, 1.0, "a block landing on a bomb sets it off early")
 
 
 func test_escapes_own_bomb() -> void:
@@ -798,3 +841,40 @@ func test_runs_from_flying_pineapple() -> void:
 		sim.run(2.5)
 		check_eq(sim.pineapple_blasts, 1, "level %d: the pineapple exploded" % bot_level)
 		check(sim.alive, "level %d: left the landing blast in time" % bot_level)
+
+
+func test_sudden_death_shelters_in_the_centre() -> void:
+	var sim := _sim(_open_arena(), Vector2i(1, 1))
+	sim.capacity = 0
+	sim.sudden_death_at = 0.5
+	sim.run(40.0)
+	check(sim.crushed_at < 0 or sim.crushed_at >= 95, "lasted until the last cells (crushed at %d)" % sim.crushed_at)
+	check(not sim.alive, "the last block ends the round")
+
+
+func test_sudden_death_digs_through_bricks() -> void:
+	var grid := _open_arena()
+	for y: int in range(2, ArenaGrid.HEIGHT - 2):
+		for x: int in range(2, ArenaGrid.WIDTH - 2):
+			var ring := x == 2 or y == 2 or x == ArenaGrid.WIDTH - 3 or y == ArenaGrid.HEIGHT - 3
+			if ring and not grid.is_solid(Vector2i(x, y)):
+				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.BRICK)
+	var sim := _sim(grid, Vector2i(1, 1))
+	sim.sudden_death_at = 2.0
+	sim.run(45.0)
+	check(sim.crushed_at < 0 or sim.crushed_at >= 90, "dug inward and lasted (crushed at %d)" % sim.crushed_at)
+
+
+func test_never_paths_under_a_falling_block() -> void:
+	var sim := _sim(_open_arena(), Vector2i(3, 3))
+	sim.capacity = 0
+	sim.sudden_death_at = 0.0
+	var visited: Dictionary[Vector2i, bool] = {}
+	while sim.alive and sim.closed < 60:
+		sim.step(DT)
+		var cell := ArenaGrid.world_to_cell(sim.position)
+		var index := SuddenDeath.spiral().find(cell)
+		if index >= 0 and SuddenDeath.land_time(index, 0.0) - sim.time < 0.3:
+			visited[cell] = true
+	check(sim.alive, "survived the first 60 blocks")
+	check(visited.is_empty(), "never stood on a cell about to close (%s)" % [visited.keys()])

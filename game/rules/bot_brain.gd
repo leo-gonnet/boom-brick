@@ -40,6 +40,10 @@ const DODGE_WAIT := 0.5
 const PINEAPPLE_MIN_VALUE := 6.0
 const PINEAPPLE_ENEMY_VALUE := 6.0
 const PINEAPPLE_REACH := 8
+const CLOSING_HORIZON := 2.0
+const SHELTER_SLACK := 1.5
+const CUT_OFF_TIME := 3.0
+const CLOSING_SOON := 6.0
 const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
@@ -183,6 +187,8 @@ class Snapshot:
 	var pineapples: Array[BotBrain.BombInfo] = []
 	var confused := false
 	var frozen_left := 0.0
+	var closing: Dictionary[Vector2i, float] = {}
+	var hurry := false
 
 	func add_enemy(enemy_id: int, enemy_position: Vector2, enemy_facing: Vector2i,
 			enemy_item := PowerUp.Kind.NONE) -> void:
@@ -314,7 +320,8 @@ func update(snapshot: Snapshot, delta: float) -> Intent:
 	_mine_ranges.clear()
 	for mine: MineInfo in snapshot.mines:
 		_mine_ranges[mine.cell] = mine.flame_range
-	_danger = danger_map(snapshot.grid, _with_pineapples(_bombs), snapshot.flames, _mine_ranges)
+	_danger = danger_map(snapshot.grid, _with_pineapples(_bombs), snapshot.flames, _mine_ranges,
+			snapshot.closing)
 
 	var intent := Intent.new()
 	if snapshot.frozen_left > 0.0:
@@ -474,10 +481,14 @@ func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 
 static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 		flames: Dictionary[Vector2i, float],
-		mines: Dictionary[Vector2i, int] = {}) -> Dictionary[Vector2i, Vector2]:
+		mines: Dictionary[Vector2i, int] = {},
+		closing: Dictionary[Vector2i, float] = {}) -> Dictionary[Vector2i, Vector2]:
 	var danger: Dictionary[Vector2i, Vector2] = {}
 	for cell: Vector2i in flames:
 		_add_window(danger, cell, 0.0, flames[cell])
+	for cell: Vector2i in closing:
+		if closing[cell] <= CLOSING_HORIZON:
+			_add_window(danger, cell, maxf(closing[cell], 0.0), INF)
 	if bombs.is_empty():
 		return danger
 	var field := ArenaGrid.from_array(grid.to_array())
@@ -499,6 +510,8 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 		routes[key] = cells
 		times[key] = arrivals
 		blow_at[key] = maxf(arrivals[arrivals.size() - 1], maxf(bomb.time_left, 0.0))
+		# A block landing on a bomb sets it off.
+		blow_at[key] = minf(blow_at[key], maxf(closing.get(cells.back(), INF), 0.0))
 	while not blow_at.is_empty():
 		var first := NO_CELL
 		for key: Vector2i in blow_at:
@@ -617,7 +630,9 @@ func _cell_ok(cell: Vector2i, enter: float, leave: float, escaping: bool) -> boo
 	var window := _danger[cell]
 	if enter >= window.y + _margin:
 		return true
-	if not escaping or leave == INF:
+	# A cell that only closes later can be crossed before its block lands.
+	var crossable := escaping or window.x >= _closing_time(cell) - 0.001
+	if not crossable or leave == INF:
 		return false
 	return leave <= window.x - _margin
 
@@ -737,6 +752,7 @@ func _best_stay(reach: Reach) -> Vector2i:
 			cost += _profile.water_penalty
 		if _mine_zone.has(cell):
 			cost += MINE_ZONE_PENALTY
+		cost += maxf(CLOSING_SOON - _closing_time(cell), 0.0)
 		if cost < best_cost:
 			best = cell
 			best_cost = cost
@@ -774,6 +790,8 @@ func _think(intent: Intent) -> void:
 	for cell: Vector2i in reach.parents:
 		if _can_stay(cell, reach.enters[cell]):
 			reachable.append(cell)
+	if _snap.hurry and _take_shelter(intent, reachable, reach):
+		return
 
 	# 1. A near power-up (confused: only next door).
 	var power_up_reach := 1 if _snap.confused else _profile.power_up_reach
@@ -827,6 +845,61 @@ func _think(intent: Intent) -> void:
 		_set_goal(Goal.HUNT, _path_to(reach.parents, hunt))
 		return
 	_wander(reachable, reach)
+
+
+# Sudden death: head for the cells that close last, then play on among them.
+func _take_shelter(intent: Intent, reachable: Array[Vector2i], reach: Reach) -> bool:
+	var best := NO_CELL
+	for cell: Vector2i in reachable:
+		if best == NO_CELL or _closing_time(cell) > _closing_time(best) \
+				or (_closing_time(cell) == _closing_time(best) and reach.depths[cell] < reach.depths[best]):
+			best = cell
+	if best == NO_CELL:
+		return false
+	var latest := -INF
+	for cell: Vector2i in _snap.closing:
+		latest = maxf(latest, _snap.closing[cell])
+	if _closing_time(best) < latest - CUT_OFF_TIME and not _snap.confused:
+		# Cut off: an item in hand keeps the bomb button busy, so use it up first.
+		if _snap.item != PowerUp.Kind.NONE and _dump_item(intent):
+			return true
+		var dig := _dig_spot(reachable, reach.depths) if _can_bomb() else NO_CELL
+		if dig != NO_CELL:
+			_set_goal(Goal.BRICK, _path_to(reach.parents, dig))
+			return true
+	var floor_time := _closing_time(best) - SHELTER_SLACK
+	if _closing_time(_cell) < floor_time:
+		_set_goal(Goal.WANDER, _path_to(reach.parents, best))
+		return true
+	for index: int in range(reachable.size() - 1, -1, -1):
+		if _closing_time(reachable[index]) < floor_time:
+			reachable.remove_at(index)
+	return false
+
+
+# A spot whose bomb opens bricks toward cells that close later.
+func _dig_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
+	var best := NO_CELL
+	var best_gain := 0.0
+	for cell: Vector2i in reachable:
+		if _bombs.has(cell) or _bad_spots.has(cell) or _snap.grid.is_water(cell):
+			continue
+		for direction: Vector2i in DIRECTIONS:
+			for step: int in range(1, _snap.flame_range + 1):
+				var target := cell + direction * step
+				var kind := _snap.grid.get_cell(target)
+				if kind == ArenaGrid.Cell.BRICK:
+					var gain := _closing_time(target) - _closing_time(cell) - depths[cell] * Tuning.CLOSE_INTERVAL
+					if gain > best_gain:
+						best = cell
+						best_gain = gain
+				if kind != ArenaGrid.Cell.FLOOR:
+					break
+	return best
+
+
+func _closing_time(cell: Vector2i) -> float:
+	return _snap.closing.get(cell, INF)
 
 
 func _can_bomb() -> bool:
@@ -897,7 +970,7 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	var saved := _danger
 	var with_mine: Dictionary[Vector2i, BombInfo] = _bombs.duplicate()
 	with_mine[_cell] = mine
-	_danger = danger_map(_snap.grid, _with_pineapples(with_mine), _snap.flames)
+	_danger = danger_map(_snap.grid, _with_pineapples(with_mine), _snap.flames, {}, _snap.closing)
 	var had_solid := _solid_bombs.has(_cell)
 	_solid_bombs[_cell] = true
 	var reach := _search(true)
@@ -1344,7 +1417,8 @@ func _try_pineapple(intent: Intent, dump := false) -> bool:
 
 func _pineapple_safe(landing: Vector2i) -> bool:
 	var throw := pineapple_info(landing, _snap.flame_range, Tuning.PINEAPPLE_FLIGHT)
-	var danger := danger_map(_snap.grid, _with_pineapples(_bombs, throw), _snap.flames, _mine_ranges)
+	var danger := danger_map(_snap.grid, _with_pineapples(_bombs, throw), _snap.flames, _mine_ranges,
+			_snap.closing)
 	return not danger.has(_cell)
 
 

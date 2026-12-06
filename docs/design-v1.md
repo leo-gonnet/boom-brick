@@ -21,12 +21,15 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Banana trees | 0-2; indestructible; flame or hammer on a ripe tree pops a random power-up on a free neighbour, then it regrows in 6 s (bananas grow green to yellow, ripe ones sway and shine) |
 | Power-up drop | 30 % per brick |
 | Round | Ends at <= 1 alive or when no human is alive; each survivor +1; all dead = draw |
+| Round timer | 1:30 from "Go" (HUD top centre, red and pulsing in the last 10 s); then "HURRY UP!" and sudden death |
+| Sudden death | Stone blocks fill every playable cell in a clockwise spiral from the top-left corner inward, 1 every 0.3 s (~30 s); each cell warns 0.75 s before (growing, blinking shadow) |
 | Match | First to 3 points, alone in the lead (a tie plays another round) |
 | Timing | Countdown 3 s, scoreboard 3 s |
 
 - Own bomb: players overlapping a new bomb pass through it freely until they stop overlapping it; then it is solid.
 - Input: two directions (primary and secondary); blocked primary falls back to secondary.
 - Death and round end cancel eating, wind-up, confusion, flying peels; round end also cancels flying pineapples.
+- Landing block: a player whose centre is in the cell dies; one only grazing it is pushed out to the free side. A bomb there explodes at once; power-ups and mines are removed; bricks, rocks, trees and water are replaced. The block is permanent and indestructible.
 
 ## Maps (`rules/map_gen.gd`)
 - New map each round, random, never the same kind twice in a row.
@@ -55,6 +58,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Hammer: wind-up 0.6 s, smashes the front cell (brick, rock; kills a player there). A ripe tree drops its item but stays. A bomb or buried mine in the cell explodes at once (also a sliding bomb).
 - Pineapple: owner sees a dotted arc and a target on the landing cell. Lands 3 cells ahead, over everything; a solid or outside cell moves it back toward the thrower (own cell if none; water is fine). Throw pose 0.25 s, flight 0.45 s, then a normal explosion with the thrower's flame range at throw time; not counted in bomb capacity. Still explodes if the thrower dies; cancelled at round end.
 - Bots use all items; every bot treats a flying pineapple's blast as danger.
+- Sudden death: bots treat cells closing within 2 s as deadly, cross later ones only before they close, dig toward the centre and shelter in the cells that close last.
 
 ## Bots
 - 4 slots, one per colour; free slots hold bots (ids -1..-4); a joining human takes the lowest non-human slot.
@@ -75,11 +79,12 @@ Menu (name 3-12 chars) -> Join (LAN list + manual IP) / Lobby (4 slots, host Sta
 - Version (`application/config/version`) mismatch is refused; no joining during a match.
 - Each peer owns its player position (30 Hz, unreliable ordered); others interpolate.
 - Host owns everything else: arena, bombs, pushes, explosions, power-ups, items, mines, stats, deaths, scores, flow.
+- Sudden death: the timer comes with `_rpc_start_round`; `_rpc_go` carries the host clock, so each peer aligns its round clock (snapshot clock offset). Every peer closes cells on the same schedule (`rules/sudden_death.gd`) and pushes out its own players; the host kills, explodes bombs and removes power-ups and mines (`_rpc_player_died`, `_rpc_explosion`).
 - Host leaves: clients go to the menu. Client leaves: its player counts as dead.
 
 RPCs, host to all (`call_local`, reliable):
 - `Net`: `_rpc_start_match`, `_rpc_end_match`; `_rpc_sync_players` (remote only)
-- Match flow: `_rpc_start_round`, `_rpc_go`, `_rpc_round_over`, `_rpc_player_died`
+- Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`
 - Bombs: `_rpc_bomb_placed`, `_rpc_bomb_pushed`, `_rpc_bomb_drift`, `_rpc_explosion`; `_rpc_bomb_stopped` (remote only)
 - World: `_rpc_power_up_drift`, `_rpc_tree_regrown`, `_rpc_power_up_taken`
 - Items: `_rpc_item_used`, `_rpc_peel_thrown`, `_rpc_peel_ended`, `_rpc_hammer_smash`, `_rpc_pineapple_thrown` (thrower, from, landing, range, start time); `_rpc_mine_buried` (remote only, owner)
@@ -91,14 +96,14 @@ RPCs, client to host (`any_peer`):
 
 ## Code layout
 - `game/autoload/`: `net.gd` (host/join, players), `lan_discovery.gd`, `settings.gd`
-- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `bot_brain`)
+- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `bot_brain`)
 - `game/scenes/`: `main` (screen routing), `menu`, `join`, `lobby`, `match`, `results`, `common`
 - `game/tests/`: headless tests, `run_tests.gd`
 - `tools/`: `build.sh`, `net_smoke_test.sh`, `match_smoke_test.sh`, `art/generate_sprites.py`
 - Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds`, `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`
+`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`
 
 ## Later
-Sounds and music, sudden death, more weapons, online play, settings screen.
+Sounds and music, more weapons, online play, settings screen.

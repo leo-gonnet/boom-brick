@@ -43,14 +43,14 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 
 echo "Logs: $LOGS"
 
-SCALE=3 LIMIT=600 run_godot host --auto-host --name=Hosty --no-bots --auto-start=2 --bot --target-score=1 --quit-after-results
+SCALE=3 LIMIT=360 run_godot host --auto-host --name=Hosty --no-bots --auto-start=2 --bot --target-score=1 --quit-after-results
 check "host is hosting" host "[Net] hosting on port $PORT" 15
 
 run_godot badver --auto-join=127.0.0.1 --name=Badver --fake-version=9.9.9
 check "version mismatch refused" badver "[Main] message: Version mismatch"
 check "refused client back on menu" badver "[Main] screen: menu"
 
-SCALE=3 LIMIT=600 run_godot client --auto-discover --name=Clienty --bot
+SCALE=3 LIMIT=360 run_godot client --auto-discover --name=Clienty --bot
 check "discovery finds the host" client "[Join] discovered 'Hosty's game'"
 check "client joins the lobby" client "[Main] screen: lobby"
 check "host sees the client" host "'Clienty' joined"
@@ -60,7 +60,7 @@ check "client switches to the match" client "[Main] screen: match"
 run_godot late --auto-join=127.0.0.1 --name=Latey
 check "join during match refused" late "[Main] message: A match is in progress"
 
-check "host shows results" host "rows=2" 540
+check "host shows results" host "rows=2" 300
 check "client shows results" client "rows=2" 15
 
 check "client told the host left" client "[Main] message: The host left the game." 15

@@ -1,7 +1,7 @@
 class_name Arena
 extends Node2D
 
-enum Tile { FLOOR, FLOOR_ALT, BORDER, WALL, BRICK, ROCK, TREE, TREE_EMPTY, BRICK_B, BRICK_C, BRICK_D, ROCK_B }
+enum Tile { FLOOR, FLOOR_ALT, BORDER, WALL, BRICK, ROCK, TREE, TREE_EMPTY, BRICK_B, BRICK_C, BRICK_D, ROCK_B, STONE }
 
 const TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.FLOOR: preload("res://assets/sprites/floor.png"),
@@ -9,6 +9,7 @@ const TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.BORDER: preload("res://assets/sprites/border.png"),
 	Tile.WALL: preload("res://assets/sprites/wall.png"),
 	Tile.BRICK: preload("res://assets/sprites/brick.png"),
+	Tile.STONE: preload("res://assets/sprites/stone_block.png"),
 }
 const OPTIONAL_PATHS: Dictionary[Tile, String] = {
 	Tile.ROCK: "res://assets/sprites/rock.png",
@@ -33,6 +34,7 @@ const XMAS_TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.ROCK_B: preload("res://assets/sprites/xmas_rock_1.png"),
 	Tile.TREE: preload("res://assets/sprites/xmas_tree_base.png"),
 	Tile.TREE_EMPTY: preload("res://assets/sprites/xmas_tree_base.png"),
+	Tile.STONE: preload("res://assets/sprites/xmas_ice_block.png"),
 }
 const XMAS_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B, Tile.BRICK_C, Tile.BRICK_D]
 const XMAS_ROCKS: Array[Tile] = [Tile.ROCK, Tile.ROCK_B]
@@ -41,6 +43,7 @@ const CELL_TILES: Dictionary[ArenaGrid.Cell, Tile] = {
 	ArenaGrid.Cell.ROCK: Tile.ROCK,
 	ArenaGrid.Cell.TREE: Tile.TREE,
 	ArenaGrid.Cell.TREE_EMPTY: Tile.TREE_EMPTY,
+	ArenaGrid.Cell.STONE: Tile.STONE,
 }
 const WATER_PATHS: Array[String] = [
 	"res://assets/sprites/water_h.png",
@@ -78,6 +81,7 @@ var _effects := Node2D.new()
 var _trees := Node2D.new()
 var _tree_fruit: Dictionary[Vector2i, Sprite2D] = {}
 var _tree_emptied: Dictionary[Vector2i, float] = {}
+var _water_cells: Dictionary[Vector2i, Node2D] = {}
 var _water_time := 0.0
 var _christmas := false
 
@@ -113,6 +117,7 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 	_blocks.clear()
 	_tree_fruit.clear()
 	_tree_emptied.clear()
+	_water_cells.clear()
 	for layer: Node2D in [_effects, _water, _trees]:
 		for child: Node in layer.get_children():
 			child.queue_free()
@@ -128,7 +133,8 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 				if kind == ArenaGrid.Cell.TREE or kind == ArenaGrid.Cell.TREE_EMPTY:
 					_add_fruit(cell, kind == ArenaGrid.Cell.TREE)
 			if grid.is_water(cell):
-				_water.add_child(_make_water(cell))
+				_water_cells[cell] = _make_water(cell)
+				_water.add_child(_water_cells[cell])
 
 
 func _apply_theme(christmas: bool) -> void:
@@ -215,6 +221,32 @@ func clear_block(cell: Vector2i) -> void:
 	grid.set_cell(cell, ArenaGrid.Cell.FLOOR)
 	_blocks.erase_cell(cell)
 	_burst(cell, XMAS_ROCK_DEBRIS_COLOR if _christmas else ROCK_DEBRIS_COLOR, 12)
+
+
+func close_cell(cell: Vector2i) -> void:
+	grid.set_cell(cell, ArenaGrid.Cell.STONE)
+	grid.set_flow(cell, Vector2i.ZERO)
+	_blocks.erase_cell(cell)
+	if _tree_fruit.has(cell):
+		_tree_fruit[cell].queue_free()
+		_tree_fruit.erase(cell)
+		_tree_emptied.erase(cell)
+	if _water_cells.has(cell):
+		_water_cells[cell].queue_free()
+		_water_cells.erase(cell)
+
+
+func show_stone(cell: Vector2i) -> void:
+	if grid.get_cell(cell) == ArenaGrid.Cell.STONE:
+		_blocks.set_cell(cell, Tile.STONE, Vector2i.ZERO)
+
+
+func stone_texture() -> Texture2D:
+	return (XMAS_TEXTURES if _christmas else TEXTURES)[Tile.STONE]
+
+
+func is_christmas() -> bool:
+	return _christmas
 
 
 func _burst(cell: Vector2i, color: Color, amount: int) -> void:

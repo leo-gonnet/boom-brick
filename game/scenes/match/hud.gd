@@ -11,6 +11,10 @@ const BADGE_SIZE := 44.0
 const MAX_PANEL_WIDTH := 240.0
 const DEAD_ALPHA := 0.4
 const GOLD := Color(1.0, 0.82, 0.25)
+const ALERT := Color(1.0, 0.32, 0.25)
+const TIMER_FONT_SIZE := 28
+const TIMER_PULSE := 0.25
+const SUDDEN_DEATH_TEXT := "SUDDEN DEATH"
 
 var _target_score := 3
 var _rows: Dictionary[int, Control] = {}
@@ -22,6 +26,10 @@ var _item_icon: TextureRect
 var _item_label: Label
 var _banner_tween: Tween
 var _controls_wanted := false
+var _timer_panel := PanelContainer.new()
+var _timer_label := Label.new()
+var _timer_anchor := Vector2.ZERO
+var _timer_top := 0.0
 
 @onready var _players_panel: PanelContainer = %PlayersPanel
 @onready var _player_list: BoxContainer = %PlayerList
@@ -73,6 +81,7 @@ func _ready() -> void:
 	_item_label.add_theme_font_size_override("font_size", 26)
 	item_row.add_child(_item_label)
 	_stats_list.add_child(item_row)
+	_make_timer()
 	_big_label.hide()
 	_scoreboard.hide()
 	_leave_dialog.hide()
@@ -104,6 +113,10 @@ func place(arena_rect: Rect2, side_mode: bool, safe: Rect2, margin: float) -> vo
 		_stats_panel.position = Vector2(left, safe.end.y - margin - _stats_panel.size.y).round()
 	_overlay.position = arena_rect.position
 	_overlay.size = arena_rect.size
+	var strip := arena_rect.size.y / (ArenaGrid.HEIGHT - 1) / 2.0
+	_timer_anchor = Vector2(arena_rect.get_center().x, arena_rect.position.y + strip / 2.0)
+	_timer_top = safe.position.y + margin / 2.0
+	_place_timer()
 
 
 func set_players(ids: Array[int], local_id: int, target_score: int) -> void:
@@ -158,6 +171,28 @@ func set_local_stats(stats: PlayerStats) -> void:
 	_touch_controls.set_item(icon, stats.item_uses)
 
 
+func set_timer(seconds_left: float) -> void:
+	var text := SUDDEN_DEATH_TEXT
+	if seconds_left > 0.0:
+		var whole := ceili(seconds_left)
+		text = "%d:%02d" % [whole / 60, whole % 60]
+	if text != _timer_label.text:
+		_timer_label.text = text
+		_place_timer()
+	var alert := seconds_left <= Tuning.TIMER_ALERT
+	_timer_label.add_theme_color_override("font_color", ALERT if alert else GOLD)
+	var beat := 0.0
+	if alert and seconds_left > 0.0:
+		beat = clampf((seconds_left - floorf(seconds_left) - 0.6) / 0.4, 0.0, 1.0)
+	_timer_label.pivot_offset = _timer_label.size / 2.0
+	_timer_label.scale = Vector2.ONE * (1.0 + TIMER_PULSE * beat * beat)
+
+
+func show_hurry_up() -> void:
+	show_big_text("HURRY UP!", 110, 0.6, true)
+	_big_label.add_theme_color_override("font_color", ALERT)
+
+
 func show_big_text(text: String, font_size: int = 120, hold: float = 0.0, banded: bool = false) -> void:
 	if _banner_tween != null:
 		_banner_tween.kill()
@@ -167,6 +202,7 @@ func show_big_text(text: String, font_size: int = 120, hold: float = 0.0, banded
 		return
 	_big_label.text = text
 	_big_label.add_theme_font_size_override("font_size", font_size)
+	_big_label.remove_theme_color_override("font_color")
 	_big_label.show()
 	_big_label.modulate.a = 1.0
 	_big_label.pivot_offset = _big_label.size / 2.0
@@ -263,6 +299,35 @@ func _make_player_row(peer_id: int, is_local: bool, stars_out: Dictionary[int, S
 	vbox.add_child(stars)
 	stars_out[peer_id] = stars
 	return row
+
+
+func _make_timer() -> void:
+	var style := (_players_panel.get_theme_stylebox("panel") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	style.content_margin_top = 2.0
+	style.content_margin_bottom = 4.0
+	style.content_margin_left = 16.0
+	style.content_margin_right = 16.0
+	style.set_corner_radius_all(14)
+	_timer_panel.add_theme_stylebox_override("panel", style)
+	_timer_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_timer_label.theme_type_variation = &"TitleLabel"
+	_timer_label.add_theme_font_size_override("font_size", TIMER_FONT_SIZE)
+	_timer_label.add_theme_constant_override("outline_size", 8)
+	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timer_panel.add_child(_timer_label)
+	add_child(_timer_panel)
+	move_child(_timer_panel, _overlay.get_index())
+	var font := _timer_label.get_theme_font("font")
+	_timer_label.custom_minimum_size.x = font.get_string_size("0:00", HORIZONTAL_ALIGNMENT_LEFT, -1,
+			TIMER_FONT_SIZE).x + 6.0
+
+
+func _place_timer() -> void:
+	_timer_panel.reset_size()
+	var size := _timer_panel.get_combined_minimum_size()
+	_timer_panel.size = size
+	_timer_panel.position = Vector2(_timer_anchor.x - size.x / 2.0,
+			maxf(_timer_anchor.y - size.y / 2.0, _timer_top)).round()
 
 
 static func _make_stat_icon(kind: PowerUp.Kind) -> TextureRect:

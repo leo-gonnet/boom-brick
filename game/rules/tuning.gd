@@ -45,3 +45,9 @@ const PINEAPPLE_FLIGHT := 0.45
 
 const CORNER_ASSIST := 0.45
 const TURN_BUFFER := 0.2
+
+const ROUND_TIME := 90.0
+const FAST_ROUND_TIME := 20.0
+const TIMER_ALERT := 10.0
+const CLOSE_INTERVAL := 0.3
+const CLOSE_WARNING := 0.75

@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scenes/match/arena.gd" id="3_arena"]
 [ext_resource type="PackedScene" path="res://scenes/match/hud.tscn" id="4_hud"]
 [ext_resource type="Script" path="res://scenes/match/pineapple_aim.gd" id="5_aim"]
+[ext_resource type="Script" path="res://scenes/match/closing_walls.gd" id="6_closing"]
 
 [node name="Match" type="Control"]
 layout_mode = 3
@@ -57,6 +58,9 @@ visible = false
 script = ExtResource("5_aim")
 
 [node name="Pineapples" type="Node2D" parent="View/World"]
+
+[node name="ClosingWalls" type="Node2D" parent="View/World"]
+script = ExtResource("6_closing")
 
 [node name="Hud" parent="." instance=ExtResource("4_hud")]
 layout_mode = 1

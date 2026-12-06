@@ -156,6 +156,10 @@ func sync_facing() -> int:
 	return facing | (WALKING_FLAG if _walk_hold > 0.0 else 0)
 
 
+func clock_offset() -> float:
+	return _clock_offset
+
+
 func push_snapshot(snapshot_position: Vector2, snapshot_facing: int, sender_time_ms: float) -> void:
 	_clock_offset = minf(_clock_offset, Time.get_ticks_msec() - sender_time_ms)
 	if not _snapshot_times.is_empty() and sender_time_ms <= _snapshot_times.back():

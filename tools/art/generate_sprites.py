@@ -340,6 +340,48 @@ def draw_brick():
     return down(img)
 
 
+def draw_stone_block():
+    """Sudden-death block: heavy dark slate with iron corner plates. Reads as permanent."""
+    img = new()
+    body, top = block_masks()
+    face = minus(body, top)
+    k = 0.66
+    stone = shade(PAL["stone"], k)
+    stone_light = shade(PAL["stone_light"], k)
+    stone_dark = shade(PAL["stone_dark"], k)
+    stone_deep = shade(PAL["stone_deep"], k)
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, face, stone)
+    paint(img, top, stone_light)
+    edge, ed = mask((HI, HI))
+    ed.rectangle((0, 42, HI, 47), fill=255)
+    paint(img, inter(edge, body), stone_dark)
+    panel, pd = mask((HI, HI))
+    pd.rounded_rectangle((26, 58, 102, 108), radius=8, fill=255)
+    paint(img, dilate(panel, 3), stone_deep)
+    paint(img, panel, shade(stone, 0.9))
+    top_highlight(img, panel, stone_dark, 6, alpha=200, blur=1)
+    bottom_shade(img, panel, stone_light, 4, alpha=120, blur=1)
+    d = ImageDraw.Draw(img)
+    d.line((40, 70, 88, 96), fill=stone_deep, width=4)
+    d.line((88, 70, 40, 96), fill=stone_deep, width=4)
+    plates, pl = mask((HI, HI))
+    for (x0, y0, x1, y1) in ((OUTLINE, 47, 24, 68), (104, 47, HI - 1 - OUTLINE, 68),
+                             (OUTLINE, 98, 24, HI - 1 - OUTLINE), (104, 98, HI - 1 - OUTLINE, HI - 1 - OUTLINE)):
+        pl.rectangle((x0, y0, x1, y1), fill=255)
+    plates = inter(plates, body)
+    paint(img, dilate(plates, 2), PAL["ink"])
+    paint(img, plates, "#5C6170")
+    top_highlight(img, plates, "#9AA0B0", 3, alpha=220, blur=1)
+    for (x, y) in ((14, 57), (114, 57), (14, 108), (114, 108)):
+        d.ellipse((x - 3, y - 3, x + 3, y + 3), fill=rgba("#C9CEDA"))
+    for (x, y) in ((34, 20), (80, 16), (98, 30)):
+        d.ellipse((x - 4, y - 3, x + 4, y + 3), fill=shade(stone_light, 1.2))
+    bottom_shade(img, body, stone_deep, 12, alpha=170)
+    top_highlight(img, top, "#FFFFFF", 6, alpha=70)
+    return down(img)
+
+
 def draw_spark(size_hi, cx, cy, r, img=None):
     own = img is None
     if own:
@@ -1363,6 +1405,30 @@ def draw_ice_wall():
     return down(img)
 
 
+def draw_ice_block():
+    """Sudden-death block for the Christmas map: a clear ice cube with a snow cap."""
+    img = new()
+    body, top = block_masks()
+    face = minus(body, top)
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, face, XMAS["ice_light"])
+    paint(img, top, XMAS["snow_white"])
+    bottom_shade(img, top, XMAS["snow_shade"], 8, alpha=255, blur=1)
+    core, cd = mask((HI, HI))
+    cd.rounded_rectangle((20, 54, 108, 112), radius=10, fill=255)
+    paint(img, soft(core, 6), XMAS["ice"], 200)
+    d = ImageDraw.Draw(img)
+    for (x0, y0, x1, y1, w) in ((24, 104, 52, 60, 7), (44, 108, 66, 74, 4), (86, 106, 104, 80, 4)):
+        d.line((x0, y0, x1, y1), fill=rgba("#FFFFFF", 200), width=w)
+    for (x, y, r) in ((78, 66, 4), (92, 94, 3), (36, 84, 3)):
+        d.ellipse((x - r, y - r, x + r, y + r), outline=rgba("#FFFFFF", 220), width=2)
+    rim, rd = mask((HI, HI))
+    rd.rectangle((0, 44, HI, 48), fill=255)
+    paint(img, inter(rim, body), XMAS["ice_dark"])
+    bottom_shade(img, body, XMAS["ice_deep"], 12, alpha=170)
+    return down(img)
+
+
 GIFTS = (
     ("red", "gold"),
     ("blue", "snow_white"),
@@ -2144,6 +2210,7 @@ def main():
     save(draw_wall(), "wall.png")
     save(draw_wall(dark=True), "border.png")
     save(draw_brick(), "brick.png")
+    save(draw_stone_block(), "stone_block.png")
     save(draw_bomb(), "bomb.png")
     save(down(draw_spark(48, 24, 24, 22), (24, 24)), "bomb_spark.png")
     for c in PLAYERS:
@@ -2175,6 +2242,7 @@ def main():
     save(draw_snow_floor(XMAS["snow"], 11), "xmas_floor.png")
     save(draw_snow_floor(XMAS["snow_alt"], 12), "xmas_floor_alt.png")
     save(draw_ice_wall(), "xmas_border.png")
+    save(draw_ice_block(), "xmas_ice_block.png")
     for index, (body_key, ribbon_key) in enumerate(GIFTS):
         save(draw_gift(body_key, ribbon_key), f"xmas_brick_{index}.png")
     save(draw_fir_rock(), "xmas_rock_0.png")

@@ -68,6 +68,10 @@ var _item_actions: Dictionary[int, ItemAction] = {}
 var _next_peel_id := 1
 var _pineapples: Dictionary[int, Items.Pineapple] = {}
 var _next_pineapple_id := 1
+var _closing_order := SuddenDeath.spiral()
+var _sudden_death_at := INF
+var _closed := 0
+var _hurried := false
 
 @onready var _view: Control = $View
 @onready var _world: Node2D = $View/World
@@ -80,6 +84,7 @@ var _next_pineapple_id := 1
 @onready var _peel_layer: Node2D = $View/World/Peels
 @onready var _pineapple_layer: Node2D = $View/World/Pineapples
 @onready var _aim: PineappleAim = $View/World/Aim
+@onready var _closing: ClosingWalls = $View/World/ClosingWalls
 @onready var _hud: Hud = $Hud
 
 
@@ -89,6 +94,7 @@ func _ready() -> void:
 	_hud.leave_confirmed.connect(Net.leave)
 	Net.player_left.connect(_on_player_left)
 	_is_solid = Movement.solid_check(_arena.grid, _bombs)
+	_closing.setup(_arena)
 	if DevFlags.has("fast-rounds"):
 		_pace = 0.3
 	print("[Match] ready with %d players" % Net.players.size())
@@ -122,6 +128,7 @@ func _physics_process(delta: float) -> void:
 	_control_local_player(delta)
 	if _phase == Phase.PLAYING or _phase == Phase.ENDING:
 		_round_time += delta
+		_advance_sudden_death()
 		if Net.is_host():
 			_host_drive_bots(delta)
 		_drift_pilots(delta)
@@ -147,7 +154,7 @@ func _rpc_client_ready() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArray, scores: Dictionary,
-		target_score: int) -> void:
+		target_score: int, round_seconds: float) -> void:
 	var grid := ArenaGrid.from_array(grid_data)
 	if grid == null or map_kind < 0 or map_kind >= MapGen.NAMES.size():
 		push_error("[Match] invalid arena data")
@@ -159,6 +166,9 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_clear_round()
 	_arena.build(grid, _map_kind)
 	_is_solid = Movement.solid_check(grid, _bombs)
+	_sudden_death_at = maxf(round_seconds, 0.0)
+	_closing.reset(_sudden_death_at)
+	_hud.set_timer(_sudden_death_at)
 	print("[Match] round %d grid hash=%s map=%s" % [_round, grid_data.hex_encode().md5_text().left(12),
 			MapGen.NAMES[_map_kind]])
 
@@ -196,10 +206,11 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_go(round_number: int) -> void:
+func _rpc_go(round_number: int, host_time_ms: int) -> void:
 	if round_number != _round:
 		return
 	_phase = Phase.PLAYING
+	_round_time = _time_since_host(host_time_ms)
 	_hud.show_big_text("GO!", 140, 0.35)
 	if Net.is_host():
 		_host_give_dev_item()
@@ -394,6 +405,7 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 	_phase = Phase.ROUND_OVER
 	_hud.set_controls_active(false)
 	_stop_items()
+	_closing.stop(_closed)
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
 	var names := PackedStringArray()
@@ -521,11 +533,86 @@ func _host_start_round() -> void:
 	if forced >= 0:
 		kind = forced as MapGen.Kind
 	var grid := MapGen.generate(kind, _rng)
-	_rpc_start_round.rpc(_round + 1, kind, grid.to_array(), _scores.duplicate(), _target_score)
+	_rpc_start_round.rpc(_round + 1, kind, grid.to_array(), _scores.duplicate(), _target_score,
+			_host_round_seconds())
+
+
+func _host_round_seconds() -> float:
+	var forced := float(DevFlags.get_value("sudden-death", "0"))
+	if forced > 0.0:
+		return forced
+	return Tuning.FAST_ROUND_TIME if DevFlags.has("fast-rounds") else Tuning.ROUND_TIME
 
 
 func _host_go() -> void:
-	_rpc_go.rpc(_round)
+	_rpc_go.rpc(_round, Time.get_ticks_msec())
+
+
+func _time_since_host(host_time_ms: int) -> float:
+	var host: Player = _players.get(Net.HOST_ID)
+	if Net.is_host() or host == null or host.clock_offset() == INF:
+		return 0.0
+	var elapsed_ms := Time.get_ticks_msec() - host.clock_offset() - host_time_ms
+	return maxf(elapsed_ms / 1000.0 * Engine.time_scale, 0.0)
+
+
+func _advance_sudden_death() -> void:
+	_hud.set_timer(_sudden_death_at - _round_time)
+	if not _hurried and _round_time >= _sudden_death_at:
+		_hurried = true
+		if _phase == Phase.PLAYING:
+			_hud.show_hurry_up()
+		print("[Match] hurry up at %.0f s" % _round_time)
+	while _closed < _closing_order.size() \
+			and _round_time >= SuddenDeath.land_time(_closed, _sudden_death_at):
+		_close_cell(_closing_order[_closed])
+		_closed += 1
+		if _closed == _closing_order.size():
+			print("[Match] arena closed")
+	_closing.advance(_round_time)
+
+
+func _close_cell(cell: Vector2i) -> void:
+	var victims: Array[int] = []
+	if Net.is_host():
+		for peer_id: int in _players:
+			var player := _players[peer_id]
+			if player.alive and SuddenDeath.hit(player.latest_position, cell) == SuddenDeath.Hit.KILL:
+				victims.append(peer_id)
+	_arena.close_cell(cell)
+	_tree_timers.erase(cell)
+	for peer_id: int in _pilots:
+		var player: Player = _players.get(peer_id)
+		if player == null or not player.alive or victims.has(peer_id):
+			continue
+		var pilot := _pilots[peer_id]
+		pilot.ignored.erase(cell)
+		var pushed := SuddenDeath.push_out(player.position, cell, _is_solid)
+		if pushed != player.position:
+			pilot.ignored = Movement.still_overlapping(pushed, pilot.ignored)
+			player.set_local_state(pushed, player.facing)
+	if Net.is_host():
+		_host_clear_closed_cell(cell, victims)
+
+
+func _host_clear_closed_cell(cell: Vector2i, victims: Array[int]) -> void:
+	var mine_ids := PackedInt32Array()
+	if _mines.has(cell):
+		mine_ids.append(_mines[cell].id)
+		_mines.erase(cell)
+	var lost: Array[Vector2i] = []
+	if _power_ups.has(cell):
+		lost.append(cell)
+	if not mine_ids.is_empty() or not lost.is_empty():
+		_rpc_explosion.rpc(PackedInt32Array(), mine_ids, PackedInt32Array(), PackedInt32Array(),
+				_pack_cells(lost), PackedInt32Array())
+	var bomb: Bomb = _bombs.get(cell)
+	if bomb != null:
+		bomb.stop_slide()
+		bomb.drifting = false
+		_host_explode([cell] as Array[Vector2i])
+	for victim: int in victims:
+		_rpc_player_died.rpc(victim)
 
 
 func _host_tick(delta: float) -> void:
@@ -1048,6 +1135,10 @@ func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
 					_stats_of(other_id).item)
 	for pineapple: Items.Pineapple in _pineapples.values():
 		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left)
+	if _round_time >= _sudden_death_at - BotBrain.CLOSING_HORIZON:
+		snap.hurry = _round_time >= _sudden_death_at
+		for index: int in range(_closed, _closing_order.size()):
+			snap.closing[_closing_order[index]] = SuddenDeath.land_time(index, _sudden_death_at) - _round_time
 	var my_cell := ArenaGrid.world_to_cell(snap.position)
 	if Net.is_host():
 		for mine: Items.Mine in _mines.values():
@@ -1118,7 +1209,7 @@ func _on_bomb_centre(bomb: Bomb, to_explode: Array[Vector2i]) -> bool:
 			bomb.stop_slide()
 			_rpc_bomb_stopped.rpc(bomb.id, bomb.cell)
 			return false
-	elif _bombs.has(next):
+	elif _bombs.has(next) or _arena.grid.is_solid(next):
 		return false
 	_move_bomb_key(bomb, next)
 	return true
@@ -1347,6 +1438,8 @@ func _clear_round() -> void:
 	_brains.clear()
 	_held.clear()
 	_round_time = 0.0
+	_closed = 0
+	_hurried = false
 
 
 func _after(seconds: float, callback: Callable) -> void:
