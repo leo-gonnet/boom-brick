@@ -27,6 +27,13 @@ extends Control
 ## the players it moves; the host drifts bombs and power-ups one cell at a time and
 ## tells everyone ([method _rpc_bomb_drift], [method _rpc_power_up_drift]). Banana
 ## trees hit by a flame drop a power-up and regrow later ([method _rpc_tree_regrown]).
+##
+## Items (see [Items]): a held item turns the bomb button into "use item"
+## ([method _use_item_for]). The host checks the use, spends it and tells everyone
+## ([method _rpc_item_used]); the user is frozen while eating or winding up, then the
+## host throws the peel ([method _rpc_peel_thrown], [method _rpc_peel_ended]) or smashes
+## ([method _rpc_hammer_smash]). Mines live on the host only; only the owner is told
+## where ([method _rpc_mine_buried]) until they explode (their ids share the bomb ids).
 
 enum Phase { WAITING, COUNTDOWN, PLAYING, ENDING, ROUND_OVER }
 
@@ -66,6 +73,10 @@ const MARGIN := 8.0
 const BOMB_VIBRATION_MS := 30
 ## Seconds between two push requests of one player (avoids flooding the host).
 const PUSH_REQUEST_INTERVAL := 0.25
+## A client stays frozen this long after asking to eat or swing, until the host answers.
+const ITEM_REQUEST_WAIT := 0.3
+const MINE_MARKER_TEXTURE := preload("res://assets/sprites/mine_marker.png")
+const MINE_MARKER_ALPHA := 0.55
 
 var _phase := Phase.WAITING
 var _round := 0
@@ -82,6 +93,9 @@ var _power_ups: Dictionary[Vector2i, PowerUpItem] = {}
 ## Burning cell -> seconds left. The host kills players standing in these.
 var _flames: Dictionary[Vector2i, float] = {}
 var _is_solid: Callable
+var _peels: Dictionary[int, BananaPeel] = {}
+## The local player's own mines: mine id -> marker (only the owner knows where they are).
+var _mine_markers: Dictionary[int, Sprite2D] = {}
 
 ## peer id -> movement state, for every player this peer moves (its own player;
 ## on the host, later also bots).
@@ -110,14 +124,20 @@ var _started_with_several := false
 var _next_bomb_id := 1
 ## Shaken banana tree cell -> seconds before its bananas grow back.
 var _tree_timers: Dictionary[Vector2i, float] = {}
+var _mines: Dictionary[Vector2i, Items.Mine] = {}
+## peer id -> item use waiting for its effect (peel throw, hammer smash).
+var _item_actions: Dictionary[int, ItemAction] = {}
+var _next_peel_id := 1
 
 @onready var _view: Control = $View
 @onready var _world: Node2D = $View/World
 @onready var _arena: Arena = $View/World/Arena
 @onready var _power_up_layer: Node2D = $View/World/PowerUps
+@onready var _mine_layer: Node2D = $View/World/Mines
 @onready var _bomb_layer: Node2D = $View/World/Bombs
 @onready var _flame_layer: Node2D = $View/World/Flames
 @onready var _player_layer: Node2D = $View/World/Players
+@onready var _peel_layer: Node2D = $View/World/Peels
 @onready var _hud: Hud = $Hud
 
 
@@ -155,6 +175,8 @@ func _physics_process(delta: float) -> void:
 		_flames[cell] -= delta
 		if _flames[cell] <= 0.0:
 			_flames.erase(cell)
+	if _phase == Phase.PLAYING or _phase == Phase.ENDING:
+		_tick_item_timers(delta)
 	_control_local_player(delta)
 	if _phase == Phase.PLAYING or _phase == Phase.ENDING:
 		_round_time += delta
@@ -162,6 +184,7 @@ func _physics_process(delta: float) -> void:
 			_host_drive_bots(delta)
 		_drift_pilots(delta)
 		_advance_moving_bombs(delta)
+		_advance_peels(delta)
 		if Net.is_host():
 			_host_drift_items()
 			_host_tick(delta)
@@ -244,6 +267,7 @@ func _rpc_go(round_number: int) -> void:
 	_phase = Phase.PLAYING
 	_hud.show_big_text("GO!", 140, 0.35)
 	if Net.is_host():
+		_host_give_dev_item()
 		_host_check_round_end()
 
 
@@ -384,7 +408,7 @@ func _rpc_bomb_stopped(bomb_id: int, cell: Vector2i) -> void:
 
 ## Host -> all, reliable. One whole explosion chain, already applied by the host:
 ## [param flames] = x, y, Explosion links triples; [param bombs] = ids of the exploded
-## bombs; [param bricks], [param trees], [param lost_power_ups] = x, y pairs of
+## bombs and mines; [param bricks], [param trees], [param lost_power_ups] = x, y pairs of
 ## destroyed bricks, shaken banana trees and burnt power-ups;
 ## [param new_power_ups] = x, y, PowerUp.Kind triples dropped by bricks and trees.
 @rpc("authority", "call_local", "reliable")
@@ -395,6 +419,9 @@ func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: P
 		if bomb != null:
 			_bombs.erase(bomb.cell)
 			bomb.queue_free()
+		elif _mine_markers.has(bomb_id):
+			_mine_markers[bomb_id].queue_free()
+			_mine_markers.erase(bomb_id)
 	for cell: Vector2i in _unpack_cells(lost_power_ups):
 		if _power_ups.has(cell):
 			_power_ups[cell].queue_free()
@@ -419,11 +446,12 @@ func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: P
 				floori(flames.size() / 3.0), brick_cells.size(), floori(trees.size() / 2.0)])
 
 
-## Host -> all, reliable. [param peer_id] picked up the power-up on [param cell];
-## the player's new stats follow (see [PlayerStats]).
+## Host -> all, reliable. [param peer_id] picked up the power-up on [param cell] (a cell
+## off the arena: given without a pickup); the player's new stats follow, held item
+## (PowerUp.Kind) and its uses included (see [PlayerStats]).
 @rpc("authority", "call_local", "reliable")
 func _rpc_power_up_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame_range: int,
-		speed_bonuses: int, glove: bool, skate: bool) -> void:
+		speed_bonuses: int, glove: bool, skate: bool, item: int, item_uses: int) -> void:
 	if _power_ups.has(cell):
 		_power_ups[cell].take()
 		_power_ups.erase(cell)
@@ -434,10 +462,9 @@ func _rpc_power_up_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame
 		stats.speed_bonuses = speed_bonuses
 		stats.glove = glove
 		stats.skate = skate
+	_set_held_item(peer_id, item, item_uses)
 	if _players.has(peer_id):
 		_players[peer_id].set_skate(skate)
-	if peer_id == Net.my_id():
-		_hud.set_local_stats(_my_stats())
 
 
 ## Host -> all, reliable. [param peer_id] was caught by a flame.
@@ -446,6 +473,8 @@ func _rpc_player_died(peer_id: int) -> void:
 	if not _players.has(peer_id):
 		return
 	_players[peer_id].die()
+	_stats_of(peer_id).confused_left = 0.0
+	_item_actions.erase(peer_id)
 	_hud.set_alive(peer_id, false)
 	if peer_id == Net.my_id():
 		_hud.set_controls_active(false)
@@ -462,6 +491,7 @@ func _rpc_round_over(round_number: int, winner_id: int, scores: Dictionary, matc
 		return
 	_phase = Phase.ROUND_OVER
 	_hud.set_controls_active(false)
+	_stop_items()
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
 	var text := "Draw!"
@@ -473,6 +503,89 @@ func _rpc_round_over(round_number: int, winner_id: int, scores: Dictionary, matc
 			_round_time])
 	if not match_over:
 		_after(BANNER_TIME * _pace, _show_scoreboard)
+
+
+## Client -> host, reliable. Asks to use the held item from [param cell], facing
+## [param direction]. The host checks it.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_item(round_number: int, cell: Vector2i, direction: Vector2i) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if Net.is_host() and round_number == _round and _sender_is_player(sender):
+		_host_try_use_item(sender, cell, direction)
+
+
+## Host -> all, reliable. [param peer_id] used one [param kind] (PowerUp.Kind) facing
+## [param direction]; [param item] and [param uses] are what it holds now. Banana and
+## Hammer start the eating or wind-up: the player is frozen meanwhile.
+@rpc("authority", "call_local", "reliable")
+func _rpc_item_used(peer_id: int, kind: int, direction: Vector2i, item: int, uses: int) -> void:
+	_set_held_item(peer_id, item, uses)
+	var duration := _item_action_time(kind as PowerUp.Kind)
+	if duration <= 0.0 or not _players.has(peer_id) or not _players[peer_id].alive:
+		return
+	_players[peer_id].start_item_action(kind as PowerUp.Kind, direction, duration)
+	if _pilots.has(peer_id):
+		_pilots[peer_id].busy = duration
+
+
+## Host -> the mine's owner only, reliable. Mine [param mine_id] is buried on
+## [param cell]; nobody else learns where until it explodes.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_mine_buried(mine_id: int, cell: Vector2i) -> void:
+	if _mine_markers.has(mine_id):
+		return
+	var marker := Sprite2D.new()
+	marker.texture = MINE_MARKER_TEXTURE
+	marker.position = ArenaGrid.cell_to_world(cell)
+	marker.modulate.a = MINE_MARKER_ALPHA
+	_mine_layer.add_child(marker)
+	_mine_markers[mine_id] = marker
+
+
+## Host -> all, reliable. [param owner_id] throws peel [param peel_id] from the centre
+## of [param cell] in [param direction]. Every peer flies it; the host ends it.
+@rpc("authority", "call_local", "reliable")
+func _rpc_peel_thrown(peel_id: int, owner_id: int, cell: Vector2i, direction: Vector2i) -> void:
+	if _peels.has(peel_id):
+		return
+	var peel := BananaPeel.new()
+	peel.setup(peel_id, owner_id, cell, direction)
+	_peel_layer.add_child(peel)
+	_peels[peel_id] = peel
+
+
+## Host -> all, reliable. Peel [param peel_id] stops at [param end]. [param victim_id]
+## (0 = none) is confused for [constant Tuning.CONFUSE_TIME] s.
+@rpc("authority", "call_local", "reliable")
+func _rpc_peel_ended(peel_id: int, end: Vector2, victim_id: int) -> void:
+	var peel: BananaPeel = _peels.get(peel_id)
+	if peel != null:
+		_peels.erase(peel_id)
+		peel.land(end)
+	var victim: Player = _players.get(victim_id)
+	if victim != null and victim.alive:
+		_stats[victim_id].confused_left = Tuning.CONFUSE_TIME
+		victim.set_confused(true)
+	if Net.is_host():
+		print("[Match] peel ended victim=%d" % victim_id)
+
+
+## Host -> all, reliable. [param peer_id]'s hammer hits [param cell]: [param smash]
+## (Items.Smash) says what breaks; [param drop] is the PowerUp.Kind a broken brick
+## drops (NONE for none). Players killed by it get their own death message.
+@rpc("authority", "call_local", "reliable")
+func _rpc_hammer_smash(peer_id: int, cell: Vector2i, smash: int, drop: int) -> void:
+	if _players.has(peer_id):
+		_players[peer_id].smash()
+	match smash:
+		Items.Smash.BREAK_BRICK:
+			_arena.destroy_brick(cell)
+			_spawn_power_up(cell, drop as PowerUp.Kind)
+		Items.Smash.CLEAR_BLOCK:
+			_arena.clear_block(cell)
+			_tree_timers.erase(cell)
+	if Net.is_host():
+		print("[Match] hammer smash cell=%s smash=%d" % [cell, smash])
 
 
 # --- Host logic ------------------------------------------------------------------
@@ -511,8 +624,12 @@ func _host_tick(delta: float) -> void:
 		# A moving bomb waits for its next cell centre.
 		if bomb.fuse_left <= 0.0 and not bomb.is_moving():
 			expired.append(cell)
+	for cell: Vector2i in _host_triggered_mines():
+		if not expired.has(cell):
+			expired.append(cell)
 	if not expired.is_empty():
 		_host_explode(expired)
+	_host_tick_item_actions(delta)
 
 	for cell: Vector2i in _tree_timers.keys():
 		_tree_timers[cell] -= delta
@@ -528,10 +645,8 @@ func _host_tick(delta: float) -> void:
 		if _flames.has(cell):
 			_rpc_player_died.rpc(peer_id)
 		elif _power_ups.has(cell):
-			var stats := _stats[peer_id]
-			stats.apply(_power_ups[cell].kind)
-			_rpc_power_up_taken.rpc(cell, peer_id, stats.bomb_capacity, stats.flame_range,
-					stats.speed_bonuses, stats.glove, stats.skate)
+			_stats[peer_id].apply(_power_ups[cell].kind)
+			_host_send_stats(peer_id, cell)
 
 	if _phase == Phase.ENDING:
 		_end_timer -= delta
@@ -545,7 +660,7 @@ func _host_try_place_bomb(peer_id: int, cell: Vector2i) -> void:
 	var player: Player = _players.get(peer_id)
 	if player == null or not player.alive:
 		return
-	if _bombs.has(cell) or _arena.grid.is_solid(cell) or _flames.has(cell):
+	if _bombs.has(cell) or _arena.grid.is_solid(cell) or _flames.has(cell) or _item_actions.has(peer_id):
 		return
 	if _count_bombs(peer_id) >= _stats[peer_id].bomb_capacity:
 		return
@@ -587,6 +702,9 @@ func _host_explode(triggered: Array[Vector2i]) -> void:
 	for cell: Vector2i in _bombs:
 		if not _bombs[cell].is_moving():
 			ranges[cell] = _bombs[cell].flame_range
+	# A bomb resting on a mine goes off with it, with the larger range.
+	for cell: Vector2i in _mines:
+		ranges[cell] = maxi(ranges.get(cell, 0), _mines[cell].flame_range)
 	var power_up_cells: Array[Vector2i] = []
 	power_up_cells.assign(_power_ups.keys())
 	var result := Explosion.compute(_arena.grid, ranges, triggered, power_up_cells)
@@ -615,9 +733,121 @@ func _host_explode(triggered: Array[Vector2i]) -> void:
 		_tree_timers[cell] = Tuning.TREE_REGROW_TIME
 	var bomb_ids := PackedInt32Array()
 	for cell: Vector2i in result.exploded_bombs:
-		bomb_ids.append(_bombs[cell].id)
+		var bomb: Bomb = _bombs.get(cell)
+		if bomb != null and not bomb.is_moving():
+			bomb_ids.append(bomb.id)
+		if _mines.has(cell):
+			bomb_ids.append(_mines[cell].id)
+			_mines.erase(cell)
 	_rpc_explosion.rpc(flames, bomb_ids, _pack_cells(result.destroyed_bricks), _pack_cells(shaken),
 			_pack_cells(result.destroyed_power_ups), drops)
+
+
+## Cells of the armed mines a living player's centre is on (see [Items.Mine]).
+func _host_triggered_mines() -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if _mines.is_empty():
+		return result
+	var occupied: Array[Vector2i] = []
+	for player: Player in _players.values():
+		if player.alive:
+			occupied.append(ArenaGrid.world_to_cell(player.latest_position))
+	for mine: Items.Mine in _mines.values():
+		var mine_owner: Player = _players.get(mine.owner_id)
+		var owner_cell := Items.NO_CELL
+		if mine_owner != null and mine_owner.alive:
+			owner_cell = ArenaGrid.world_to_cell(mine_owner.latest_position)
+		if mine.update(owner_cell, occupied):
+			result.append(mine.cell)
+			print("[Match] mine triggered owner=%d" % mine.owner_id)
+	return result
+
+
+## Uses the item of [param peer_id] from [param cell] (its centre cell, as the user
+## saw it) facing [param direction], if it may: same checks as a bomb drop, item held,
+## not already eating or winding up.
+func _host_try_use_item(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
+	if _phase != Phase.PLAYING and _phase != Phase.ENDING:
+		return
+	var player: Player = _players.get(peer_id)
+	var stats: PlayerStats = _stats.get(peer_id)
+	if player == null or not player.alive or stats == null or not stats.has_item():
+		return
+	if _item_actions.has(peer_id) or absi(direction.x) + absi(direction.y) != 1:
+		return
+	var known := ArenaGrid.world_to_cell(player.latest_position)
+	if absi(known.x - cell.x) + absi(known.y - cell.y) > MAX_BOMB_DISTANCE:
+		return
+	var kind := stats.item
+	if kind == PowerUp.Kind.MINE:
+		if not Items.can_bury(_arena.grid, cell, _bombs, _mines, _flames):
+			return
+		var mine := Items.Mine.new()
+		mine.id = _next_bomb_id
+		mine.cell = cell
+		mine.owner_id = peer_id
+		mine.flame_range = stats.flame_range
+		_next_bomb_id += 1
+		_mines[cell] = mine
+		if peer_id == Net.my_id():
+			_rpc_mine_buried(mine.id, cell)
+		elif not Net.is_bot(peer_id):
+			_rpc_mine_buried.rpc_id(peer_id, mine.id, cell)
+		print("[Match] mine buried owner=%d" % peer_id)
+	else:
+		var action := ItemAction.new()
+		action.kind = kind
+		action.direction = direction
+		action.time_left = _item_action_time(kind)
+		_item_actions[peer_id] = action
+	stats.use_item()
+	_rpc_item_used.rpc(peer_id, kind, direction, stats.item, stats.item_uses)
+
+
+## Peel throws and hammer smashes whose eating or wind-up is over. They start from the
+## user's cell at that moment (the river may have moved them).
+func _host_tick_item_actions(delta: float) -> void:
+	for peer_id: int in _item_actions.keys():
+		var action := _item_actions[peer_id]
+		action.time_left -= delta
+		if action.time_left > 0.0:
+			continue
+		_item_actions.erase(peer_id)
+		var player: Player = _players.get(peer_id)
+		if player == null or not player.alive:
+			continue
+		var cell := ArenaGrid.world_to_cell(player.latest_position)
+		if action.kind == PowerUp.Kind.BANANA:
+			_rpc_peel_thrown.rpc(_next_peel_id, peer_id, cell, action.direction)
+			_next_peel_id += 1
+		elif action.kind == PowerUp.Kind.HAMMER:
+			_host_smash(peer_id, Items.hammer_target(cell, action.direction))
+
+
+func _host_smash(peer_id: int, target: Vector2i) -> void:
+	var smash := Items.hammer_smash(_arena.grid, target)
+	var drop := PowerUp.roll(_rng) if smash == Items.Smash.BREAK_BRICK else PowerUp.Kind.NONE
+	_rpc_hammer_smash.rpc(peer_id, target, smash, drop)
+	for victim: int in Items.hammer_victims(target, _alive_positions(peer_id)):
+		_rpc_player_died.rpc(victim)
+
+
+## Sends the stats of [param peer_id] to everyone, after a pickup on [param cell].
+func _host_send_stats(peer_id: int, cell: Vector2i) -> void:
+	var stats := _stats[peer_id]
+	_rpc_power_up_taken.rpc(cell, peer_id, stats.bomb_capacity, stats.flame_range,
+			stats.speed_bonuses, stats.glove, stats.skate, stats.item, stats.item_uses)
+
+
+## Dev flag --give-item=KIND: every player starts each round holding that item.
+func _host_give_dev_item() -> void:
+	var name_index := ["banana", "mine", "hammer"].find(DevFlags.get_value("give-item"))
+	if name_index < 0:
+		return
+	var kind: PowerUp.Kind = [PowerUp.Kind.BANANA, PowerUp.Kind.MINE, PowerUp.Kind.HAMMER][name_index]
+	for peer_id: int in _stats:
+		_stats[peer_id].apply(kind)
+		_host_send_stats(peer_id, Vector2i(-1, -1))
 
 
 ## A random free cell next to the banana tree [param tree] for its power-up, avoiding
@@ -686,6 +916,16 @@ class Pilot:
 	var ignored: Array[Vector2i] = []
 	## Seconds before this player may ask for another push.
 	var push_cooldown := 0.0
+	## Seconds left frozen by an item use (eating, wind-up, waiting for the host).
+	var busy := 0.0
+
+
+## Host: an item use waiting for its effect.
+class ItemAction:
+	extends RefCounted
+	var kind := PowerUp.Kind.NONE
+	var direction := Vector2i.DOWN
+	var time_left := 0.0
 
 
 ## Moves player [param peer_id] (which needs a [Pilot]) for one frame, like held
@@ -697,7 +937,7 @@ func _drive_player(peer_id: int, primary: Vector2i, secondary: Vector2i, delta: 
 	if player == null or pilot == null or not player.alive:
 		return Vector2.ZERO if player == null else player.position
 	pilot.push_cooldown -= delta
-	if primary == Vector2i.ZERO and pilot.intent.buffered() == Vector2i.ZERO:
+	if pilot.busy > 0.0 or (primary == Vector2i.ZERO and pilot.intent.buffered() == Vector2i.ZERO):
 		return player.position
 	var distance := _stats_of(peer_id).speed_pixels() * delta
 	var moved := pilot.intent.update(player.position, primary, secondary, distance, delta,
@@ -716,6 +956,8 @@ func _drive_player_straight(peer_id: int, direction: Vector2i, max_distance: flo
 	if player == null or pilot == null or not player.alive or direction == Vector2i.ZERO:
 		return
 	pilot.push_cooldown -= delta
+	if pilot.busy > 0.0:
+		return
 	var distance := minf(_stats_of(peer_id).speed_pixels() * delta, max_distance)
 	var moved := Movement.move(player.position, direction, distance, _is_solid, pilot.ignored)
 	_place_player(player, pilot, moved, direction)
@@ -725,7 +967,8 @@ func _drive_player_straight(peer_id: int, direction: Vector2i, max_distance: flo
 ## Asks to drop a bomb under player [param peer_id] (host: placed at once if valid).
 func _request_bomb_for(peer_id: int) -> void:
 	var player: Player = _players.get(peer_id)
-	if player == null or not player.alive:
+	var pilot: Pilot = _pilots.get(peer_id)
+	if player == null or not player.alive or (pilot != null and pilot.busy > 0.0):
 		return
 	var cell := ArenaGrid.world_to_cell(player.position)
 	if _bombs.has(cell) or _count_bombs(peer_id) >= _stats_of(peer_id).bomb_capacity:
@@ -734,6 +977,25 @@ func _request_bomb_for(peer_id: int) -> void:
 		_host_try_place_bomb(peer_id, cell)
 	elif peer_id == Net.my_id():
 		_rpc_request_bomb.rpc_id(Net.HOST_ID, _round, cell)
+
+
+## Asks to use the held item of player [param peer_id] (which needs a [Pilot]) from its
+## cell, facing its facing direction (host: used at once if valid). Bots do not call
+## it yet.
+func _use_item_for(peer_id: int) -> void:
+	var player: Player = _players.get(peer_id)
+	var pilot: Pilot = _pilots.get(peer_id)
+	var kind := _stats_of(peer_id).item
+	if player == null or pilot == null or not player.alive or pilot.busy > 0.0 or kind == PowerUp.Kind.NONE:
+		return
+	var cell := ArenaGrid.world_to_cell(player.position)
+	var direction := _direction_of(player.facing)
+	if Net.is_host():
+		_host_try_use_item(peer_id, cell, direction)
+	elif peer_id == Net.my_id():
+		if kind != PowerUp.Kind.MINE:
+			pilot.busy = ITEM_REQUEST_WAIT
+		_rpc_request_item.rpc_id(Net.HOST_ID, _round, cell, direction)
 
 
 ## Asks to push the bomb next to player [param peer_id] in [param direction]
@@ -782,7 +1044,10 @@ func _control_local_player(delta: float) -> void:
 		var directions := _read_directions()
 		_drive_player(my_id, directions[0], directions[1], delta)
 		if Input.is_action_just_pressed(&"drop_bomb"):
-			_request_bomb_for(my_id)
+			if _my_stats().has_item():
+				_use_item_for(my_id)
+			else:
+				_request_bomb_for(my_id)
 
 	_send_cooldown -= delta
 	if _send_cooldown <= 0.0:
@@ -854,7 +1119,10 @@ func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
 		var left := bomb.fuse_left if Net.is_host() else Bomb.FUSE_TIME - bomb.age()
 		# A sliding bomb is expected where it stops.
 		var cell := bomb.slide_end if bomb.sliding else bomb.cell
-		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id)
+		var drift_left := 0.0
+		if bomb.drifting:
+			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / Conveyor.SPEED_PIXELS
+		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id, drift_left)
 	for other_id: int in _players:
 		var other := _players[other_id]
 		if other_id != peer_id and other.alive:
@@ -993,6 +1261,74 @@ func _host_drift_items() -> void:
 			_rpc_power_up_drift.rpc(item.cell, next)
 
 
+## Flies every peel. The host checks bombs, walls and players and ends it for
+## everyone; a client only stops it on walls and bombs, waiting for the host's word.
+func _advance_peels(delta: float) -> void:
+	for peel: BananaPeel in _peels.values():
+		if not peel.flying:
+			continue
+		var targets: Dictionary[int, Vector2] = {}
+		if Net.is_host():
+			targets = _alive_positions(peel.owner_id)
+		var hit := Items.trace_peel(_arena.grid, peel.position, peel.direction,
+				Items.PEEL_SPEED_PIXELS * delta, _bombs, targets, peel.start_cell)
+		peel.position += Vector2(peel.direction) * hit.travelled
+		if not hit.is_over():
+			continue
+		if Net.is_host():
+			_rpc_peel_ended.rpc(peel.id, peel.position, hit.victim)
+		else:
+			_peels.erase(peel.id)
+			peel.land(peel.position)
+
+
+## Counts down confusion (every player) and item freezes (players moved here).
+func _tick_item_timers(delta: float) -> void:
+	for peer_id: int in _stats:
+		var stats := _stats[peer_id]
+		if stats.confused_left > 0.0:
+			stats.confused_left = maxf(stats.confused_left - delta, 0.0)
+			if not stats.is_confused() and _players.has(peer_id):
+				_players[peer_id].set_confused(false)
+	for pilot: Pilot in _pilots.values():
+		pilot.busy = maxf(pilot.busy - delta, 0.0)
+
+
+## Round over: every item animation, freeze, flight and pending effect stops.
+func _stop_items() -> void:
+	for peer_id: int in _players:
+		_players[peer_id].stop_item_action()
+		_players[peer_id].set_confused(false)
+		_stats_of(peer_id).confused_left = 0.0
+	for pilot: Pilot in _pilots.values():
+		pilot.busy = 0.0
+	for peel: BananaPeel in _peels.values():
+		peel.land(peel.position)
+	_peels.clear()
+	_item_actions.clear()
+
+
+func _set_held_item(peer_id: int, item: int, uses: int) -> void:
+	var kind := item as PowerUp.Kind if PowerUp.is_item(item as PowerUp.Kind) else PowerUp.Kind.NONE
+	if _stats.has(peer_id):
+		_stats[peer_id].item = kind
+		_stats[peer_id].item_uses = uses if kind != PowerUp.Kind.NONE else 0
+	if _players.has(peer_id):
+		_players[peer_id].set_held_item(kind, uses)
+	if peer_id == Net.my_id():
+		_hud.set_local_stats(_my_stats())
+
+
+## Seconds a use of [param kind] freezes its user (0: none).
+static func _item_action_time(kind: PowerUp.Kind) -> float:
+	match kind:
+		PowerUp.Kind.BANANA:
+			return Tuning.EAT_TIME
+		PowerUp.Kind.HAMMER:
+			return Tuning.HAMMER_WINDUP
+	return 0.0
+
+
 func _find_bomb(bomb_id: int) -> Bomb:
 	for bomb: Bomb in _bombs.values():
 		if bomb.id == bomb_id:
@@ -1052,6 +1388,7 @@ func _on_player_left(peer_id: int) -> void:
 		_players.erase(peer_id)
 	_stats.erase(peer_id)
 	_scores.erase(peer_id)
+	_item_actions.erase(peer_id)
 	_hud.remove_player(peer_id)
 	if not Net.is_host():
 		return
@@ -1063,7 +1400,7 @@ func _on_player_left(peer_id: int) -> void:
 
 
 func _clear_round() -> void:
-	for layer: Node2D in [_power_up_layer, _bomb_layer, _flame_layer, _player_layer]:
+	for layer: Node2D in [_power_up_layer, _mine_layer, _bomb_layer, _flame_layer, _player_layer, _peel_layer]:
 		for child: Node in layer.get_children():
 			child.queue_free()
 	_players.clear()
@@ -1072,6 +1409,10 @@ func _clear_round() -> void:
 	_power_ups.clear()
 	_flames.clear()
 	_tree_timers.clear()
+	_mines.clear()
+	_mine_markers.clear()
+	_peels.clear()
+	_item_actions.clear()
 	_pilots.clear()
 	_brains.clear()
 	_held.clear()
@@ -1113,6 +1454,15 @@ func _alive_ids() -> Array[int]:
 	return result
 
 
+## Positions of the living players, [param except_id] left out.
+func _alive_positions(except_id: int) -> Dictionary[int, Vector2]:
+	var result: Dictionary[int, Vector2] = {}
+	for peer_id: int in _players:
+		if peer_id != except_id and _players[peer_id].alive:
+			result[peer_id] = _players[peer_id].latest_position
+	return result
+
+
 func _count_bombs(peer_id: int) -> int:
 	var total := 0
 	for cell: Vector2i in _bombs:
@@ -1130,6 +1480,10 @@ static func _facing_of(direction: Vector2i) -> Player.Facing:
 		Vector2i.RIGHT:
 			return Player.Facing.RIGHT
 	return Player.Facing.DOWN
+
+
+static func _direction_of(facing: Player.Facing) -> Vector2i:
+	return Player.DIRECTIONS[facing]
 
 
 static func _pack_cells(cells: Array[Vector2i]) -> PackedInt32Array:

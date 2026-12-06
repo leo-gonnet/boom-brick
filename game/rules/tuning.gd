@@ -35,11 +35,27 @@ const TREE_REGROW_TIME := 6.0
 ## Chance that a destroyed brick drops a power-up.
 const POWER_UP_DROP_CHANCE := 0.3
 ## Relative weights of the power-up kinds, when a brick drops one.
-const WEIGHT_BOMB := 30
-const WEIGHT_FLAME := 30
-const WEIGHT_BOOTS := 20
-const WEIGHT_GLOVE := 10
-const WEIGHT_SKATE := 10
+const WEIGHT_BOMB := 26
+const WEIGHT_FLAME := 26
+const WEIGHT_BOOTS := 16
+const WEIGHT_GLOVE := 8
+const WEIGHT_SKATE := 6
+const WEIGHT_BANANA := 6
+const WEIGHT_MINE := 6
+const WEIGHT_HAMMER := 6
+
+## Consumable items (held one at a time): uses per pickup.
+const BANANA_USES := 1
+const MINE_USES := 1
+const HAMMER_USES := 2
+## Banana: eating time before the throw (the monkey is frozen), peel speed in cells per
+## second, how long a hit player stays confused and their speed meanwhile (cells/s).
+const EAT_TIME := 0.35
+const PEEL_SPEED := 9.0
+const CONFUSE_TIME := 3.0
+const CONFUSED_SPEED := 0.5
+## Hammer: wind-up before the smash (the monkey is frozen).
+const HAMMER_WINDUP := 0.6
 
 ## Corner assist reach, as a share of a cell: a blocked player this close to a free
 ## lane slides into it.

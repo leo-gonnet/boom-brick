@@ -42,7 +42,7 @@ class Sim:
 	var grid: ArenaGrid
 	var brain: BotBrain
 	var position := Vector2.ZERO
-	## cell -> [range, time left, owner, id]
+	## cell -> [range, time left, owner, id, seconds of drift left to this cell's centre]
 	var bombs: Dictionary[Vector2i, Array] = {}
 	var flames: Dictionary[Vector2i, float] = {}
 	var power_ups: Dictionary[Vector2i, int] = {}
@@ -54,12 +54,15 @@ class Sim:
 	var picked := 0
 	var explosions := 0
 	var broken_bricks := 0
+	var trees_hit := 0
+	## True if the bot was on water when a bomb exploded.
+	var wet_at_blast := false
 	## Cells the bot's centre was in while they burned.
 	var burnt_visits: Array[Vector2i] = []
 	var _next_id := 1
 
 	func add_bomb(cell: Vector2i, time_left: float, owner: int, bomb_range := 2) -> void:
-		bombs[cell] = [bomb_range, time_left, owner, _next_id]
+		bombs[cell] = [bomb_range, time_left, owner, _next_id, 0.0]
 		_next_id += 1
 
 	func own_bombs() -> int:
@@ -88,6 +91,8 @@ class Sim:
 			position = Movement.move(position, intent.direction, distance,
 					Movement.solid_check(grid, bombs), ignored)
 			ignored = Movement.still_overlapping(position, ignored)
+		position = Conveyor.drift(grid, position, delta, Movement.solid_check(grid, bombs), ignored)
+		ignored = Movement.still_overlapping(position, ignored)
 		var cell := ArenaGrid.world_to_cell(position)
 		if intent.drop_bomb and not bombs.has(cell) and own_bombs() < capacity:
 			add_bomb(cell, Tuning.BOMB_FUSE, ME, flame_range)
@@ -101,7 +106,9 @@ class Sim:
 		var expired: Array[Vector2i] = []
 		for bomb_cell: Vector2i in bombs:
 			bombs[bomb_cell][1] = float(bombs[bomb_cell][1]) - delta
-			if float(bombs[bomb_cell][1]) <= 0.0:
+			bombs[bomb_cell][4] = float(bombs[bomb_cell][4]) - delta
+			# A drifting bomb waits for its next cell centre.
+			if float(bombs[bomb_cell][1]) <= 0.0 and float(bombs[bomb_cell][4]) <= 0.0:
 				expired.append(bomb_cell)
 		if not expired.is_empty():
 			var ranges: Dictionary[Vector2i, int] = {}
@@ -109,14 +116,19 @@ class Sim:
 				ranges[bomb_cell] = int(bombs[bomb_cell][0])
 			var result := Explosion.compute(grid, ranges, expired)
 			explosions += 1
+			wet_at_blast = wet_at_blast or grid.is_water(cell)
 			for bomb_cell: Vector2i in result.exploded_bombs:
 				bombs.erase(bomb_cell)
 			for brick: Vector2i in result.destroyed_bricks:
 				grid.set_cell(brick, ArenaGrid.Cell.FLOOR)
 				broken_bricks += 1
+			for tree: Vector2i in result.hit_trees:
+				grid.set_cell(tree, ArenaGrid.Cell.TREE_EMPTY)
+				trees_hit += 1
 			for flame_cell: Vector2i in result.flames:
 				flames[flame_cell] = Tuning.FLAME_LIFETIME
 				power_ups.erase(flame_cell)
+		_drift_bombs()
 		if flames.has(cell):
 			alive = false
 			if not burnt_visits.has(cell):
@@ -125,11 +137,40 @@ class Sim:
 			power_ups.erase(cell)
 			picked += 1
 
+	## Bombs resting on water move on to the next cell, like the match host does.
+	func _drift_bombs() -> void:
+		var is_bomb := func(target: Vector2i) -> bool: return bombs.has(target)
+		for bomb_cell: Vector2i in bombs.keys():
+			var info: Array = bombs[bomb_cell]
+			if float(info[4]) > 0.0 or float(info[1]) <= 0.0:
+				continue
+			var next := Conveyor.next_cell(grid, bomb_cell, is_bomb)
+			if next == bomb_cell:
+				continue
+			bombs.erase(bomb_cell)
+			info[4] = 1.0 / Conveyor.SPEED
+			bombs[next] = info
+			ignored.erase(bomb_cell)
+			if Movement.overlapping_cells(position).has(next):
+				ignored.append(next)
+
 	func run(seconds: float) -> void:
 		var elapsed := 0.0
 		while elapsed < seconds and alive:
 			step(DT)
 			elapsed += DT
+
+
+## Border walls only, with the River map's water loop.
+func _river_arena() -> ArenaGrid:
+	var grid := _closed_arena([])
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.FLOOR)
+	var loop := MapGen.river_cells()
+	for index: int in loop.size():
+		grid.set_flow(loop[index], loop[(index + 1) % loop.size()] - loop[index])
+	return grid
 
 
 func _sim(grid: ArenaGrid, cell: Vector2i) -> Sim:
@@ -305,3 +346,93 @@ func test_easy_reacts_slower_than_hard() -> void:
 		easy += _reaction_time(BotBrain.Level.EASY, seed_value)
 		hard += _reaction_time(BotBrain.Level.HARD, seed_value)
 	check(easy > hard * 2.0, "Easy %.2f s vs Hard %.2f s (sum of 20)" % [easy, hard])
+
+
+## The bot dropped a bomb while a little off its cell centre: the own bomb rule refuses
+## moves back toward the bomb centre, so the near escape (left, then down) is closed.
+func _escape_offset_bomb(offset: float) -> void:
+	var cells: Array[Vector2i] = [Vector2i(2, 2)]
+	for x: int in range(1, 8):
+		cells.append(Vector2i(x, 1))
+	var sim := _sim(_closed_arena(cells), Vector2i(3, 1))
+	sim.position.x += offset
+	sim.add_bomb(Vector2i(3, 1), Tuning.BOMB_FUSE, ME)
+	sim.ignored.append(Vector2i(3, 1))
+	var safe_after := INF
+	var elapsed := 0.0
+	while elapsed < Tuning.BOMB_FUSE + 1.0 and sim.alive:
+		sim.step(DT)
+		elapsed += DT
+		var cell := ArenaGrid.world_to_cell(sim.position)
+		if safe_after == INF and (cell.x >= 6 or cell.y == 2):
+			safe_after = elapsed
+	check(sim.explosions >= 1, "offset %.1f: the bomb exploded" % offset)
+	check(sim.alive, "offset %.1f: the bot escaped" % offset)
+	check(safe_after < 2.5, "offset %.1f: out of the blast in %.2f s" % [offset, safe_after])
+
+
+func test_escapes_own_bomb_when_offset() -> void:
+	_escape_offset_bomb(10.0)
+	_escape_offset_bomb(0.3)
+
+
+func test_danger_map_follows_drifting_bomb() -> void:
+	var bomb := BotBrain.BombInfo.new()
+	bomb.cell = Vector2i(4, 3)
+	bomb.flame_range = 2
+	bomb.time_left = 3.5
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
+	var danger := BotBrain.danger_map(_river_arena(), bombs, {})
+	# Carried right one cell a second, it blows on the next centre after its fuse: (8, 3) at 4 s.
+	check(danger.has(Vector2i(8, 1)), "blast where the current takes the bomb")
+	check_near(danger.get(Vector2i(8, 1), Vector2.ZERO).x, 4.0, "on the centre after the fuse")
+	check(not danger.has(Vector2i(4, 2)), "no blast where the bomb was dropped")
+
+
+func test_survives_bomb_drifting_toward_it() -> void:
+	var sim := _sim(_river_arena(), Vector2i(8, 1))
+	sim.add_bomb(Vector2i(4, 3), 3.5, 2)
+	var fled := false
+	for frame: int in 15:
+		sim.step(DT)
+		fled = fled or sim.brain.goal() == BotBrain.Goal.ESCAPE
+	check(fled, "saw the danger coming down the river")
+	sim.run(4.5)
+	check(sim.explosions >= 1, "the bomb exploded")
+	check(sim.alive, "the bot left the drifting bomb's blast")
+
+
+func test_leaves_water_ahead_of_drifting_bomb() -> void:
+	# On the river, downstream of a bomb: the current carries both at the same speed.
+	var sim := _sim(_river_arena(), Vector2i(6, 3))
+	sim.add_bomb(Vector2i(4, 3), 3.0, 2, 3)
+	sim.run(1.5)
+	check(not sim.grid.is_water(ArenaGrid.world_to_cell(sim.position)), "off the water")
+	sim.run(2.5)
+	check(sim.explosions >= 1, "the bomb exploded")
+	check(sim.alive, "still alive")
+	check(not sim.wet_at_blast, "not on the water when the bomb blew")
+
+
+func test_bombs_banana_tree() -> void:
+	var grid := _open_arena()
+	grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.TREE)
+	var sim := _sim(grid, Vector2i(1, 1))
+	sim.run(10.0)
+	check(sim.drops >= 1, "dropped a bomb")
+	check_eq(sim.trees_hit, 1, "shook the banana tree")
+	check(sim.alive, "still alive")
+
+
+func test_river_maps_without_dying() -> void:
+	for seed_value: int in [1, 2, 3]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value
+		var sim := _sim(MapGen.generate(MapGen.Kind.RIVER, rng), ArenaGrid.spawn_cells()[0])
+		if seed_value == 3:
+			sim.brain = BotBrain.new(BotBrain.Level.HARD)
+			sim.brain.set_seed(seed_value)
+		sim.capacity = 2
+		sim.run(15.0)
+		check(sim.alive, "River map %d: alone for 15 s without dying" % seed_value)
+		check(sim.drops >= 2, "River map %d: played (%d bombs)" % [seed_value, sim.drops])

@@ -2,7 +2,8 @@ class_name TouchControls
 extends Control
 ## On-screen controls for touch screens: a fixed D-pad cross at the bottom left and
 ## a big bomb button at the bottom right. They press and release the InputMap
-## actions (move_*, drop_bomb), so the match reads them exactly like keys.
+## actions (move_*, drop_bomb), so the match reads them exactly like keys. While an
+## item is held, the bomb button shows it and its uses (see [method set_item]).
 ##
 ## D-pad: a touch anywhere in the left part of the screen gives directions by its
 ## angle from the cross centre (not only on the drawn arms). Inside a
@@ -45,6 +46,8 @@ const RING := Color(1.0, 0.97, 0.88, 0.6)
 const ARROW := Color(1.0, 0.97, 0.88, 0.75)
 const PRESSED_FILL := Color(0.96, 0.58, 0.13, 0.62)
 const BOMB_FILL := Color(0.03, 0.1, 0.05, 0.45)
+const USES_FILL := Color(0.85, 0.2, 0.1, 0.95)
+const USES_RADIUS := 22.0
 
 ## False while the local player cannot play (dead, round over, leave dialog open).
 var active := true:
@@ -54,6 +57,9 @@ var _pad_index := -1
 ## Held directions: x and y each in -1..1 (both non-zero on a diagonal).
 var _direction := Vector2i.ZERO
 var _bomb_index := -1
+## Held item icon shown on the bomb button (null: the bomb), and its uses left.
+var _item_icon: Texture2D
+var _item_uses := 0
 
 
 ## True on touch screens, or when the dev flag --touch is given.
@@ -101,6 +107,15 @@ func set_active(value: bool) -> void:
 	if not active:
 		release_all()
 	modulate.a = 1.0 if active else INACTIVE_ALPHA
+
+
+## Shows [param icon] on the bomb button with [param uses] (null: back to the bomb).
+func set_item(icon: Texture2D, uses: int) -> void:
+	if icon == _item_icon and uses == _item_uses:
+		return
+	_item_icon = icon
+	_item_uses = uses
+	queue_redraw()
 
 
 ## Releases every action held by the controls and forgets the touches.
@@ -214,7 +229,17 @@ func _draw() -> void:
 	draw_circle(centre, BOMB_RADIUS, RING, false, 4.0, true)
 	var icon_size := BOMB_RADIUS * (1.15 if bomb_pressed else 1.3)
 	var icon_rect := Rect2(centre - Vector2.ONE * icon_size / 2.0, Vector2.ONE * icon_size)
-	draw_texture_rect(BOMB_TEXTURE, icon_rect, false, Color(1, 1, 1, 0.9))
+	draw_texture_rect(BOMB_TEXTURE if _item_icon == null else _item_icon, icon_rect, false, Color(1, 1, 1, 0.9))
+	if _item_icon != null:
+		var badge := centre + Vector2.ONE * BOMB_RADIUS * 0.62
+		draw_circle(badge, USES_RADIUS, USES_FILL)
+		draw_circle(badge, USES_RADIUS, RING, false, 3.0, true)
+		var font := get_theme_default_font()
+		var font_size := 30
+		var text := str(_item_uses)
+		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		var baseline := badge + Vector2(-text_size.x / 2.0, font.get_ascent(font_size) - text_size.y / 2.0)
+		draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
 
 
 func _draw_dpad(centre: Vector2) -> void:

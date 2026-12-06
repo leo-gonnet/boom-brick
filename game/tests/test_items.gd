@@ -1,0 +1,165 @@
+extends "res://tests/test_case.gd"
+## Item rules: banana peel flight, mines, hammer.
+
+const C := ArenaGrid.CELL_SIZE
+
+
+static func _open_grid() -> ArenaGrid:
+	var grid := ArenaGrid.new()
+	for y: int in ArenaGrid.HEIGHT:
+		for x: int in ArenaGrid.WIDTH:
+			if x == 0 or y == 0 or x == ArenaGrid.WIDTH - 1 or y == ArenaGrid.HEIGHT - 1:
+				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.WALL)
+	return grid
+
+
+func _trace(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bombs: Dictionary = {},
+		players: Dictionary[int, Vector2] = {}) -> Items.PeelHit:
+	return Items.trace_peel(grid, Items.peel_start(cell), direction, 100.0 * C, bombs, players, cell)
+
+
+func test_peel_stops_at_wall() -> void:
+	var grid := _open_grid()
+	var hit := _trace(grid, Vector2i(1, 1), Vector2i.RIGHT)
+	check(hit.blocked and hit.victim == 0, "border wall stops it")
+	# From the centre of (1, 1) to its front touching x = 12 * C.
+	check_near(hit.travelled, 12 * C - Items.PEEL_RADIUS - 1.5 * C, "stops at the wall face", Items.PEEL_STEP)
+
+
+func test_peel_stops_at_brick_and_bomb() -> void:
+	var grid := _open_grid()
+	grid.set_cell(Vector2i(5, 3), ArenaGrid.Cell.BRICK)
+	var hit := _trace(grid, Vector2i(2, 3), Vector2i.RIGHT)
+	check(hit.blocked, "brick stops it")
+	check(hit.travelled < 3 * C, "before the brick cell")
+	var bombs := {Vector2i(2, 5): true}
+	hit = _trace(grid, Vector2i(2, 2), Vector2i.DOWN, bombs)
+	check(hit.blocked, "bomb stops it")
+	check(hit.travelled < 3 * C - Items.PEEL_RADIUS, "before the bomb cell")
+
+
+func test_peel_ignores_its_start_cell() -> void:
+	var grid := _open_grid()
+	var bombs := {Vector2i(3, 3): true}
+	var hit := _trace(grid, Vector2i(3, 3), Vector2i.LEFT, bombs)
+	check(hit.blocked and hit.travelled > C, "the thrower's own bomb does not stop it")
+
+
+func test_peel_hits_first_player() -> void:
+	var grid := _open_grid()
+	var players: Dictionary[int, Vector2] = {
+		7: ArenaGrid.cell_to_world(Vector2i(8, 4)),
+		-2: ArenaGrid.cell_to_world(Vector2i(6, 4)),
+	}
+	var hit := _trace(grid, Vector2i(2, 4), Vector2i.RIGHT, {}, players)
+	check_eq(hit.victim, -2, "nearest player on the line is hit")
+	check(not hit.blocked, "not a wall hit")
+	check(hit.travelled < 4 * C, "hit before reaching the player's centre")
+
+
+func test_peel_player_before_wall() -> void:
+	var grid := _open_grid()
+	grid.set_cell(Vector2i(6, 4), ArenaGrid.Cell.ROCK)
+	var players: Dictionary[int, Vector2] = {3: ArenaGrid.cell_to_world(Vector2i(7, 4))}
+	var hit := _trace(grid, Vector2i(2, 4), Vector2i.RIGHT, {}, players)
+	check(hit.blocked and hit.victim == 0, "a player behind a rock is safe")
+	players[3] = ArenaGrid.cell_to_world(Vector2i(5, 4))
+	hit = _trace(grid, Vector2i(2, 4), Vector2i.RIGHT, {}, players)
+	check_eq(hit.victim, 3, "a player before the rock is hit")
+
+
+func test_peel_misses_other_lanes_and_players_behind() -> void:
+	var grid := _open_grid()
+	var players: Dictionary[int, Vector2] = {
+		4: ArenaGrid.cell_to_world(Vector2i(6, 5)),
+		5: ArenaGrid.cell_to_world(Vector2i(2, 4)) - Vector2(0.4 * C, 0.0),
+	}
+	var hit := _trace(grid, Vector2i(3, 4), Vector2i.RIGHT, {}, players)
+	check(hit.blocked and hit.victim == 0, "next lane and behind: missed")
+	players[4] = ArenaGrid.cell_to_world(Vector2i(6, 4)) + Vector2(0.0, 0.45 * C)
+	hit = _trace(grid, Vector2i(3, 4), Vector2i.RIGHT, {}, players)
+	check_eq(hit.victim, 4, "half in the lane: hit by proximity")
+
+
+func test_peel_step_by_step() -> void:
+	var grid := _open_grid()
+	var players: Dictionary[int, Vector2] = {2: ArenaGrid.cell_to_world(Vector2i(1, 7))}
+	var start := Vector2i(1, 2)
+	var position := Items.peel_start(start)
+	var frames := 0
+	var hit := Items.PeelHit.new()
+	while not hit.is_over() and frames < 100:
+		hit = Items.trace_peel(grid, position, Vector2i.DOWN, Items.PEEL_SPEED_PIXELS / 60.0, {}, players, start)
+		position += Vector2.DOWN * hit.travelled
+		frames += 1
+	check_eq(hit.victim, 2, "hit after several frames")
+	check(frames > 20 and frames < 40, "about 4 cells at 9 cells/s: ~27 frames (got %d)" % frames)
+
+
+func test_mine_arms_when_owner_leaves() -> void:
+	var mine := Items.Mine.new()
+	mine.cell = Vector2i(3, 3)
+	var none: Array[Vector2i] = []
+	var on_it: Array[Vector2i] = [Vector2i(3, 3)]
+	check(not mine.update(Vector2i(3, 3), on_it), "owner on it: not armed, no blast")
+	check(not mine.armed, "still disarmed")
+	check(not mine.update(Vector2i(4, 3), none), "owner left: armed, nobody on it")
+	check(mine.armed, "armed")
+	check(mine.update(Vector2i(4, 3), on_it), "someone steps on it: blast")
+	check(mine.update(Vector2i(3, 3), on_it), "the owner coming back sets it off too")
+
+
+func test_mine_arms_when_owner_gone() -> void:
+	var mine := Items.Mine.new()
+	mine.cell = Vector2i(5, 5)
+	var other: Array[Vector2i] = [Vector2i(5, 5)]
+	check(mine.update(Items.NO_CELL, other), "dead owner: armed at once, triggered by another")
+
+
+func test_can_bury() -> void:
+	var grid := _open_grid()
+	grid.set_flow(Vector2i(4, 4), Vector2i.RIGHT)
+	var cell := Vector2i(2, 2)
+	check(Items.can_bury(grid, cell, {}, {}, {}), "plain floor")
+	check(not Items.can_bury(grid, Vector2i(4, 4), {}, {}, {}), "not on water")
+	check(not Items.can_bury(grid, cell, {cell: true}, {}, {}), "not on a bomb")
+	check(not Items.can_bury(grid, cell, {}, {cell: true}, {}), "not on a mine")
+	check(not Items.can_bury(grid, cell, {}, {}, {cell: 0.3}), "not in a flame")
+	check(not Items.can_bury(grid, Vector2i(0, 2), {}, {}, {}), "not in a wall")
+
+
+func test_mine_explodes_like_a_bomb() -> void:
+	var grid := _open_grid()
+	grid.set_cell(Vector2i(5, 2), ArenaGrid.Cell.BRICK)
+	var ranges: Dictionary[Vector2i, int] = {Vector2i(2, 2): 3, Vector2i(2, 4): 1}
+	var result := Explosion.compute(grid, ranges, [Vector2i(2, 2)])
+	check_eq(result.exploded_bombs.size(), 2, "chain to the bomb below")
+	check(result.destroyed_bricks.has(Vector2i(5, 2)), "brick in range destroyed")
+
+
+func test_hammer_target_and_smash() -> void:
+	var grid := _open_grid()
+	grid.set_cell(Vector2i(3, 2), ArenaGrid.Cell.BRICK)
+	grid.set_cell(Vector2i(2, 3), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(1, 2), ArenaGrid.Cell.TREE_EMPTY)
+	var me := Vector2i(2, 2)
+	check_eq(Items.hammer_target(me, Vector2i.RIGHT), Vector2i(3, 2), "cell in front")
+	check_eq(Items.hammer_smash(grid, Vector2i(3, 2)), Items.Smash.BREAK_BRICK, "brick breaks")
+	check_eq(Items.hammer_smash(grid, Vector2i(2, 3)), Items.Smash.CLEAR_BLOCK, "rock cleared")
+	check_eq(Items.hammer_smash(grid, Vector2i(1, 2)), Items.Smash.CLEAR_BLOCK, "empty tree cleared")
+	grid.set_cell(Vector2i(1, 2), ArenaGrid.Cell.TREE)
+	check_eq(Items.hammer_smash(grid, Vector2i(1, 2)), Items.Smash.CLEAR_BLOCK, "tree cleared")
+	check_eq(Items.hammer_smash(grid, Vector2i(2, 1)), Items.Smash.NOTHING, "floor: nothing")
+	check_eq(Items.hammer_smash(grid, Vector2i(2, 0)), Items.Smash.NOTHING, "border wall: nothing")
+
+
+func test_hammer_victims() -> void:
+	var target := Vector2i(4, 4)
+	var players: Dictionary[int, Vector2] = {
+		2: ArenaGrid.cell_to_world(target) + Vector2(0.4 * C, 0.0),
+		3: ArenaGrid.cell_to_world(target) + Vector2(0.6 * C, 0.0),
+		-1: ArenaGrid.cell_to_world(target),
+	}
+	var victims := Items.hammer_victims(target, players)
+	victims.sort()
+	check_eq(victims, [-1, 2] as Array[int], "only centres in the target cell")

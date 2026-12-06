@@ -3,16 +3,19 @@ extends SceneTree
 ## Run: cd game && godot --headless -s tests/run_tests.gd
 
 const TestCase := preload("res://tests/test_case.gd")
-const SUITES: Array[GDScript] = [
-	preload("res://tests/test_arena_grid.gd"),
-	preload("res://tests/test_bot_brain.gd"),
-	preload("res://tests/test_bomb_slide.gd"),
-	preload("res://tests/test_conveyor.gd"),
-	preload("res://tests/test_explosion.gd"),
-	preload("res://tests/test_map_gen.gd"),
-	preload("res://tests/test_movement.gd"),
-	preload("res://tests/test_power_ups.gd"),
-	preload("res://tests/test_touch_controls.gd"),
+## Loaded at run time, not preloaded: a suite that fails to compile must fail the run
+## instead of silently dropping its tests.
+const SUITES: Array[String] = [
+	"res://tests/test_arena_grid.gd",
+	"res://tests/test_bot_brain.gd",
+	"res://tests/test_bomb_slide.gd",
+	"res://tests/test_conveyor.gd",
+	"res://tests/test_explosion.gd",
+	"res://tests/test_items.gd",
+	"res://tests/test_map_gen.gd",
+	"res://tests/test_movement.gd",
+	"res://tests/test_power_ups.gd",
+	"res://tests/test_touch_controls.gd",
 ]
 
 
@@ -24,7 +27,12 @@ func _initialize() -> void:
 func _run_all() -> void:
 	var passed := 0
 	var failed := 0
-	for script: GDScript in SUITES:
+	for path: String in SUITES:
+		var script := load(path) as GDScript
+		if script == null or not script.can_instantiate():
+			failed += 1
+			print("FAIL %s: does not compile" % path.get_file())
+			continue
 		for method: Dictionary in script.get_script_method_list():
 			var method_name: String = method["name"]
 			if not method_name.begins_with("test_"):

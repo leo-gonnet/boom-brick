@@ -80,17 +80,39 @@ game loop, cleanly built. Anything not listed here is out of scope (see "Later")
 
 ### Power-ups
 - A destroyed brick drops a power-up with **30 %** probability (decided by the host).
-- Five kinds, with drop weights: **Bomb+** 30 (capacity +1), **Flame+** 30 (range +1),
-  **Boots** 20 (speed +0.3, max 4), **Glove** 10 (push bombs), **Skateboard** 10
-  (speed +1.3, not cumulative with Boots). A second Glove or Skateboard does nothing.
-- The HUD shows bombs, range and Boots counts, plus Glove and Skateboard icons
-  (dimmed until owned).
+- Eight kinds, with drop weights: **Bomb+** 26 (capacity +1), **Flame+** 26 (range +1),
+  **Boots** 16 (speed +0.3, max 4), **Glove** 8 (push bombs), **Skateboard** 6
+  (speed +1.3, not cumulative with Boots), **Banana** 6, **Mine** 6, **Hammer** 6 (items,
+  below). A second Glove or Skateboard does nothing. Banana trees pop any kind.
+- The HUD shows bombs, range and Boots counts, Glove and Skateboard icons
+  (dimmed until owned), and the held item with its uses.
 - Picked up by walking onto the cell.
+
+### Items (consumables)
+- One **held item** at most, with uses: Banana 1, Mine 1, Hammer 2. A new item replaces
+  it (full uses). Rounds start empty.
+- While an item is held, the bomb button / key **uses it** instead of dropping a bomb.
+  The touch bomb button shows the item and its uses.
+- A small icon of the held item (with uses when > 1) sits by every monkey's head.
+- **Banana**: eat for **0.35 s** (frozen), then throw the peel forward at **9 cells/s**.
+  A wall, brick, rock, tree or bomb stops it. The first other player it reaches
+  (centre cell, or centre within 0.6 cell and not behind it) is **confused 3 s**:
+  speed **0.5 cells/s** whatever the gear, stars over the head.
+- **Mine**: buries a bomb in the player's cell (no bomb, mine, flame or water there),
+  with the owner's flame range. Only the owner sees it (faint mound). It arms once the
+  owner's centre leaves the cell; armed, any player's centre on it sets it off. A flame
+  also sets it off. It never blocks and does not count against bomb capacity.
+- **Hammer**: wind up **0.6 s** (frozen), then smash the cell in front: brick broken
+  (may drop a power-up), rock or tree removed, walls and bombs untouched, a player whose
+  centre is on that cell dies.
+- Death and round end stop eating, wind-up, confusion and flying peels.
+- Bots pick items up but do not use them yet (they still drop bombs).
+- Rules: `rules/items.gd` (`Items`); slot and confusion in `PlayerStats`.
 
 ### Tuning
 All tuning values live in **one place**: `game/rules/tuning.gd` (`Tuning` constants:
 speeds, Boots step and cap, Skateboard bonus, capacity, range, fuse, flame lifetime,
-slide speed, drop chance and weights, corner assist, turn buffer). Rules and match read
+slide speed, drop chance and weights, item uses and timings, corner assist, turn buffer). Rules and match read
 them from there. Check after a change: a bot must still escape its own bomb (3 cells at
 base speed = 1.5 s < 4.0 s fuse). Map tuning there too: rock count, brick ratio, banana
 trees, tree regrow time, river speed.
@@ -124,7 +146,8 @@ Controls, touch (shown on touch screens, or with the dev flag `--touch`):
   between two arms holds **both** directions (diagonal). Small dead zone at the centre.
   Sliding the thumb switches direction at once (no hysteresis).
 - A big **bomb button** at the bottom right (192 px wide, 140 px hit radius). A short
-  vibration (30 ms) confirms each own bomb on phones.
+  vibration (30 ms) confirms each own bomb on phones. It shows the held item instead
+  of the bomb, with a uses badge.
 - A *Pause* button in the HUD replaces the Esc hint. The Android back button = Escape.
 - Every held action is released on death, round end, leave dialog and focus loss.
 
@@ -158,6 +181,11 @@ Input goes through the InputMap actions `move_up`, `move_down`, `move_left`,
     every peer animates it from the host's start message), explosions, brick destruction,
     power-up spawn and pickup, player stats, deaths, scores, round and match flow.
   - The host decides deaths from the latest known positions.
+  - **Items**: the client asks (its cell + facing); the host checks, spends the use and
+    tells everyone; the user's peer freezes it during eating / wind-up. The host flies
+    the peel, picks the victim and confusion; the confused player's own peer slows it.
+    The host keeps mines secret: only the owner gets the mine's cell, others learn it
+    from the explosion.
   - **Bots** run on the host: a `BotBrain` (rules/bot_brain.gd) per bot turns a snapshot
     of the round into a move, a bomb drop or a push, applied with the same rules and
     host checks as a human's. The host streams all bot positions to the clients (~30 Hz).
@@ -257,5 +285,5 @@ Full reference: the doc comment at the top of `autoload/net.gd`.
 
 ## Later (not V1)
 Sounds and music, shrinking-arena sudden death,
-more power-ups and weapons (mines, dynamite…), themes and map variety,
+bots using items, more weapons (dynamite…), themes and map variety,
 online play, settings screen, animations polish.

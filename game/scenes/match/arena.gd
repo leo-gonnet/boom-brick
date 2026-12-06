@@ -3,7 +3,8 @@ extends Node2D
 ## Arena display: holds the round's [ArenaGrid] and draws it with two
 ## [TileMapLayer]s (checkered floor, then blocks), with animated water between them.
 ## The tile set is built in code from the cell sprites. [method destroy_brick] removes
-## a brick with a small break effect; [method set_tree] shows a tree shaken or regrown.
+## a brick with a small break effect; [method set_tree] shows a tree shaken or regrown;
+## [method clear_block] smashes a rock or tree (hammer).
 
 enum Tile { FLOOR, FLOOR_ALT, BORDER, WALL, BRICK, ROCK, TREE, TREE_EMPTY }
 
@@ -43,6 +44,8 @@ const WATER_FPS := 6.0
 const WATER_FALLBACK_COLOR := Color(0.25, 0.6, 0.9, 0.8)
 const BRICK_DEBRIS_COLOR := Color(0.78, 0.47, 0.2)
 const BANANA_COLOR := Color(1.0, 0.87, 0.2)
+const ROCK_DEBRIS_COLOR := Color(0.6, 0.6, 0.62)
+const TREE_DEBRIS_COLOR := Color(0.3, 0.62, 0.2)
 ## Size of the whole arena in world units.
 const PIXEL_SIZE := Vector2(ArenaGrid.WIDTH, ArenaGrid.HEIGHT) * ArenaGrid.CELL_SIZE
 
@@ -129,6 +132,16 @@ func destroy_brick(cell: Vector2i) -> void:
 	tween.tween_property(shard, "modulate:a", 0.0, 0.3)
 	tween.chain().tween_callback(shard.queue_free)
 	_burst(cell, BRICK_DEBRIS_COLOR, 10)
+
+
+## Turns a rock or banana tree into floor, with debris.
+func clear_block(cell: Vector2i) -> void:
+	var kind := grid.get_cell(cell)
+	if kind != ArenaGrid.Cell.ROCK and kind != ArenaGrid.Cell.TREE and kind != ArenaGrid.Cell.TREE_EMPTY:
+		return
+	grid.set_cell(cell, ArenaGrid.Cell.FLOOR)
+	_blocks.erase_cell(cell)
+	_burst(cell, ROCK_DEBRIS_COLOR if kind == ArenaGrid.Cell.ROCK else TREE_DEBRIS_COLOR, 12)
 
 
 func _burst(cell: Vector2i, color: Color, amount: int) -> void:

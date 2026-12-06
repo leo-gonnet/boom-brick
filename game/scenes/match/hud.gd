@@ -1,6 +1,6 @@
 class_name Hud
 extends Control
-## Match HUD: player list (badge, name, score stars, dead look), local stats,
+## Match HUD: player list (badge, name, score stars, dead look), local stats and held item,
 ## countdown and round banners over the arena, scoreboard, leave confirmation,
 ## and the touch controls (with a Pause button instead of the Esc hint).
 ## Display only: the match script calls the methods below.
@@ -27,6 +27,8 @@ var _row_stars: Dictionary[int, ScorePips] = {}
 var _row_crosses: Dictionary[int, CrossMark] = {}
 var _stat_labels: Array[Label] = []
 var _gear_icons: Dictionary[PowerUp.Kind, TextureRect] = {}
+var _item_icon: TextureRect
+var _item_label: Label
 var _banner_tween: Tween
 ## Whether the local player may use the touch controls (the leave dialog also blocks them).
 var _controls_wanted := false
@@ -73,6 +75,14 @@ func _ready() -> void:
 		gear_row.add_child(picture)
 		_gear_icons[kind] = picture
 	_stats_list.add_child(gear_row)
+	var item_row := HBoxContainer.new()
+	item_row.add_theme_constant_override("separation", 8)
+	_item_icon = _make_stat_icon(PowerUp.Kind.BANANA)
+	item_row.add_child(_item_icon)
+	_item_label = Label.new()
+	_item_label.add_theme_font_size_override("font_size", 26)
+	item_row.add_child(_item_label)
+	_stats_list.add_child(item_row)
 	_big_label.hide()
 	_scoreboard.hide()
 	_leave_dialog.hide()
@@ -156,6 +166,13 @@ func set_local_stats(stats: PlayerStats) -> void:
 	_stat_labels[2].text = "x%d" % (stats.speed_bonuses + 1)
 	_gear_icons[PowerUp.Kind.GLOVE].modulate = Color.WHITE if stats.glove else GEAR_MISSING
 	_gear_icons[PowerUp.Kind.SKATE].modulate = Color.WHITE if stats.skate else GEAR_MISSING
+	var icon: Texture2D = PowerUpItem.icon(stats.item) if stats.has_item() else null
+	# An empty slot keeps its place, so the panel does not jump.
+	_item_icon.modulate.a = 1.0 if icon != null else 0.0
+	if icon != null:
+		_item_icon.texture = icon
+	_item_label.text = "x%d" % stats.item_uses if icon != null else ""
+	_touch_controls.set_item(icon, stats.item_uses)
 
 
 ## Big centred text over the arena with a pop. Empty text hides it.

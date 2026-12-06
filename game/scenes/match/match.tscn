@@ -40,12 +40,16 @@ script = ExtResource("3_arena")
 
 [node name="PowerUps" type="Node2D" parent="View/World"]
 
+[node name="Mines" type="Node2D" parent="View/World"]
+
 [node name="Bombs" type="Node2D" parent="View/World"]
 
 [node name="Flames" type="Node2D" parent="View/World"]
 
 [node name="Players" type="Node2D" parent="View/World"]
 y_sort_enabled = true
+
+[node name="Peels" type="Node2D" parent="View/World"]
 
 [node name="Hud" parent="." instance=ExtResource("4_hud")]
 layout_mode = 1

@@ -1,5 +1,5 @@
 extends "res://tests/test_case.gd"
-## Power-up drop roll and player stats.
+## Power-up drop roll, player stats and the held item slot.
 
 
 func test_roll_chance() -> void:
@@ -15,15 +15,18 @@ func test_roll_chance() -> void:
 			counts[kind] = counts.get(kind, 0) + 1
 	check_near(float(drops) / total, PowerUp.DROP_CHANCE, "drop rate", 0.02)
 	var expected: Dictionary[PowerUp.Kind, float] = {
-		PowerUp.Kind.BOMB: 0.3,
-		PowerUp.Kind.FLAME: 0.3,
-		PowerUp.Kind.SPEED: 0.2,
-		PowerUp.Kind.GLOVE: 0.1,
-		PowerUp.Kind.SKATE: 0.1,
+		PowerUp.Kind.BOMB: 0.26,
+		PowerUp.Kind.FLAME: 0.26,
+		PowerUp.Kind.SPEED: 0.16,
+		PowerUp.Kind.GLOVE: 0.08,
+		PowerUp.Kind.SKATE: 0.06,
+		PowerUp.Kind.BANANA: 0.06,
+		PowerUp.Kind.MINE: 0.06,
+		PowerUp.Kind.HAMMER: 0.06,
 	}
 	for kind: PowerUp.Kind in expected:
 		var kind_count: int = counts.get(kind, 0)
-		check_near(float(kind_count) / drops, expected[kind], "share of kind %d" % kind, 0.03)
+		check_near(float(kind_count) / drops, expected[kind], "share of kind %d" % kind, 0.025)
 	check_eq(counts.size(), expected.size(), "only known kinds drop")
 
 
@@ -93,3 +96,55 @@ func test_boots_then_skate() -> void:
 	check_near(stats.speed(), 3.2, "max boots", 0.0001)
 	check(stats.apply(PowerUp.Kind.SKATE), "skate still picked up with max boots")
 	check_near(stats.speed(), 3.3, "the skate beats max boots", 0.0001)
+
+
+func test_drop_weights() -> void:
+	var total := 0
+	for kind: PowerUp.Kind in PowerUp.WEIGHTS:
+		total += PowerUp.WEIGHTS[kind]
+	check_eq(total, 100, "weights add up to 100")
+	check_eq(PowerUp.WEIGHTS[PowerUp.Kind.BOMB], 26, "Bomb+ weight")
+	check_eq(PowerUp.WEIGHTS[PowerUp.Kind.HAMMER], 6, "Hammer weight")
+	check_near(PowerUp.DROP_CHANCE, 0.3, "drop chance", 0.0001)
+
+
+func test_item_slot_uses() -> void:
+	var stats := PlayerStats.new()
+	check(not stats.has_item(), "empty at start")
+	check_eq(stats.use_item(), PowerUp.Kind.NONE, "nothing to use")
+	check(stats.apply(PowerUp.Kind.HAMMER), "hammer picked")
+	check_eq(stats.item_uses, 2, "hammer: 2 uses")
+	check_eq(stats.use_item(), PowerUp.Kind.HAMMER, "first swing")
+	check(stats.has_item(), "one swing left")
+	check_eq(stats.use_item(), PowerUp.Kind.HAMMER, "second swing")
+	check(not stats.has_item(), "slot empty after the last use")
+	check_eq(stats.item_uses, 0, "no uses left")
+	check(stats.apply(PowerUp.Kind.BANANA), "banana picked")
+	check_eq(stats.item_uses, 1, "banana: 1 use")
+	stats.reset()
+	check(not stats.has_item(), "reset empties the slot")
+
+
+func test_item_slot_replace() -> void:
+	var stats := PlayerStats.new()
+	stats.apply(PowerUp.Kind.HAMMER)
+	stats.use_item()
+	check(stats.apply(PowerUp.Kind.MINE), "mine replaces the hammer")
+	check_eq(stats.item, PowerUp.Kind.MINE, "mine held")
+	check_eq(stats.item_uses, 1, "mine: 1 use")
+	stats.apply(PowerUp.Kind.HAMMER)
+	check_eq(stats.item_uses, 2, "new hammer: full uses")
+	stats.apply(PowerUp.Kind.BOMB)
+	check_eq(stats.item, PowerUp.Kind.HAMMER, "a stat power-up keeps the item")
+	check_eq(stats.bomb_capacity, 2, "and still applies")
+
+
+func test_confusion_overrides_speed() -> void:
+	var stats := PlayerStats.new()
+	stats.apply(PowerUp.Kind.SKATE)
+	for i: int in 4:
+		stats.apply(PowerUp.Kind.SPEED)
+	stats.confused_left = 3.0
+	check_near(stats.speed(), 0.5, "confused: 0.5 cells/s whatever the gear", 0.0001)
+	stats.confused_left = 0.0
+	check_near(stats.speed(), 3.3, "back to normal", 0.0001)

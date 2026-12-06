@@ -4,6 +4,8 @@ extends Control
 ## A slot shows a human, a bot or "none". The host clicks (or taps, or selects and
 ## confirms) a slot without a human to cycle it: Easy, Normal, Hard, none.
 
+## Net's script, to call its static functions without going through the autoload instance.
+const NetScript := preload("res://autoload/net.gd")
 const LEVEL_COLORS := {
 	BotBrain.Level.EASY: Color(0.45, 0.85, 0.45),
 	BotBrain.Level.NORMAL: Color(0.95, 0.8, 0.3),
@@ -95,7 +97,7 @@ func _make_row(color_index: int, peer_id: int) -> Control:
 		var tags: Array[String] = []
 		if Net.is_bot(peer_id):
 			var level := Net.get_bot_level(peer_id)
-			tags.append("Bot · %s" % Net.level_name(level))
+			tags.append("Bot · %s" % NetScript.level_name(level))
 			tag_label.add_theme_color_override("font_color", LEVEL_COLORS[level])
 		if peer_id == Net.HOST_ID:
 			tags.append("Host")
