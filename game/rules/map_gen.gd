@@ -1,9 +1,9 @@
 class_name MapGen
 extends RefCounted
 
-enum Kind { JUNGLE, RIVER }
+enum Kind { JUNGLE, RIVER, CHRISTMAS }
 
-const NAMES: Array[String] = ["Jungle", "River"]
+const NAMES: Array[String] = ["Jungle", "River", "Christmas"]
 const RIVER_RECT := Rect2i(4, 3, 5, 5)
 const RIVER_ROCK_COUNT := Tuning.ROCK_COUNT - 6
 const SPAWN_ZONE := 2
@@ -23,9 +23,10 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 	if kind == Kind.RIVER:
 		_add_river(grid)
 		rocks = RIVER_ROCK_COUNT
-	_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks)
-	_add_blocks(grid, rng, ArenaGrid.Cell.TREE, rng.randi_range(0, Tuning.MAX_BANANA_TREES))
-	_add_bricks(grid, rng)
+	var mirror := kind == Kind.CHRISTMAS
+	_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks, mirror)
+	_add_blocks(grid, rng, ArenaGrid.Cell.TREE, rng.randi_range(0, Tuning.MAX_BANANA_TREES), mirror)
+	_add_bricks(grid, rng, mirror)
 	return grid
 
 
@@ -114,7 +115,12 @@ static func _add_river(grid: ArenaGrid) -> void:
 		grid.set_flow(cells[index], cells[(index + 1) % cells.size()] - cells[index])
 
 
-static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: ArenaGrid.Cell, count: int) -> void:
+static func mirror_cell(cell: Vector2i) -> Vector2i:
+	return Vector2i(ArenaGrid.WIDTH - 1 - cell.x, ArenaGrid.HEIGHT - 1 - cell.y)
+
+
+static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: ArenaGrid.Cell, count: int,
+		mirror: bool) -> void:
 	var banned := {}
 	for cell: Vector2i in rock_free_cells():
 		banned[cell] = true
@@ -131,14 +137,25 @@ static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: Arena
 			break
 		if _open_neighbours(grid, cell) < 2:
 			continue
-		grid.set_cell(cell, kind)
-		if _fits_after(grid, cell):
-			placed += 1
+		var twin := mirror_cell(cell)
+		var cells: Array[Vector2i] = [cell]
+		if mirror and twin != cell:
+			if grid.get_cell(twin) != ArenaGrid.Cell.FLOOR or _open_neighbours(grid, twin) < 2:
+				continue
+			cells.append(twin)
+		for each: Vector2i in cells:
+			grid.set_cell(each, kind)
+		var ok := true
+		for each: Vector2i in cells:
+			ok = ok and _fits_after(grid, each)
+		if ok:
+			placed += cells.size()
 		else:
-			grid.set_cell(cell, ArenaGrid.Cell.FLOOR)
+			for each: Vector2i in cells:
+				grid.set_cell(each, ArenaGrid.Cell.FLOOR)
 
 
-static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator) -> void:
+static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator, mirror: bool) -> void:
 	var safe := {}
 	for cell: Vector2i in ArenaGrid.spawn_safe_cells():
 		safe[cell] = true
@@ -148,6 +165,17 @@ static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator) -> void:
 			var cell := Vector2i(x, y)
 			if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell) and not safe.has(cell):
 				candidates.append(cell)
+	if mirror:
+		var half: Array[Vector2i] = []
+		for cell: Vector2i in candidates:
+			var twin := mirror_cell(cell)
+			if cell.y * ArenaGrid.WIDTH + cell.x <= twin.y * ArenaGrid.WIDTH + twin.x:
+				half.append(cell)
+		_shuffle(half, rng)
+		for index: int in roundi(Tuning.BRICK_RATIO * half.size()):
+			grid.set_cell(half[index], ArenaGrid.Cell.BRICK)
+			grid.set_cell(mirror_cell(half[index]), ArenaGrid.Cell.BRICK)
+		return
 	_shuffle(candidates, rng)
 	for index: int in roundi(Tuning.BRICK_RATIO * candidates.size()):
 		grid.set_cell(candidates[index], ArenaGrid.Cell.BRICK)

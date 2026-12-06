@@ -1217,6 +1217,291 @@ def draw_rock():
     return down(img)
 
 
+XMAS = {
+    "snow": "#EAF3FB",
+    "snow_alt": "#E0ECF8",
+    "snow_white": "#FFFFFF",
+    "snow_shade": "#BFD3EA",
+    "ice": "#7FB4DC",
+    "ice_light": "#B5DBF3",
+    "ice_dark": "#4E86B8",
+    "ice_deep": "#33608C",
+    "fir": "#2F9460",
+    "fir_dark": "#1E6B47",
+    "fir_light": "#52BC82",
+    "gold": "#FFC93C",
+    "gold_dark": "#D9971A",
+    "red": "#E5484D",
+    "red_dark": "#A92B3B",
+    "blue": "#4C8DF0",
+    "blue_dark": "#2B5BB5",
+    "green": "#2FB36D",
+    "green_dark": "#1B7A4A",
+    "purple": "#9A63E0",
+    "purple_dark": "#6A3DAE",
+}
+
+
+def draw_snow_floor(base, seed):
+    img = Image.new("RGBA", (HI, HI), rgba(base))
+    rnd = random.Random(seed)
+    d = ImageDraw.Draw(img)
+    drift, dd = mask((HI, HI))
+    for _ in range(5):
+        x, y, r = rnd.randint(10, 118), rnd.randint(10, 118), rnd.randint(10, 20)
+        dd.ellipse((x - r, y - r * 0.6, x + r, y + r * 0.6), fill=255)
+    paint(img, soft(drift, 7), XMAS["snow_white"], 150)
+    dip, pd = mask((HI, HI))
+    for _ in range(3):
+        x, y, r = rnd.randint(14, 114), rnd.randint(14, 114), rnd.randint(8, 14)
+        pd.ellipse((x - r, y - r * 0.5, x + r, y + r * 0.5), fill=255)
+    paint(img, soft(dip, 6), XMAS["snow_shade"], 70)
+    for _ in range(6):
+        x, y = rnd.randint(14, 114), rnd.randint(14, 114)
+        d.ellipse((x - 2, y - 2, x + 2, y + 2), fill=rgba(XMAS["snow_white"]))
+    for _ in range(3):
+        x, y = rnd.randint(16, 112), rnd.randint(16, 112)
+        d.ellipse((x - 2, y - 1, x + 2, y + 2), fill=rgba(XMAS["snow_shade"]))
+    return down(img)
+
+
+def draw_ice_wall():
+    img = new()
+    body, top = block_masks()
+    face = minus(body, top)
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, face, XMAS["ice"])
+    d = ImageDraw.Draw(img)
+    for y in (70, 96):
+        d.line((12, y, 116, y), fill=rgba(XMAS["ice_dark"]), width=4)
+    for x in (40, 88):
+        d.line((x, 47, x, 70), fill=rgba(XMAS["ice_dark"]), width=4)
+        d.line((x, 96, x, 118), fill=rgba(XMAS["ice_dark"]), width=4)
+    d.line((64, 70, 64, 96), fill=rgba(XMAS["ice_dark"]), width=4)
+    for y in (52, 76, 102):
+        d.line((14, y, 114, y), fill=rgba(XMAS["ice_light"]), width=2)
+    snow, sd = mask((HI, HI))
+    sd.rectangle((0, 0, HI, 44), fill=255)
+    for x in range(14, HI, 22):
+        sd.ellipse((x - 11, 34, x + 11, 58 + (x // 22 % 2) * 8), fill=255)
+    snow = inter(snow, body)
+    paint(img, inter(dilate(snow, 3), body), XMAS["ice_deep"])
+    paint(img, snow, XMAS["snow_white"])
+    bottom_shade(img, snow, XMAS["snow_shade"], 8, alpha=255, blur=1)
+    bottom_shade(img, body, XMAS["ice_deep"], 12, alpha=150)
+    return down(img)
+
+
+GIFTS = (
+    ("red", "gold"),
+    ("blue", "snow_white"),
+    ("green", "red"),
+    ("purple", "gold"),
+)
+
+
+def draw_gift(body_key, ribbon_key):
+    img = new()
+    body, top = block_masks()
+    col, col_dark = XMAS[body_key], XMAS[body_key + "_dark"]
+    rib = XMAS[ribbon_key]
+    rib_dark = XMAS["gold_dark"] if ribbon_key == "gold" else (XMAS["red_dark"] if ribbon_key == "red" else XMAS["snow_shade"])
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, body, col)
+    paint(img, top, shade(col, 1.3))
+    d = ImageDraw.Draw(img)
+    d.line((8, 44, 120, 44), fill=rgba(col_dark), width=4)
+    for (x0, y0, x1, y1) in ((56, 10, 72, 44), (56, 44, 72, 118)):
+        r, rd = mask((HI, HI))
+        rd.rectangle((x0, y0, x1, y1), fill=255)
+        r = inter(r, body)
+        paint(img, r, rib)
+        paint(img, minus(r, shift(r, 5, 0)), rib_dark)
+    r, rd = mask((HI, HI))
+    rd.rectangle((0, 70, HI, 88), fill=255)
+    r = inter(r, body)
+    paint(img, r, rib)
+    paint(img, minus(r, shift(r, 0, -4)), rib_dark)
+    bow, bd = mask((HI, HI))
+    bd.ellipse((30, 8, 64, 34), fill=255)
+    bd.ellipse((64, 8, 98, 34), fill=255)
+    paint(img, dilate(bow, 4), PAL["ink"])
+    paint(img, bow, rib)
+    hole, hd = mask((HI, HI))
+    hd.ellipse((40, 15, 56, 28), fill=255)
+    hd.ellipse((72, 15, 88, 28), fill=255)
+    paint(img, hole, col_dark)
+    knot, kd = mask((HI, HI))
+    kd.ellipse((54, 14, 74, 34), fill=255)
+    paint(img, dilate(knot, 4), PAL["ink"])
+    paint(img, knot, rib)
+    bottom_shade(img, body, col_dark, 12, alpha=170)
+    top_highlight(img, top, "#FFFFFF", 6, alpha=90)
+    cap, cd = mask((HI, HI))
+    cd.ellipse((82, 40, 114, 56), fill=255)
+    cap = inter(cap, body)
+    paint(img, cap, XMAS["snow_white"])
+    return down(img)
+
+
+def fir_tiers(img, tiers, outline=OUTLINE):
+    """Draw stacked fir tiers (apex_y, base_y, half_width), the lowest last."""
+    for (ya, yb, hw) in tiers:
+        tri, md = mask((HI, HI))
+        md.polygon([(64, ya), (64 + hw, yb - 6), (64 - hw, yb - 6)], fill=255)
+        md.rounded_rectangle((64 - hw, yb - 14, 64 + hw, yb), radius=7, fill=255)
+        paint(img, dilate(tri, outline), PAL["ink"])
+        paint(img, tri, XMAS["fir"])
+        left, ld = mask((HI, HI))
+        ld.polygon([(64, ya), (64, yb), (0, yb)], fill=255)
+        paint(img, inter(left, tri), XMAS["fir_dark"], 150)
+        top_highlight(img, tri, XMAS["fir_light"], 5, alpha=200, blur=1)
+        sn, sd = mask((HI, HI))
+        span = yb - ya
+        sd.polygon([(64, ya), (64 + hw * 0.55, ya + span * 0.55), (64 - hw * 0.55, ya + span * 0.55)], fill=255)
+        sd.ellipse((64 - hw * 0.55, ya + span * 0.42, 64 - hw * 0.1, ya + span * 0.7), fill=255)
+        sd.ellipse((64 + hw * 0.1, ya + span * 0.42, 64 + hw * 0.55, ya + span * 0.7), fill=255)
+        paint(img, inter(sn, tri), XMAS["snow_white"], 235)
+
+
+def bauble(d, x, y, r, col, dark):
+    d.ellipse((x - r - 3, y - r - 3, x + r + 3, y + r + 3), fill=rgba(PAL["ink"]))
+    d.ellipse((x - r, y - r, x + r, y + r), fill=rgba(col))
+    d.ellipse((x - r * 0.6, y - r * 0.1, x + r * 0.8, y + r * 0.9), fill=rgba(dark))
+    d.ellipse((x - r * 0.8, y - r * 0.8, x + r * 0.1, y + r * 0.1), fill=rgba(shade(col, 1.45)))
+
+
+def star(img, cx, cy, r):
+    m, md = mask((HI, HI))
+    md.polygon(star_points(cx, cy, r, -math.pi / 2), fill=255)
+    paint(img, dilate(m, 4), PAL["ink"])
+    paint(img, m, XMAS["gold"])
+    top_highlight(img, m, "#FFF1A8", 4, alpha=255, blur=1)
+
+
+def draw_fir_rock():
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((18, 104, 110, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 70)
+    mound, mdn = mask((HI, HI))
+    mdn.ellipse((22, 100, 106, 124), fill=255)
+    paint(img, dilate(mound, 3), PAL["ink"])
+    paint(img, mound, XMAS["snow_white"])
+    bottom_shade(img, mound, XMAS["snow_shade"], 6, alpha=255, blur=1)
+    trunk, td = mask((HI, HI))
+    td.rectangle((54, 94, 74, 112), fill=255)
+    paint(img, dilate(trunk, 4), PAL["ink"])
+    paint(img, trunk, PAL["trunk_dark"])
+    fir_tiers(img, [(16, 62, 30), (38, 88, 40), (60, 108, 50)])
+    d = ImageDraw.Draw(img)
+    for (x, y, c) in ((70, 56, "red"), (50, 82, "red"), (82, 96, "red")):
+        bauble(d, x, y, 6, XMAS[c], XMAS[c + "_dark"])
+    return down(img)
+
+
+def draw_snowman():
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((14, 104, 114, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 70)
+    d = ImageDraw.Draw(img)
+    d.line((22, 84, 4, 66), fill=rgba(PAL["ink"]), width=12)
+    d.line((106, 84, 124, 66), fill=rgba(PAL["ink"]), width=12)
+    d.line((22, 84, 6, 68), fill=rgba(PAL["trunk_dark"]), width=6)
+    d.line((106, 84, 122, 68), fill=rgba(PAL["trunk_dark"]), width=6)
+    body, bd = mask((HI, HI))
+    bd.ellipse((22, 64, 106, 118), fill=255)
+    bd.ellipse((36, 30, 92, 84), fill=255)
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, body, XMAS["snow_white"])
+    bottom_shade(img, body, XMAS["snow_shade"], 18, alpha=255, blur=4)
+    scarf, sc = mask((HI, HI))
+    sc.rounded_rectangle((36, 70, 92, 84), radius=7, fill=255)
+    sc.rounded_rectangle((72, 78, 86, 106), radius=5, fill=255)
+    paint(img, dilate(scarf, 4), PAL["ink"])
+    paint(img, scarf, XMAS["red"])
+    d.line((42, 77, 86, 77), fill=rgba(XMAS["red_dark"]), width=3)
+    for y in (92, 106):
+        d.ellipse((59, y - 4, 69, y + 6), fill=rgba(PAL["ink"]))
+    hat, hd = mask((HI, HI))
+    hd.rectangle((46, 8, 82, 36), fill=255)
+    hd.rounded_rectangle((36, 30, 92, 42), radius=5, fill=255)
+    paint(img, dilate(hat, 4), PAL["ink"])
+    paint(img, hat, PAL["bomb"])
+    band, bnd = mask((HI, HI))
+    bnd.rectangle((46, 22, 82, 30), fill=255)
+    paint(img, band, XMAS["red"])
+    top_highlight(img, hat, PAL["bomb_light"], 5, alpha=200, blur=1)
+    for x in (53, 75):
+        d.ellipse((x - 4, 47, x + 4, 55), fill=rgba(PAL["ink"]))
+    nose, nd = mask((HI, HI))
+    nd.polygon([(60, 56), (92, 62), (60, 68)], fill=255)
+    paint(img, dilate(nose, 3), PAL["ink"])
+    paint(img, nose, "#FF8C1A")
+    return down(img)
+
+
+def draw_xmas_tree():
+    img = new()
+    ground, gd = mask((HI, HI))
+    gd.ellipse((14, 100, 114, 126), fill=255)
+    paint(img, dilate(ground, 4), PAL["ink"])
+    paint(img, ground, XMAS["snow_white"])
+    bottom_shade(img, ground, XMAS["snow_shade"], 8, alpha=255, blur=1)
+    trunk, td = mask((HI, HI))
+    td.rectangle((54, 96, 74, 114), fill=255)
+    paint(img, dilate(trunk, 4), PAL["ink"])
+    paint(img, trunk, PAL["trunk_dark"])
+    fir_tiers(img, [(14, 52, 28), (34, 76, 42), (56, 100, 54)])
+    return down(img)
+
+
+BAUBLES = (
+    (46, 70, "red"), (82, 66, "gold"), (64, 50, "blue"), (34, 92, "gold"),
+    (62, 88, "purple"), (96, 90, "red"), (52, 30, "gold"), (74, 34, "red"),
+    (50, 108, "blue"), (82, 108, "green"),
+)
+GREY = "#9AA9B8"
+
+
+def mix(c1, c2, t):
+    a, b = rgba(c1), rgba(c2)
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3)) + (255,)
+
+
+def draw_xmas_tree_fruit():
+    """Overlay frames (64 px): 0 bud, 1-3 baubles growing and colouring, 4 ripe with star and gifts, 5 ripe with shine."""
+    stages = [(0, 0.0, 0.0), (4, 0.45, 0.0), (7, 0.7, 0.4), (9, 0.9, 0.75), (10, 1.0, 1.0), (10, 1.0, 1.0)]
+    sheet = Image.new("RGBA", (CELL * len(stages), CELL), (0, 0, 0, 0))
+    for i, (count, size, t) in enumerate(stages):
+        img = new()
+        d = ImageDraw.Draw(img)
+        if count == 0:
+            for (x, y) in ((50, 66), (78, 66), (64, 82)):
+                d.ellipse((x - 6, y - 6, x + 6, y + 6), fill=rgba(PAL["ink"]))
+                d.ellipse((x - 3, y - 3, x + 3, y + 3), fill=rgba(GREY))
+        for (x, y, c) in BAUBLES[:count]:
+            bauble(d, x, y, round(7 * size + 1), mix(GREY, XMAS[c], t), mix(GREY, XMAS[c + "_dark"], t))
+        if i >= 4:
+            star(img, 64, 14, 15)
+            for (gx, gy, c, r) in ((22, 112, "red", "gold"), (104, 114, "blue", "snow_white")):
+                g, gd = mask((HI, HI))
+                gd.rounded_rectangle((gx - 14, gy - 12, gx + 14, gy + 8), radius=3, fill=255)
+                paint(img, dilate(g, 3), PAL["ink"])
+                paint(img, g, XMAS[c])
+                rb, rbd = mask((HI, HI))
+                rbd.rectangle((gx - 3, gy - 12, gx + 3, gy + 8), fill=255)
+                paint(img, inter(rb, g), XMAS[r])
+        if i == 5:
+            for (x, y, r) in ((34, 56, 9), (94, 54, 8), (64, 100, 8), (60, 12, 10)):
+                d.polygon([(x, y - r), (x + r * 0.3, y - r * 0.3), (x + r, y), (x + r * 0.3, y + r * 0.3),
+                           (x, y + r), (x - r * 0.3, y + r * 0.3), (x - r, y), (x - r * 0.3, y - r * 0.3)],
+                          fill=rgba("#FFFFFF"))
+        sheet.paste(down(img), (i * CELL, 0))
+    return sheet
+
+
 PAD = 40
 WBAND = (22, 106)
 WATER_RHOS = ((14, 0), (42, 64), (70, 0))      # foam lines: (distance from inner bank, phase)
@@ -1813,6 +2098,15 @@ def main():
     save(draw_banana_tree(False, base=True), "banana_tree_base.png")
     save(draw_banana_tree_fruit(), "banana_tree_fruit.png")
     save(draw_rock(), "rock.png")
+    save(draw_snow_floor(XMAS["snow"], 11), "xmas_floor.png")
+    save(draw_snow_floor(XMAS["snow_alt"], 12), "xmas_floor_alt.png")
+    save(draw_ice_wall(), "xmas_border.png")
+    for index, (body_key, ribbon_key) in enumerate(GIFTS):
+        save(draw_gift(body_key, ribbon_key), f"xmas_brick_{index}.png")
+    save(draw_fir_rock(), "xmas_rock_0.png")
+    save(draw_snowman(), "xmas_rock_1.png")
+    save(draw_xmas_tree(), "xmas_tree_base.png")
+    save(draw_xmas_tree_fruit(), "xmas_tree_fruit.png")
     save(draw_water("h"), "water_h.png")
     save(draw_water("v"), "water_v.png")
     save(draw_water("c"), "water_corner.png")

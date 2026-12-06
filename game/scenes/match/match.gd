@@ -151,7 +151,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_target_score = target_score
 	_scores.assign(scores)
 	_clear_round()
-	_arena.build(grid)
+	_arena.build(grid, _map_kind)
 	_is_solid = Movement.solid_check(grid, _bombs)
 	print("[Match] round %d grid hash=%s map=%s" % [_round, grid_data.hex_encode().md5_text().left(12),
 			MapGen.NAMES[_map_kind]])

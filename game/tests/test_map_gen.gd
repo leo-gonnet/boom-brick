@@ -67,6 +67,18 @@ func test_river_loop() -> void:
 			ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "no water in the jungle")
 
 
+func test_christmas_is_symmetric() -> void:
+	for seed_value: int in SEEDS:
+		var grid := _make(MapGen.Kind.CHRISTMAS, seed_value)
+		check(grid.count(ArenaGrid.Cell.TREE) <= Tuning.MAX_BANANA_TREES, "christmas: at most %d trees" % Tuning.MAX_BANANA_TREES)
+		check(grid.count(ArenaGrid.Cell.ROCK) >= Tuning.ROCK_COUNT - 4, "christmas: about as many rocks as the jungle")
+		for y: int in ArenaGrid.HEIGHT:
+			for x: int in ArenaGrid.WIDTH:
+				var cell := Vector2i(x, y)
+				check_eq(grid.get_cell(cell), grid.get_cell(MapGen.mirror_cell(cell)), "christmas seed %d: %s mirrored" % [seed_value, cell])
+				check(not grid.is_water(cell), "christmas: no water")
+
+
 func test_same_seed_same_map() -> void:
 	for kind: MapGen.Kind in MapGen.Kind.values():
 		check_eq(_make(kind, 5).to_array(), _make(kind, 5).to_array(), "same seed")

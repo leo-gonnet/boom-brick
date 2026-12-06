@@ -32,6 +32,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - New map each round, random, never the same kind twice in a row.
 - Jungle: rocks at random, 0-2 trees.
 - River: 5 x 5 clockwise water loop around a 3 x 3 island, 0-2 trees.
+- Christmas: snowy arena, gift boxes for bricks, firs and snowmen for rocks, a decorated tree for banana trees (same rules). Layout is mirrored by a half turn.
 - Shared: no rock/tree within 2 steps of a spawn; no 2 x 2 block; no line of 3 solid cells.
 - Shared: all walkable cells connected, each with >= 2 walkable neighbours; each spawn has >= 2 exits.
 
