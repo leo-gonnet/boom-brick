@@ -21,22 +21,10 @@ static func move(
 
 	var skip: Array[Vector2i] = []
 	skip.assign(ignored)
+	# Anything already overlapped (a bomb dropped on you) is passable until you leave it.
 	for cell: Vector2i in overlapping_cells(position):
 		if not skip.has(cell) and _is_blocking(cell, is_solid, skip):
 			skip.append(cell)
-	var anchors: Array[Vector2i] = []
-	for cell: Vector2i in skip:
-		var solid: bool = is_solid.call(cell)
-		if solid and _overlaps_cell(position, cell):
-			anchors.append(cell)
-
-	return _move(position, direction, distance, is_solid, skip, anchors)
-
-
-static func _move(position: Vector2, direction: Vector2i, distance: float, is_solid: Callable,
-		skip: Array[Vector2i], anchors: Array[Vector2i]) -> Vector2:
-	if not _may_move(position, direction, is_solid, skip, anchors):
-		return position
 	var axis := 0 if direction.x != 0 else 1
 	var side := 1 - axis
 	var forward := Vector2(direction)
@@ -61,10 +49,6 @@ static func _move(position: Vector2, direction: Vector2i, distance: float, is_so
 			break
 		if _is_blocking(cell + direction, is_solid, skip):
 			break
-		var slide_direction := Vector2i.ZERO
-		slide_direction[side] = 1 if offset > 0.0 else -1
-		if not _may_move(pos, slide_direction, is_solid, skip, anchors):
-			break
 		var target := pos
 		if remaining >= absf(offset):
 			target[side] = lane_centre
@@ -77,46 +61,6 @@ static func _move(position: Vector2, direction: Vector2i, distance: float, is_so
 		pos = slid
 		remaining -= moved
 	return pos
-
-
-static func _may_move(position: Vector2, direction: Vector2i, is_solid: Callable, skip: Array[Vector2i],
-		anchors: Array[Vector2i]) -> bool:
-	if anchors.is_empty():
-		return true
-	for cell: Vector2i in anchors:
-		if not _is_toward(position, direction, cell):
-			continue
-		var escape_blocked := false
-		for other: Vector2i in anchors:
-			escape_blocked = escape_blocked or _is_toward(position, -direction, other)
-		if escape_blocked:
-			continue
-		var axis := 0 if direction.x != 0 else 1
-		var needed := ArenaGrid.CELL_SIZE / 2.0 + RADIUS - absf(ArenaGrid.cell_to_world(cell)[axis] - position[axis])
-		if _free_run(position, -direction, needed, is_solid, skip) >= needed - TOLERANCE:
-			return false
-	return true
-
-
-static func _is_toward(position: Vector2, direction: Vector2i, cell: Vector2i) -> bool:
-	var axis := 0 if direction.x != 0 else 1
-	var offset := ArenaGrid.cell_to_world(cell)[axis] - position[axis]
-	return absf(offset) > EPSILON and (offset > 0.0) == (direction[axis] > 0)
-
-
-static func _free_run(position: Vector2, direction: Vector2i, length: float, is_solid: Callable,
-		skip: Array[Vector2i]) -> float:
-	var pos := position
-	var travelled := 0.0
-	while travelled < length - EPSILON:
-		var step := minf(length - travelled, MAX_STEP)
-		var next := _sweep(pos, pos + Vector2(direction) * step, is_solid, skip)
-		var advanced := pos.distance_to(next)
-		travelled += advanced
-		pos = next
-		if advanced < step - EPSILON:
-			break
-	return travelled
 
 
 static func collides(position: Vector2, is_solid: Callable, ignored: Array[Vector2i] = []) -> bool:

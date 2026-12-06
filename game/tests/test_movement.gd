@@ -79,22 +79,6 @@ func test_no_tunnelling() -> void:
 	check_near(end.x, 5 * CELL - Movement.RADIUS, "stops at the brick", 0.01)
 
 
-func test_own_bomb_walk_off_not_back() -> void:
-	var bombs := {Vector2i(1, 1): true}
-	var solid := Movement.solid_check(_grid, bombs)
-	var start := ArenaGrid.cell_to_world(Vector2i(1, 1))
-	var ignored: Array[Vector2i] = [Vector2i(1, 1)]
-	var pos := Movement.move(start, Vector2i.RIGHT, 20.0, solid, ignored)
-	ignored = Movement.still_overlapping(pos, ignored)
-	check_eq(ignored.size(), 1, "still overlapping the bomb")
-	check_eq(Movement.move(pos, Vector2i.LEFT, 10.0, solid, ignored), pos, "no step back toward the centre")
-	pos = Movement.move(pos, Vector2i.RIGHT, 60.0, solid, ignored)
-	ignored = Movement.still_overlapping(pos, ignored)
-	check(ignored.is_empty(), "left the bomb cell")
-	pos = Movement.move(pos, Vector2i.LEFT, 64.0, solid, ignored)
-	check_near(pos.x, 2 * CELL + Movement.RADIUS, "blocked by own bomb", 0.01)
-
-
 func _open_grid() -> ArenaGrid:
 	var grid := ArenaGrid.new()
 	for y: int in ArenaGrid.HEIGHT:
@@ -104,21 +88,63 @@ func _open_grid() -> ArenaGrid:
 	return grid
 
 
-func test_overlap_rule_per_axis() -> void:
+func _walk(pos: Vector2, direction: Vector2i, frames: int, solid: Callable,
+		ignored: Array[Vector2i]) -> Vector2:
+	for frame: int in frames:
+		pos = Movement.move(pos, direction, 3.0, solid, ignored)
+		ignored.assign(Movement.still_overlapping(pos, ignored))
+	return pos
+
+
+func _corridor(bomb: Vector2i) -> Callable:
+	var grid := _open_grid()
+	for x: int in range(1, ArenaGrid.WIDTH - 1):
+		grid.set_cell(Vector2i(x, 4), ArenaGrid.Cell.ROCK)
+		grid.set_cell(Vector2i(x, 6), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(3, 5), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(7, 5), ArenaGrid.Cell.ROCK)
+	return Movement.solid_check(grid, {bomb: true})
+
+
+func test_own_bomb_keep_walking_after_drop_at_cell_start() -> void:
+	var bomb := Vector2i(5, 5)
+	var solid := _corridor(bomb)
+	var ignored: Array[Vector2i] = [bomb]
+	var pos := _walk(Vector2(5.0 * CELL + 20.0, 5.5 * CELL), Vector2i.RIGHT, 40, solid, ignored)
+	check(ignored.is_empty(), "left the bomb cell going right (x=%f)" % pos.x)
+	check_near(pos.x, 7.0 * CELL - Movement.RADIUS, "reached the corridor end", 0.01)
+
+
+func test_own_bomb_walk_back_through() -> void:
+	var bomb := Vector2i(5, 5)
+	var solid := _corridor(bomb)
+	var ignored: Array[Vector2i] = [bomb]
+	var pos := _walk(ArenaGrid.cell_to_world(bomb) + Vector2(10.0, 0.0), Vector2i.LEFT, 40, solid, ignored)
+	check(ignored.is_empty(), "walked back over the centre and out (x=%f)" % pos.x)
+	check_near(pos.x, 4.0 * CELL + Movement.RADIUS, "reached the other end", 0.01)
+
+
+func test_own_bomb_solid_after_leaving() -> void:
+	var bomb := Vector2i(5, 5)
+	var solid := _corridor(bomb)
+	var ignored: Array[Vector2i] = [bomb]
+	var pos := _walk(ArenaGrid.cell_to_world(bomb), Vector2i.RIGHT, 40, solid, ignored)
+	check(ignored.is_empty(), "left the bomb")
+	pos = _walk(pos, Vector2i.LEFT, 40, solid, ignored)
+	check_near(pos.x, 6.0 * CELL + Movement.RADIUS, "blocked by the bomb on the way back", 0.01)
+	check(Movement.still_overlapping(pos, [bomb]).is_empty(), "never overlaps it again")
+
+
+func test_other_overlapping_player_passes() -> void:
 	var bomb := Vector2i(5, 5)
 	var solid := Movement.solid_check(_open_grid(), {bomb: true})
-	var centre := ArenaGrid.cell_to_world(bomb)
 	var ignored: Array[Vector2i] = [bomb]
-	for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-		var moved := Movement.move(centre, direction, 5.0, solid, ignored)
-		check_eq(moved, centre + Vector2(direction) * 5.0, "from the centre, %s is free" % direction)
-	var right := centre + Vector2(6.0, 0.0)
-	check_eq(Movement.move(right, Vector2i.LEFT, 5.0, solid, ignored), right, "back toward the centre: blocked")
-	check_eq(Movement.move(right, Vector2i.UP, 5.0, solid, ignored), right + Vector2(0.0, -5.0), "sideways: free")
-	check_eq(Movement.move(right, Vector2i.RIGHT, 5.0, solid, ignored), right + Vector2(5.0, 0.0), "away: free")
-	var corner := centre + Vector2(6.0, -6.0)
-	check_eq(Movement.move(corner, Vector2i.DOWN, 5.0, solid, ignored), corner, "down toward the centre: blocked")
-	check_eq(Movement.move(corner, Vector2i.UP, 5.0, solid, ignored), corner + Vector2(0.0, -5.0), "up: free")
+	var other := ArenaGrid.cell_to_world(bomb) + Vector2(0.0, 0.5 * CELL + 5.0)
+	var pos := _walk(other, Vector2i.UP, 40, solid, ignored)
+	check(ignored.is_empty() and pos.y < 4.5 * CELL, "walked up through the bomb (pos=%s)" % pos)
+	var outsider := ArenaGrid.cell_to_world(bomb + Vector2i.LEFT)
+	check_near(Movement.move(outsider, Vector2i.RIGHT, 40.0, solid).x, 5.0 * CELL - Movement.RADIUS,
+			"a player not on the bomb is blocked", 0.01)
 
 
 func test_overlap_rule_never_traps_against_a_wall() -> void:

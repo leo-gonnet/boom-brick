@@ -381,7 +381,8 @@ func _rpc_player_died(peer_id: int) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_round_over(round_number: int, winner_id: int, scores: Dictionary, match_over: bool) -> void:
+func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dictionary,
+		match_over: bool) -> void:
 	if round_number != _round:
 		return
 	_phase = Phase.ROUND_OVER
@@ -389,13 +390,18 @@ func _rpc_round_over(round_number: int, winner_id: int, scores: Dictionary, matc
 	_stop_items()
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
+	var names := PackedStringArray()
+	for peer_id: int in winners:
+		names.append(Net.get_player_name(peer_id))
 	var text := "Draw!"
-	if winner_id != 0:
-		var what := "match" if match_over else "round"
-		text = "%s wins the %s!" % [Net.get_player_name(winner_id), what]
+	if names.size() == 1:
+		text = "%s wins the %s!" % [names[0], "match" if match_over else "round"]
+	elif names.size() > 1:
+		text = "%s score!" % " & ".join(names)
 	_hud.show_big_text(text, 52, 0.0, true)
-	print("[Match] round %d over winner=%d scores=%s after %.0f s" % [_round, winner_id, _scores,
-			_round_time])
+	var winner_id := winners[0] if winners.size() == 1 else 0
+	print("[Match] round %d over winner=%d winners=%s scores=%s after %.0f s" % [_round, winner_id,
+			winners, _scores, _round_time])
 	if not match_over:
 		_after(BANNER_TIME * _pace, _show_scoreboard)
 
@@ -761,22 +767,29 @@ func _host_banana_spot(tree: Vector2i, result: Explosion.Result, taken: Dictiona
 func _host_check_round_end() -> void:
 	if _phase != Phase.PLAYING:
 		return
-	var limit := 1 if _round_player_count > 1 else 0
-	if _alive_ids().size() <= limit:
+	var humans: Array[int] = []
+	for peer_id: int in _players:
+		if not Net.is_bot(peer_id):
+			humans.append(peer_id)
+	if Scoring.round_over(_alive_ids(), humans, _round_player_count):
 		_phase = Phase.ENDING
 		_end_timer = END_DELAY * _pace
 
 
 func _host_finish_round() -> void:
-	var alive := _alive_ids()
-	var winner := alive[0] if alive.size() == 1 and _round_player_count > 1 else 0
-	if winner != 0:
-		_scores[winner] = _scores.get(winner, 0) + 1
-	var match_over := winner != 0 and _scores[winner] >= _target_score
+	var winners := Scoring.round_winners(_alive_ids(), _round_player_count)
+	for peer_id: int in winners:
+		_scores[peer_id] = _scores.get(peer_id, 0) + 1
+	var winner := Scoring.match_winner(_scores, _target_score)
+	var match_over := winner != 0
 	if not match_over and _started_with_several and Net.players.size() < 2:
 		match_over = true
 		winner = Net.get_player_ids()[0] if Net.players.size() == 1 else 0
-	_rpc_round_over.rpc(_round, winner, _scores.duplicate(), match_over)
+	if match_over:
+		winners.clear()
+		if winner != 0:
+			winners.append(winner)
+	_rpc_round_over.rpc(_round, PackedInt32Array(winners), _scores.duplicate(), match_over)
 	if match_over:
 		_after((BANNER_TIME + 1.0) * _pace, _host_end_match.bind(winner))
 	else:
@@ -891,6 +904,8 @@ func _push_if_pressing(peer_id: int, direction: Vector2i) -> void:
 
 func _place_player(player: Player, pilot: Pilot, new_position: Vector2, direction: Vector2i) -> void:
 	pilot.ignored = Movement.still_overlapping(new_position, pilot.ignored)
+	if new_position.distance_squared_to(player.position) > 0.01:
+		player.mark_walking()
 	player.set_local_state(new_position, _facing_of(direction))
 
 
@@ -914,7 +929,7 @@ func _control_local_player(delta: float) -> void:
 	_send_cooldown -= delta
 	if _send_cooldown <= 0.0:
 		_send_cooldown += 1.0 / SEND_RATE
-		_rpc_position.rpc(_round, me.position, me.facing, Time.get_ticks_msec())
+		_rpc_position.rpc(_round, me.position, me.sync_facing(), Time.get_ticks_msec())
 
 
 func _read_directions() -> Array[Vector2i]:
@@ -1021,7 +1036,7 @@ func _host_send_bot_states(delta: float) -> void:
 		if Net.is_bot(peer_id) and player.alive:
 			ids.append(peer_id)
 			positions.append(player.position)
-			facings.append(player.facing)
+			facings.append(player.sync_facing())
 	if not ids.is_empty():
 		_rpc_bot_states.rpc(_round, ids, positions, facings, Time.get_ticks_msec())
 

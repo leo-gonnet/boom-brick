@@ -20,11 +20,11 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Rocks | 20 (Jungle), 14 (River) |
 | Banana trees | 0-2; indestructible; flame or hammer on a ripe tree pops a random power-up on a free neighbour, then it regrows in 6 s (bananas grow green to yellow, ripe ones sway and shine) |
 | Power-up drop | 30 % per brick |
-| Round | Ends at <= 1 alive; survivor +1; all dead = draw |
-| Match | First to 3 points |
+| Round | Ends at <= 1 alive or when no human is alive; each survivor +1; all dead = draw |
+| Match | First to 3 points, alone in the lead (a tie plays another round) |
 | Timing | Countdown 3 s, scoreboard 3 s |
 
-- Own bomb: a player may leave a bomb they overlap, never walk back onto it.
+- Own bomb: players overlapping a new bomb pass through it freely until they stop overlapping it; then it is solid.
 - Input: two directions (primary and secondary); blocked primary falls back to secondary.
 - Death and round end cancel eating, wind-up, confusion, flying peels.
 
@@ -89,7 +89,7 @@ RPCs, client to host (`any_peer`):
 
 ## Code layout
 - `game/autoload/`: `net.gd` (host/join, players), `lan_discovery.gd`, `settings.gd`
-- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `bot_brain`)
+- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `bot_brain`)
 - `game/scenes/`: `main` (screen routing), `menu`, `join`, `lobby`, `match`, `results`, `common`
 - `game/tests/`: headless tests, `run_tests.gd`
 - `tools/`: `build.sh`, `net_smoke_test.sh`, `match_smoke_test.sh`, `art/generate_sprites.py`
