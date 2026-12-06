@@ -1301,9 +1301,12 @@ func _dump_item(intent: Intent) -> bool:
 		PowerUp.Kind.BANANA, PowerUp.Kind.HAMMER:
 			if not _safe_to_freeze():
 				return false
-			var best := DIRECTIONS[0]
+			var best := Vector2i.ZERO
 			var best_room := -1
 			for direction: Vector2i in DIRECTIONS:
+				var front := _cell + direction
+				if _snap.item == PowerUp.Kind.HAMMER and (_solid_bombs.has(front) or _mine_cells.has(front)):
+					continue
 				var room := 0
 				while room < ArenaGrid.WIDTH and not _is_blocked(_cell + direction * (room + 1)):
 					room += 1
@@ -1312,7 +1315,7 @@ func _dump_item(intent: Intent) -> bool:
 				if room > best_room:
 					best_room = room
 					best = direction
-			return _use(intent, best, true)
+			return best != Vector2i.ZERO and _use(intent, best, true)
 	return false
 
 

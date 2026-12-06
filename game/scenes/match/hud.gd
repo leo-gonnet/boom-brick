@@ -296,7 +296,7 @@ class ScorePips:
 
 	func set_score(score: int, target: int) -> void:
 		_score = score
-		_target = maxi(target, 1)
+		_target = maxi(maxi(target, 1), score)
 		custom_minimum_size = Vector2(_target * (STAR_SIZE + GAP), STAR_SIZE)
 		queue_redraw()
 

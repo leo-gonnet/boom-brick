@@ -98,7 +98,7 @@ RPCs, client to host (`any_peer`):
 - Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds`, `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`
+`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds`, `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`
 
 ## Later
 Sounds and music, sudden death, more weapons, online play, settings screen.

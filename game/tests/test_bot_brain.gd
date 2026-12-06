@@ -665,6 +665,15 @@ func test_no_hammer_in_danger() -> void:
 	check(sim.uses >= 1, "smashed once safe")
 
 
+func test_dumped_hammer_spares_own_mine() -> void:
+	var sim := _sim(_closed_arena([Vector2i(1, 1), Vector2i(1, 2)] as Array[Vector2i]), Vector2i(1, 2))
+	sim.give(PowerUp.Kind.HAMMER)
+	sim.mines[Vector2i(1, 1)] = true
+	sim.run(20.0)
+	check(sim.uses >= 1, "dumped the hammer")
+	check(sim.facing != Vector2i.UP, "never smashed its own mine")
+
+
 func test_never_steps_on_own_mine() -> void:
 	var sim := _sim(_open_arena(), Vector2i(1, 1))
 	sim.mines[Vector2i(2, 1)] = true

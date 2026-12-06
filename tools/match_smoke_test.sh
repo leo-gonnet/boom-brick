@@ -11,7 +11,7 @@ LOGS="$(mktemp -d)"
 CLIENTS="${1:-2}"
 TARGET="${2:-2}"
 TIME_SCALE="${TIME_SCALE:-3}"
-MATCH_TIMEOUT=$((90 + 90 * TARGET))
+MATCH_TIMEOUT=$((90 * (TARGET + 2)))  # tied rounds add rounds
 FAILS=0
 PIDS=()
 

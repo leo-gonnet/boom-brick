@@ -77,7 +77,7 @@ var _blocks := TileMapLayer.new()
 var _effects := Node2D.new()
 var _trees := Node2D.new()
 var _tree_fruit: Dictionary[Vector2i, Sprite2D] = {}
-var _tree_emptied: Dictionary[Vector2i, int] = {}
+var _tree_emptied: Dictionary[Vector2i, float] = {}
 var _water_time := 0.0
 var _christmas := false
 
@@ -158,7 +158,7 @@ func set_tree(cell: Vector2i, has_bananas: bool) -> void:
 		_burst(cell, XMAS_TREE_COLOR if _christmas else BANANA_COLOR, 6)
 	_tree_emptied.erase(cell)
 	if not has_bananas:
-		_tree_emptied[cell] = Time.get_ticks_msec()
+		_tree_emptied[cell] = _water_time
 	_animate_trees()
 
 
@@ -171,21 +171,20 @@ func _add_fruit(cell: Vector2i, ripe: bool) -> void:
 	_trees.add_child(fruit)
 	_tree_fruit[cell] = fruit
 	if not ripe:
-		_tree_emptied[cell] = Time.get_ticks_msec()
+		_tree_emptied[cell] = _water_time
 
 
 func _animate_trees() -> void:
-	var now := Time.get_ticks_msec()
+	var now := _water_time
 	for cell: Vector2i in _tree_fruit:
 		var fruit := _tree_fruit[cell]
 		if not _tree_emptied.has(cell):
-			var time := now / 1000.0
-			fruit.rotation = sin(time * SWAY_SPEED + cell.x * 1.7 + cell.y) * SWAY_ANGLE
-			var shining := fmod(time + cell.x * 0.37 + cell.y * 0.21, SHINE_PERIOD) < SHINE_TIME
+			fruit.rotation = sin(now * SWAY_SPEED + cell.x * 1.7 + cell.y) * SWAY_ANGLE
+			var shining := fmod(now + cell.x * 0.37 + cell.y * 0.21, SHINE_PERIOD) < SHINE_TIME
 			fruit.frame = FRUIT_SHINE if shining else FRUIT_RIPE
 			continue
 		fruit.rotation = 0.0
-		var progress := clampf((now - _tree_emptied[cell]) / 1000.0 / Tuning.TREE_REGROW_TIME, 0.0, 1.0)
+		var progress := clampf((now - _tree_emptied[cell]) / Tuning.TREE_REGROW_TIME, 0.0, 1.0)
 		fruit.frame = FRUIT_BUD + mini(int(progress * (FRUIT_RIPE - FRUIT_BUD)), FRUIT_RIPE - FRUIT_BUD - 1)
 
 
