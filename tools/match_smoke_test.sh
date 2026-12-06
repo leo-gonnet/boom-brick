@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Match smoke test: a headless host and 1-3 headless clients, all driven by --bot,
-# play a full match to the Results screen. Checks the arena sync, bombs, explosions,
-# deaths, round count and the final winner on every peer. --fast-rounds only shortens
-# the countdown, banners and scoreboard; gameplay timing is unchanged.
+# Match smoke test: a headless host and 0-3 headless clients, all driven by --bot,
+# play a full match to the Results screen; every free slot is a lobby bot (simulated
+# by the host). Checks the arena sync, bombs, explosions, deaths, round count and the
+# final winner on every peer.
+# With 0 clients: the host plays alone against 3 lobby bots.
+# --fast-rounds only shortens the countdown, banners and scoreboard; gameplay timing is
+# unchanged, except that the match runs TIME_SCALE times faster (default 3).
 # Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (exit code 0 = all PASS)
 set -u
 
@@ -11,14 +14,15 @@ GAME="$ROOT/game"
 LOGS="$(mktemp -d)"
 CLIENTS="${1:-2}"
 TARGET="${2:-2}"
-MATCH_TIMEOUT=$((90 + 60 * TARGET))
+TIME_SCALE="${TIME_SCALE:-3}"
+MATCH_TIMEOUT=$((90 + 90 * TARGET))
 FAILS=0
 PIDS=()
 
 run_godot() {  # run_godot <log name> <user args...>
 	local log="$LOGS/$1.log"
 	shift
-	timeout "$MATCH_TIMEOUT" godot --headless --path "$GAME" -- "$@" >"$log" 2>&1 &
+	timeout "$MATCH_TIMEOUT" godot --headless --time-scale "$TIME_SCALE" --path "$GAME" -- "$@" >"$log" 2>&1 &
 	PIDS+=($!)
 }
 
@@ -76,32 +80,43 @@ for peer in "${PEERS[@]:1}"; do
 	fi
 done
 
-if grep -E '\[Match\] bomb placed .* owner=[0-9]+' "$LOGS/host.log" | grep -qv 'owner=1$'; then
-	pass "client bombs placed on the host"
-else
-	fail "no client bomb placed on the host"
+if ((CLIENTS > 0)); then
+	if grep -E '\[Match\] bomb placed .* owner=[0-9]+$' "$LOGS/host.log" | grep -qv 'owner=1$'; then
+		pass "client bombs placed on the host"
+	else
+		fail "no client bomb placed on the host"
+	fi
+fi
+BOTS=$((3 - CLIENTS))
+if ((BOTS > 0)); then
+	if grep -qE '\[Match\] bomb placed .* owner=-[1-4]$' "$LOGS/host.log"; then
+		pass "lobby bots drop bombs ($BOTS bots)"
+	else
+		fail "no lobby bot bomb"
+	fi
 fi
 if grep -qE '\[Match\] explosion .* bricks=[1-9]' "$LOGS/host.log"; then
 	pass "explosions destroy bricks ($(grep -c '\[Match\] explosion' "$LOGS/host.log") explosions)"
 else
 	fail "no explosion destroyed a brick"
 fi
-if grep -q '\[Match\] player [0-9]* died' "$LOGS/host.log"; then
-	pass "players die ($(grep -c '\[Match\] player [0-9]* died' "$LOGS/host.log") deaths)"
+if grep -q '\[Match\] player -\?[0-9]* died' "$LOGS/host.log"; then
+	pass "players die ($(grep -c '\[Match\] player -\?[0-9]* died' "$LOGS/host.log") deaths)"
 else
 	fail "nobody died"
 fi
 
 # Rounds: each peer saw the same round results, and the winner reached the target.
-host_rounds="$(grep -o 'round [0-9]* over winner=[0-9]*' "$LOGS/host.log")"
+host_rounds="$(grep -o 'round [0-9]* over winner=-\?[0-9]*' "$LOGS/host.log")"
+echo "Rounds: $(grep -o 'round [0-9]* over winner=-\?[0-9]* .*' "$LOGS/host.log" | sed 's/scores=.*after/after/' | tr '\n' ';')"
 for peer in "${PEERS[@]:1}"; do
-	if [[ "$(grep -o 'round [0-9]* over winner=[0-9]*' "$LOGS/$peer.log")" == "$host_rounds" ]]; then
+	if [[ "$(grep -o 'round [0-9]* over winner=-\?[0-9]*' "$LOGS/$peer.log")" == "$host_rounds" ]]; then
 		pass "$peer saw the same $(echo "$host_rounds" | wc -l) round results"
 	else
 		fail "$peer round results differ from the host's"
 	fi
 done
-winner_id="$(grep -o 'match over winner=[0-9]*' "$LOGS/host.log" | grep -o '[0-9]*$')"
+winner_id="$(grep -o 'match over winner=-\?[0-9]*' "$LOGS/host.log" | grep -o -- '-\?[0-9]*$')"
 wins="$(echo "$host_rounds" | grep -c "winner=$winner_id$")"
 if [[ -n "$winner_id" && "$winner_id" != 0 && "$wins" -ge "$TARGET" ]]; then
 	pass "winner $winner_id won $wins rounds (target $TARGET)"

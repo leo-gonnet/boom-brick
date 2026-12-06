@@ -50,6 +50,11 @@ func stop_slide() -> void:
 	position = ArenaGrid.cell_to_world(cell)
 
 
+## Seconds since the bomb appeared on this peer.
+func age() -> float:
+	return _elapsed
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
 	var progress := clampf(_elapsed / FUSE_TIME, 0.0, 1.0)

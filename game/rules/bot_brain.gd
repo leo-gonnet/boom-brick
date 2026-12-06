@@ -29,6 +29,14 @@ extends RefCounted
 const SAFETY_MARGIN := 0.2
 const REACTION_MIN := 0.15
 const REACTION_MAX := 0.3
+## Mistakes: now and then the bot notices another player's bomb late
+## ([constant LATE_MIN]..[constant LATE_MAX] s). The chance grows with the round's age,
+## so rounds between bots end.
+const LATE_CHANCE := 0.08
+const LATE_CHANCE_GROWTH := 0.006
+const LATE_CHANCE_MAX := 0.45
+const LATE_MIN := 1.5
+const LATE_MAX := 3.0
 ## Pause between two goals (seconds).
 const THINK_MIN := 0.1
 const THINK_MAX := 0.3
@@ -36,8 +44,14 @@ const THINK_MAX := 0.3
 const POWER_UP_REACH := 8
 ## Brick spots further than this (in steps) are ignored.
 const BRICK_REACH := 20
-## Chance, per decision, to bomb an enemy that is in the blast line.
-const HUNT_BOMB_CHANCE := 0.6
+## With the Glove: chance, per decision, to push a next-door bomb toward an enemy in line.
+const PUSH_CHANCE := 0.7
+## Enemies further than this (in cells) behind a bomb are not worth a push.
+const PUSH_REACH := 8
+## Chance, per decision, to bomb an enemy that is in the blast line but could escape
+## (at least; the hunt chance below takes over when larger). When the bomb would trap
+## the enemy (no escape for it), the bot always bombs.
+const HUNT_BOMB_CHANCE := 0.4
 ## A hunt goal is re-chosen after this many seconds (the enemy moves).
 const HUNT_GOAL_TIME := 1.5
 ## Enemies further than this (in steps) are only hunted when there is nothing else to do.
@@ -88,6 +102,8 @@ class Snapshot:
 	var speed := Tuning.BASE_SPEED
 	var bombs_left := 1
 	var flame_range := Tuning.BASE_FLAME_RANGE
+	## True with the Glove (the bot may push bombs).
+	var can_push := false
 	## Positions of the other living players.
 	var enemies: Array[Vector2] = []
 
@@ -110,11 +126,15 @@ class Intent:
 	var max_distance := 0.0
 	## True on the frame the bot wants to drop a bomb on its cell.
 	var drop_bomb := false
+	## Non-ZERO on the frame the bot wants to push the bomb next to it that way (Glove).
+	var push_direction := Vector2i.ZERO
 
 
 ## Reaction delay range for other players' bombs (tests set both to 0).
 var reaction_min := REACTION_MIN
 var reaction_max := REACTION_MAX
+## Whether the bot sometimes notices bombs late (tests turn it off).
+var mistakes := true
 
 var _rng := RandomNumberGenerator.new()
 var _goal := Goal.NONE
@@ -218,8 +238,13 @@ func _perceive(delta: float) -> void:
 	for bomb: BombInfo in _snap.bombs:
 		alive_ids[bomb.id] = true
 		if not _noticed.has(bomb.id):
-			var own := bomb.owner_id == _snap.me_id
-			_noticed[bomb.id] = 0.0 if own else _rng.randf_range(reaction_min, reaction_max)
+			var delay := 0.0
+			if bomb.owner_id != _snap.me_id:
+				delay = _rng.randf_range(reaction_min, reaction_max)
+				var late_chance := minf(LATE_CHANCE + LATE_CHANCE_GROWTH * _age, LATE_CHANCE_MAX)
+				if mistakes and _rng.randf() < late_chance:
+					delay = _rng.randf_range(LATE_MIN, LATE_MAX)
+			_noticed[bomb.id] = delay
 		else:
 			_noticed[bomb.id] -= delta
 		if _noticed[bomb.id] <= 0.0:
@@ -431,8 +456,11 @@ func _search_free() -> Dictionary[Vector2i, Vector2i]:
 ## Picks the next goal (the bot is safe and idle).
 func _think(intent: Intent) -> void:
 	_think_left = _rng.randf_range(THINK_MIN, THINK_MAX)
-	if _snap.bombs_left > 0 and _enemy_in_line(_cell) and _rng.randf() < HUNT_BOMB_CHANCE:
-		if _try_drop(intent):
+	if _snap.can_push and _try_push(intent):
+		return
+	if _snap.bombs_left > 0 and _enemy_in_line(_cell):
+		var chance := maxf(HUNT_BOMB_CHANCE, _hunt_chance())
+		if _try_drop(intent, true) or (_rng.randf() < chance and _try_drop(intent)):
 			return
 	var depths: Dictionary[Vector2i, int] = {}
 	var parents := _search(false, depths)
@@ -456,8 +484,7 @@ func _think(intent: Intent) -> void:
 
 	# 2. Sometimes (more and more often), a near spot with an enemy in the blast line.
 	var hunt := _hunt_spot(reachable, depths)
-	var hunt_chance := minf(HUNT_CHANCE + HUNT_CHANCE_GROWTH * _age, HUNT_CHANCE_MAX)
-	if hunt != NO_CELL and depths[hunt] <= HUNT_REACH and _rng.randf() < hunt_chance:
+	if hunt != NO_CELL and depths[hunt] <= HUNT_REACH and _rng.randf() < _hunt_chance():
 		_set_goal(Goal.HUNT, _path_to(parents, hunt))
 		return
 
@@ -482,6 +509,10 @@ func _think(intent: Intent) -> void:
 		_set_goal(Goal.HUNT, _path_to(parents, hunt))
 		return
 	_wander(reachable, depths, parents)
+
+
+func _hunt_chance() -> float:
+	return minf(HUNT_CHANCE + HUNT_CHANCE_GROWTH * _age, HUNT_CHANCE_MAX)
 
 
 ## Nearest reachable cell (not the bot's own) with an enemy in the blast line.
@@ -517,12 +548,13 @@ func _on_goal_reached(intent: Intent) -> void:
 		if not _try_drop(intent):
 			_bad_spots[_cell] = BAD_SPOT_TIME
 	elif kind == Goal.HUNT and _snap.bombs_left > 0 and _enemy_in_line(_cell):
-		if not _try_drop(intent):
+		if not _try_drop(intent, true) and not _try_drop(intent):
 			_bad_spots[_cell] = BAD_SPOT_TIME
 
 
 ## Drops a bomb on the bot's cell if an escape exists with it; then flees.
-func _try_drop(intent: Intent) -> bool:
+## With [param only_trap], only if the bomb also leaves an enemy without escape.
+func _try_drop(intent: Intent, only_trap := false) -> bool:
 	if _bombs.has(_cell) or _snap.bombs_left <= 0 or _in_danger(_cell):
 		return false
 	var mine := BombInfo.new()
@@ -543,6 +575,14 @@ func _try_drop(intent: Intent) -> bool:
 	if best == NO_CELL:
 		_danger = saved
 		return false
+	if only_trap:
+		# Enemies cannot walk through the new bomb.
+		_bombs[_cell] = mine
+		var trapped := _traps_enemy()
+		_bombs.erase(_cell)
+		if not trapped:
+			_danger = saved
+			return false
 	intent.drop_bomb = true
 	_pending_cell = _cell
 	_pending_range = _snap.flame_range
@@ -550,6 +590,61 @@ func _try_drop(intent: Intent) -> bool:
 	_bombs[_cell] = mine
 	_set_goal(Goal.ESCAPE, _path_to(parents, best))
 	return true
+
+
+## True if some enemy has no escape from the current danger map (it runs at the
+## bot's speed, from its cell centre).
+func _traps_enemy() -> bool:
+	for position: Vector2 in _snap.enemies:
+		if not _has_escape_from(ArenaGrid.world_to_cell(position)):
+			return true
+	return false
+
+
+## True if a player on [param start] can reach a cell where it may stay, in time.
+func _has_escape_from(start: Vector2i) -> bool:
+	var step := ArenaGrid.CELL_SIZE / _speed_px
+	var depths: Dictionary[Vector2i, int] = {start: 0}
+	var queue: Array[Vector2i] = [start]
+	var head := 0
+	while head < queue.size():
+		var current := queue[head]
+		head += 1
+		var depth := depths[current]
+		var enter := 0.0 if depth == 0 else (depth - 0.5) * step
+		if _cell_ok(current, enter, INF, false):
+			return true
+		if not _cell_ok(current, enter, (depth + 0.5) * step, true):
+			continue
+		for direction: Vector2i in DIRECTIONS:
+			var next := current + direction
+			if not depths.has(next) and not _is_blocked(next):
+				depths[next] = depth + 1
+				queue.append(next)
+	return false
+
+
+## With the Glove: pushes a next-door bomb toward an enemy standing in line behind it.
+## The bot must be on its cell centre (the push needs contact).
+func _try_push(intent: Intent) -> bool:
+	if _lead_time(_cell) * _speed_px > ARRIVE:
+		return false
+	var enemy_cells: Array[Vector2i] = []
+	for position: Vector2 in _snap.enemies:
+		enemy_cells.append(ArenaGrid.world_to_cell(position))
+	for direction: Vector2i in DIRECTIONS:
+		if not _bombs.has(_cell + direction):
+			continue
+		for step: int in range(2, PUSH_REACH + 2):
+			var target := _cell + direction * step
+			if _is_blocked(target):
+				break
+			if enemy_cells.has(target):
+				if _rng.randf() < PUSH_CHANCE:
+					intent.push_direction = direction
+					return true
+				return false
+	return false
 
 
 ## Bricks a bomb on [param cell] would break with the bot's range.

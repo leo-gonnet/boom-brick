@@ -32,6 +32,7 @@ func _brain() -> BotBrain:
 	brain.set_seed(7)
 	brain.reaction_min = 0.0
 	brain.reaction_max = 0.0
+	brain.mistakes = false
 	return brain
 
 
@@ -231,6 +232,22 @@ func test_bombs_enemy_in_line() -> void:
 			drops_seen += 1
 			break
 	check_eq(drops_seen, 1, "bombs an enemy two cells away in line")
+
+
+func test_traps_enemy_in_dead_end() -> void:
+	# Corridor y = 1, x = 1..4, closed on the left: the enemy at (1, 1) cannot get out.
+	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1),
+			Vector2i(4, 2), Vector2i(4, 3)]
+	var brain := _brain()
+	var snap := BotBrain.Snapshot.new()
+	snap.grid = _closed_arena(cells)
+	snap.me_id = ME
+	snap.position = ArenaGrid.cell_to_world(Vector2i(3, 1))
+	snap.enemies = [ArenaGrid.cell_to_world(Vector2i(1, 1))]
+	var dropped := false
+	for attempt: int in 10:
+		dropped = dropped or brain.update(snap, 0.1).drop_bomb
+	check(dropped, "bombs an enemy stuck in a dead end")
 
 
 func test_plays_a_brick_arena_without_dying() -> void:

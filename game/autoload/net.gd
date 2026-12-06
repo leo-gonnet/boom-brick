@@ -142,9 +142,9 @@ func host_game(player_name: String) -> Error:
 	_bot_off.fill(DevFlags.has("no-bots"))
 	LanDiscovery.start_responding()
 	_log("hosting on port %d as '%s'" % [PORT, _local_name])
+	_sync_bots()
 	joined.emit()
 	player_joined.emit(HOST_ID)
-	_sync_bots()
 	players_changed.emit()
 	return OK
 

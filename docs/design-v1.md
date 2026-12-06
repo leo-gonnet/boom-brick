@@ -137,6 +137,13 @@ Input goes through the InputMap actions `move_up`, `move_down`, `move_left`,
     every peer animates it from the host's start message), explosions, brick destruction,
     power-up spawn and pickup, player stats, deaths, scores, round and match flow.
   - The host decides deaths from the latest known positions.
+  - **Bots** run on the host: a `BotBrain` (rules/bot_brain.gd) per bot turns a snapshot
+    of the round into a move, a bomb drop or a push, applied with the same rules and
+    host checks as a human's. The host streams all bot positions to the clients (~30 Hz).
+    Bot behaviour: never walks into a blast it knows about, drops a bomb only with a sure
+    escape, takes near power-ups, breaks bricks, hunts and traps players. It notices
+    others' bombs after 0.15–0.3 s and, more and more often as a round goes on, late
+    (1.5–3 s): that is how bots make mistakes and rounds end.
 - Map transfer: the host sends the full cell grid at round start.
 - Disconnects: if the host leaves, clients return to the main menu with a message.
   If a client leaves, its player is removed (counts as dead in the current round).

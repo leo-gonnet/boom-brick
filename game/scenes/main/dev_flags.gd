@@ -11,7 +11,7 @@ extends RefCounted
 ## --leave-after=SECONDS leave the session SECONDS after start-up
 ## --quit-after-results quit 1 s after the Results screen shows
 ## --fake-version=X     announce version X (to test the version check)
-## --bot                the local player plays by itself (random but plausible)
+## --bot                the local player plays by itself (driven by a BotBrain)
 ## --target-score=N     host: points needed to win the match (default 3)
 ## --touch              show the touch controls (the mouse acts as a finger)
 ## --fast-rounds        shorter countdown, banners and scoreboard (smoke tests)

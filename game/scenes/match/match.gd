@@ -15,6 +15,12 @@ extends Control
 ## (movement state). [method _drive_player] applies a movement intent to one,
 ## [method _request_bomb_for] and [method _request_push_for] ask for a bomb or a
 ## push (the host validates them like any client request).
+##
+## Bots (see Net "Slots and bots"): the host simulates them. Each bot has a Pilot and
+## a [BotBrain]; every frame the brain gets a snapshot and returns an intent, applied
+## with the same movement, bomb and push rules as a human. The host sends all bot
+## positions to the clients with [method _rpc_bot_states]. Dev flag --bot drives the
+## local player with a BotBrain the same way (smoke tests).
 
 enum Phase { WAITING, COUNTDOWN, PLAYING, ENDING, ROUND_OVER }
 
@@ -78,7 +84,12 @@ var _pilots: Dictionary[int, Pilot] = {}
 ## Held move actions, most recently pressed last.
 var _held: Array[StringName] = []
 var _send_cooldown := 0.0
-var _bot: Bot
+## Player id -> brain, for every player this peer drives by code: bots on the host,
+## and the local player with the dev flag --bot.
+var _brains: Dictionary[int, BotBrain] = {}
+var _bot_send_cooldown := 0.0
+## Seconds of play in the current round (for the logs).
+var _round_time := 0.0
 
 ## Dev flag --fast-rounds: countdown, banners and scoreboard are shorter (tests).
 var _pace := 1.0
@@ -107,8 +118,6 @@ func _ready() -> void:
 	_hud.leave_confirmed.connect(Net.leave)
 	Net.player_left.connect(_on_player_left)
 	_is_solid = Movement.solid_check(_arena.grid, _bombs)
-	if DevFlags.has("bot"):
-		_bot = Bot.new()
 	if DevFlags.has("fast-rounds"):
 		_pace = 0.3
 	print("[Match] ready with %d players" % Net.players.size())
@@ -139,9 +148,14 @@ func _physics_process(delta: float) -> void:
 			_flames.erase(cell)
 	_control_local_player(delta)
 	if _phase == Phase.PLAYING or _phase == Phase.ENDING:
+		_round_time += delta
+		if Net.is_host():
+			_host_drive_bots(delta)
 		_advance_sliding_bombs(delta)
 		if Net.is_host():
 			_host_tick(delta)
+	if Net.is_host():
+		_host_send_bot_states(delta)
 
 
 # --- RPCs ----------------------------------------------------------------------
@@ -180,14 +194,17 @@ func _rpc_start_round(round_number: int, grid_data: PackedByteArray, scores: Dic
 	var spawns := ArenaGrid.spawn_cells()
 	for peer_id: int in ids:
 		var color_index := Net.get_color_index(peer_id)
+		var driven_here := peer_id == Net.my_id() or (Net.is_host() and Net.is_bot(peer_id))
 		var player := PLAYER_SCENE.instantiate() as Player
 		_player_layer.add_child(player)
 		player.setup(peer_id, color_index, ArenaGrid.cell_to_world(spawns[color_index % spawns.size()]),
-				peer_id == Net.my_id())
+				driven_here)
 		_players[peer_id] = player
 		_stats[peer_id] = PlayerStats.new()
-		if peer_id == Net.my_id():
+		if driven_here:
 			_pilots[peer_id] = Pilot.new()
+		if (Net.is_host() and Net.is_bot(peer_id)) or (peer_id == Net.my_id() and DevFlags.has("bot")):
+			_brains[peer_id] = BotBrain.new()
 	_round_player_count = ids.size()
 
 	_hud.set_players(ids, Net.my_id(), _target_score)
@@ -226,6 +243,20 @@ func _rpc_position(round_number: int, player_position: Vector2, facing: int, tim
 	var player := _players[sender]
 	if player.alive:
 		player.push_snapshot(player_position, facing, float(time_ms))
+
+
+## Host -> clients, unreliable ordered, ~30 Hz. Every bot's position and facing
+## (same meaning as [method _rpc_position]), in matching arrays, with the host's
+## clock in ms. Only bot players are moved.
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_bot_states(round_number: int, ids: PackedInt32Array, positions: PackedVector2Array,
+		facings: PackedInt32Array, time_ms: int) -> void:
+	if round_number != _round or ids.size() != positions.size() or ids.size() != facings.size():
+		return
+	for index: int in ids.size():
+		var player: Player = _players.get(ids[index])
+		if player != null and player.alive and Net.is_bot(ids[index]):
+			player.push_snapshot(positions[index], facings[index], float(time_ms))
 
 
 ## Client -> host, reliable. Asks to drop a bomb on [param cell]. The host checks it.
@@ -367,7 +398,7 @@ func _rpc_player_died(peer_id: int) -> void:
 	_hud.set_alive(peer_id, false)
 	if peer_id == Net.my_id():
 		_hud.set_controls_active(false)
-	print("[Match] player %d died" % peer_id)
+	print("[Match] player %d died at %.0f s" % [peer_id, _round_time])
 	if Net.is_host():
 		_host_check_round_end()
 
@@ -387,7 +418,8 @@ func _rpc_round_over(round_number: int, winner_id: int, scores: Dictionary, matc
 		var what := "match" if match_over else "round"
 		text = "%s wins the %s!" % [Net.get_player_name(winner_id), what]
 	_hud.show_big_text(text, 52, 0.0, true)
-	print("[Match] round %d over winner=%d scores=%s" % [_round, winner_id, _scores])
+	print("[Match] round %d over winner=%d scores=%s after %.0f s" % [_round, winner_id, _scores,
+			_round_time])
 	if not match_over:
 		_after(BANNER_TIME * _pace, _show_scoreboard)
 
@@ -396,7 +428,7 @@ func _rpc_round_over(round_number: int, winner_id: int, scores: Dictionary, matc
 
 func _host_check_ready() -> void:
 	for peer_id: int in Net.players:
-		if not _ready_peers.has(peer_id):
+		if not _ready_peers.has(peer_id) and not Net.is_bot(peer_id):
 			return
 	_host_start_first_round()
 
@@ -652,18 +684,13 @@ func _control_local_player(delta: float) -> void:
 		return
 	var can_act := (_phase == Phase.PLAYING or _phase == Phase.ENDING) and not _hud.is_leave_dialog_open()
 	var my_id := Net.my_id()
-	var drop := false
-	if can_act and _bot != null:
-		# The dev bot steers cell by cell itself: plain moves, no intent.
-		_update_bot(delta, me)
-		drop = _bot.wants_bomb
-		_drive_player_straight(my_id, _bot.direction, _bot.step_limit, delta)
+	if can_act and _brains.has(my_id):
+		_drive_by_brain(my_id, delta)
 	elif can_act:
 		var directions := _read_directions()
-		drop = Input.is_action_just_pressed(&"drop_bomb")
 		_drive_player(my_id, directions[0], directions[1], delta)
-	if drop:
-		_request_bomb_for(my_id)
+		if Input.is_action_just_pressed(&"drop_bomb"):
+			_request_bomb_for(my_id)
 
 	_send_cooldown -= delta
 	if _send_cooldown <= 0.0:
@@ -692,18 +719,74 @@ func _read_directions() -> Array[Vector2i]:
 	return [primary, secondary]
 
 
-func _update_bot(delta: float, me: Player) -> void:
-	var ranges: Dictionary[Vector2i, int] = {}
-	for cell: Vector2i in _bombs:
-		ranges[cell] = _bombs[cell].flame_range
-	var enemies: Array[Vector2i] = []
+# --- Players driven by a BotBrain ------------------------------------------------
+
+## Host: one frame of every living bot.
+func _host_drive_bots(delta: float) -> void:
+	for peer_id: int in _brains:
+		var player: Player = _players.get(peer_id)
+		if peer_id != Net.my_id() and player != null and player.alive:
+			_drive_by_brain(peer_id, delta)
+
+
+## Asks the brain of [param peer_id] what to do and does it, through the same
+## movement, bomb and push paths as a human player.
+func _drive_by_brain(peer_id: int, delta: float) -> void:
+	var intent := _brains[peer_id].update(_brain_snapshot(peer_id), delta)
+	if intent.direction != Vector2i.ZERO:
+		_drive_player_straight(peer_id, intent.direction, intent.max_distance, delta)
+	else:
+		_pilots[peer_id].push_cooldown -= delta
+	if intent.drop_bomb:
+		_request_bomb_for(peer_id)
+	if intent.push_direction != Vector2i.ZERO:
+		_request_push_for(peer_id, intent.push_direction)
+
+
+## What the brain of [param peer_id] knows this frame.
+func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
+	var snap := BotBrain.Snapshot.new()
+	var stats := _stats_of(peer_id)
+	snap.grid = _arena.grid
+	snap.me_id = peer_id
+	snap.position = _players[peer_id].position
+	snap.speed = stats.speed()
+	snap.bombs_left = stats.bomb_capacity - _count_bombs(peer_id)
+	snap.flame_range = stats.flame_range
+	snap.can_push = stats.glove
+	snap.flames = _flames.duplicate()
+	for cell: Vector2i in _power_ups:
+		snap.power_ups[cell] = _power_ups[cell].kind
+	for bomb: Bomb in _bombs.values():
+		# Clients do not count fuses; the bomb's age gives the same value.
+		var left := bomb.fuse_left if Net.is_host() else Bomb.FUSE_TIME - bomb.age()
+		# A sliding bomb is expected where it stops.
+		var cell := bomb.slide_end if bomb.sliding else bomb.cell
+		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id)
+	for other_id: int in _players:
+		var other := _players[other_id]
+		if other_id != peer_id and other.alive:
+			snap.enemies.append(other.latest_position)
+	return snap
+
+
+## Host: sends the bots' positions to the clients, [constant SEND_RATE] times a second.
+func _host_send_bot_states(delta: float) -> void:
+	_bot_send_cooldown -= delta
+	if _bot_send_cooldown > 0.0:
+		return
+	_bot_send_cooldown += 1.0 / SEND_RATE
+	var ids := PackedInt32Array()
+	var positions := PackedVector2Array()
+	var facings := PackedInt32Array()
 	for peer_id: int in _players:
-		var other := _players[peer_id]
-		if peer_id != Net.my_id() and other.alive:
-			enemies.append(ArenaGrid.world_to_cell(other.latest_position))
-	var stats := _my_stats()
-	_bot.update(delta, me.position, _arena.grid, ranges, _flames, enemies,
-			stats.bomb_capacity - _count_bombs(Net.my_id()), stats.flame_range)
+		var player := _players[peer_id]
+		if Net.is_bot(peer_id) and player.alive:
+			ids.append(peer_id)
+			positions.append(player.position)
+			facings.append(player.facing)
+	if not ids.is_empty():
+		_rpc_bot_states.rpc(_round, ids, positions, facings, Time.get_ticks_msec())
 
 
 # --- Sliding bombs (every peer) ----------------------------------------------------
@@ -842,9 +925,9 @@ func _clear_round() -> void:
 	_power_ups.clear()
 	_flames.clear()
 	_pilots.clear()
+	_brains.clear()
 	_held.clear()
-	if _bot != null:
-		_bot = Bot.new()
+	_round_time = 0.0
 
 
 ## Calls [param callback] after [param seconds], unless a new round started meanwhile.
