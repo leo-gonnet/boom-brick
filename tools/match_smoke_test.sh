@@ -104,19 +104,20 @@ else
 	fail "nobody died"
 fi
 
-host_rounds="$(grep -o 'round [0-9]* over winner=-\?[0-9]*' "$LOGS/host.log")"
+host_rounds="$(grep -o 'round [0-9]* over winner=-\?[0-9]* winners=\[[^]]*\]' "$LOGS/host.log")"
 echo "Rounds: $(grep -o 'round [0-9]* over winner=-\?[0-9]* .*' "$LOGS/host.log" | sed 's/scores=.*after/after/' | tr '\n' ';')"
 for peer in "${PEERS[@]:1}"; do
-	if [[ "$(grep -o 'round [0-9]* over winner=-\?[0-9]*' "$LOGS/$peer.log")" == "$host_rounds" ]]; then
+	if [[ "$(grep -o 'round [0-9]* over winner=-\?[0-9]* winners=\[[^]]*\]' "$LOGS/$peer.log")" == "$host_rounds" ]]; then
 		pass "$peer saw the same $(echo "$host_rounds" | wc -l) round results"
 	else
 		fail "$peer round results differ from the host's"
 	fi
 done
 winner_id="$(grep -o 'match over winner=-\?[0-9]*' "$LOGS/host.log" | grep -o -- '-\?[0-9]*$')"
-wins="$(echo "$host_rounds" | grep -c "winner=$winner_id$")"
-if [[ -n "$winner_id" && "$winner_id" != 0 && "$wins" -ge "$TARGET" ]]; then
-	pass "winner $winner_id won $wins rounds (target $TARGET)"
+final_scores="$(grep -o 'scores={[^}]*}' "$LOGS/host.log" | tail -n 1)"
+wins="$(echo "$final_scores" | grep -oE -- "[{ ]$winner_id: [0-9]+" | grep -oE '[0-9]+$')"
+if [[ -n "$winner_id" && "$winner_id" != 0 && "${wins:-0}" -ge "$TARGET" ]]; then
+	pass "winner $winner_id scored $wins points (target $TARGET)"
 else
 	fail "no valid match winner (winner '$winner_id', $wins wins)"
 fi

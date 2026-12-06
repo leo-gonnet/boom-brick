@@ -69,6 +69,9 @@ class Sim:
 	var hammer_kills := 0
 	var stepped_on_mine := false
 	var bomb_while_holding := 0
+	var water_moves := 0
+	var water_turns := 0
+	var _last_direction := Vector2i.ZERO
 	var _next_id := 1
 
 	func give(kind: PowerUp.Kind) -> void:
@@ -113,6 +116,11 @@ class Sim:
 			var info: Array = bombs[cell]
 			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]))
 		var intent := brain.update(snap, delta)
+		if grid.is_water(ArenaGrid.world_to_cell(position)) and intent.direction != Vector2i.ZERO:
+			water_moves += 1
+			if _last_direction != Vector2i.ZERO and intent.direction != _last_direction:
+				water_turns += 1
+		_last_direction = intent.direction
 
 		if frozen > 0.0:
 			frozen -= delta
@@ -514,6 +522,44 @@ func test_river_maps_without_dying() -> void:
 		sim.run(15.0)
 		check(sim.alive, "River map %d: alone for 15 s without dying" % seed_value)
 		check(sim.drops >= 2, "River map %d: played (%d bombs)" % [seed_value, sim.drops])
+
+
+func test_steady_steering_on_water() -> void:
+	var moves := 0
+	var turns := 0
+	for seed_value: int in [4, 5, 6, 7]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value
+		var sim := _sim(MapGen.generate(MapGen.Kind.RIVER, rng), ArenaGrid.spawn_cells()[seed_value % 4])
+		sim.brain.set_seed(seed_value)
+		sim.capacity = 2
+		sim.run(20.0)
+		moves += sim.water_moves
+		turns += sim.water_turns
+	check(moves > 60, "walked on water (%d frames)" % moves)
+	check(turns * 8 < moves, "few turns on water (%d turns in %d frames)" % [turns, moves])
+
+
+func test_replans_when_blocked_by_unnoticed_bomb() -> void:
+	var cells: Array[Vector2i] = []
+	for x: int in range(1, 8):
+		cells.append(Vector2i(x, 1))
+	cells.append(Vector2i(1, 2))
+	cells.append(Vector2i(1, 3))
+	var sim := _sim(_closed_arena(cells), Vector2i(1, 1))
+	sim.brain.reaction_min = 30.0
+	sim.brain.reaction_max = 30.0
+	sim.add_bomb(Vector2i(4, 1), 30.0, 2)
+	sim.power_ups[Vector2i(7, 1)] = PowerUp.Kind.BOMB
+	var still := 0.0
+	var longest := 0.0
+	var last := sim.position
+	for frame: int in 180:
+		sim.step(DT)
+		still = still + DT if sim.position.distance_to(last) < 0.5 else 0.0
+		longest = maxf(longest, still)
+		last = sim.position
+	check(longest < 1.5, "never stands still against the bomb for long (%.1f s)" % longest)
 
 
 func test_danger_map_chains_own_mine() -> void:

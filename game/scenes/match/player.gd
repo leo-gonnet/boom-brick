@@ -32,6 +32,9 @@ const CHOMPS_PER_SECOND := 9.0
 const HAMMER_FRAMES := 3
 const HAMMER_REACH := 30.0
 const SMASH_SHOW_TIME := 0.25
+# Keeps the walk cycle steady across frames without a physics step.
+const WALK_HOLD := 0.15
+const WALKING_FLAG := 4
 
 var peer_id := 0
 var is_local := false
@@ -44,7 +47,7 @@ var _snapshot_positions: Array[Vector2] = []
 var _snapshot_facings: Array[int] = []
 var _clock_offset := INF
 var _walk_time := 0.0
-var _last_drawn_position := Vector2.ZERO
+var _walk_hold := 0.0
 var _skate: Node2D
 var _action := Action.NONE
 var _action_time := 0.0
@@ -67,7 +70,6 @@ func setup(id: int, color_index: int, spawn: Vector2, local: bool) -> void:
 	is_local = local
 	position = spawn
 	latest_position = spawn
-	_last_drawn_position = spawn
 	_body.texture = SHEETS[clampi(color_index, 0, SHEETS.size() - 1)]
 	_make_item_nodes()
 
@@ -139,13 +141,21 @@ func set_local_state(new_position: Vector2, new_facing: Facing) -> void:
 	facing = new_facing
 
 
+func mark_walking() -> void:
+	_walk_hold = WALK_HOLD
+
+
+func sync_facing() -> int:
+	return facing | (WALKING_FLAG if _walk_hold > 0.0 else 0)
+
+
 func push_snapshot(snapshot_position: Vector2, snapshot_facing: int, sender_time_ms: float) -> void:
 	_clock_offset = minf(_clock_offset, Time.get_ticks_msec() - sender_time_ms)
 	if not _snapshot_times.is_empty() and sender_time_ms <= _snapshot_times.back():
 		return
 	_snapshot_times.append(sender_time_ms)
 	_snapshot_positions.append(snapshot_position)
-	_snapshot_facings.append(clampi(snapshot_facing, 0, Facing.size() - 1))
+	_snapshot_facings.append(clampi(snapshot_facing, 0, WALKING_FLAG | (Facing.size() - 1)))
 	if _snapshot_times.size() > MAX_SNAPSHOTS:
 		_snapshot_times.pop_front()
 		_snapshot_positions.pop_front()
@@ -176,8 +186,8 @@ func _process(delta: float) -> void:
 		return
 	if not is_local:
 		_interpolate()
-	var moved := position.distance_to(_last_drawn_position) > 0.05
-	_last_drawn_position = position
+	var moved := _walk_hold > 0.0
+	_walk_hold -= delta
 	_body.frame = facing
 	if _stars.visible:
 		_stars_time += delta
@@ -260,17 +270,23 @@ func _interpolate() -> void:
 	if index == count - 1 or _snapshot_times[index] > render_time:
 		var held := count - 1 if index == count - 1 else 0
 		position = _snapshot_positions[held]
-		facing = _snapshot_facings[held] as Facing
+		_apply_facing(_snapshot_facings[held])
 		return
 	var from := _snapshot_positions[index]
 	var to := _snapshot_positions[index + 1]
-	facing = _snapshot_facings[index + 1] as Facing
+	_apply_facing(_snapshot_facings[index + 1])
 	if from.distance_to(to) > SNAP_DISTANCE:
 		position = to
 		return
 	var span := _snapshot_times[index + 1] - _snapshot_times[index]
 	var weight := clampf((render_time - _snapshot_times[index]) / span, 0.0, 1.0)
 	position = from.lerp(to, weight)
+
+
+func _apply_facing(value: int) -> void:
+	facing = (value & ~WALKING_FLAG) as Facing
+	if value & WALKING_FLAG:
+		mark_walking()
 
 
 static func _make_skate() -> Node2D:

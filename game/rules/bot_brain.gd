@@ -26,8 +26,11 @@ const HUNT_CHANCE_GROWTH := 0.01
 const HUNT_CHANCE_MAX := 0.8
 const PENDING_BOMB_TIME := 0.5
 const STUCK_TIME := 0.5
+const STILL_TIME := 1.0
+const BLOCK_TIME := 2.0
 const BAD_SPOT_TIME := 3.0
 const ARRIVE := 0.5
+const WATER_SLACK := 0.3 * ArenaGrid.CELL_SIZE
 const DRIFT_HORIZON := 8
 const MIN_UPSTREAM_SPEED := 0.25
 const ITEM_WAIT := 0.5
@@ -245,6 +248,10 @@ var _pending_cell := NO_CELL
 var _pending_time := 0.0
 var _pending_range := 0
 var _bad_spots: Dictionary[Vector2i, float] = {}
+var _blocked_cells: Dictionary[Vector2i, float] = {}
+var _still_time := 0.0
+var _last_position := Vector2.INF
+var _correcting := Vector2i.ZERO
 var _item_wait := 0.0
 var _item_held := 0.0
 var _dodge_wait := 0.0
@@ -258,10 +265,6 @@ var _danger: Dictionary[Vector2i, Vector2] = {}
 var _cell := Vector2i.ZERO
 var _speed_px := 1.0
 var _margin := SAFETY_MARGIN
-var _exits: Array[Vector2i] = []
-var _straight_exits: Array[Vector2i] = []
-var _exits_known := false
-var _refused := false
 var _mine_cells: Dictionary[Vector2i, bool] = {}
 var _mine_zone: Dictionary[Vector2i, bool] = {}
 var _free_area: Dictionary[Vector2i, Vector2i] = {}
@@ -290,7 +293,6 @@ func update(snapshot: Snapshot, delta: float) -> Intent:
 	_margin = _profile.safety_margin
 	_cell = ArenaGrid.world_to_cell(snapshot.position)
 	_speed_px = maxf(snapshot.speed, 0.1) * ArenaGrid.CELL_SIZE
-	_exits_known = false
 	_goal_age += delta
 	_age += delta
 	_think_left -= delta
@@ -309,8 +311,12 @@ func update(snapshot: Snapshot, delta: float) -> Intent:
 		_stuck_time = 0.0
 		return intent
 	_track_progress(delta)
-	if _stuck_time > STUCK_TIME:
+	if _stuck_time > STUCK_TIME or (_still_time > STILL_TIME and not _path.is_empty()):
+		# Bumped into a bomb not noticed yet: it counts from now on.
+		if _heading != _cell and _solid_bombs.has(_heading) and not _bombs.has(_heading):
+			_blocked_cells[_heading] = BLOCK_TIME
 		_drop_goal()
+		_think_left = 0.0
 
 	if _threatened():
 		if _goal != Goal.ESCAPE or not _path_is_safe(_path, true):
@@ -333,11 +339,6 @@ func update(snapshot: Snapshot, delta: float) -> Intent:
 		return intent
 
 	_follow_path(intent)
-	if _refused:
-		_drop_goal()
-		if _threatened():
-			_plan_escape()
-			_follow_path(intent)
 	if _path.is_empty() and intent.direction == Vector2i.ZERO:
 		_on_goal_reached(intent)
 	if _path.is_empty() and _goal == Goal.NONE and _think_left <= 0.0 and not intent.drop_bomb \
@@ -348,6 +349,11 @@ func update(snapshot: Snapshot, delta: float) -> Intent:
 
 
 func _track_progress(delta: float) -> void:
+	if _snap.position.distance_to(_last_position) < 0.5:
+		_still_time += delta
+	else:
+		_still_time = 0.0
+		_last_position = _snap.position
 	if _path.is_empty() or _heading == NO_CELL:
 		_progress_cell = NO_CELL
 		_stuck_time = 0.0
@@ -362,10 +368,11 @@ func _track_progress(delta: float) -> void:
 
 
 func _age_timers(delta: float) -> void:
-	for cell: Vector2i in _bad_spots.keys():
-		_bad_spots[cell] -= delta
-		if _bad_spots[cell] <= 0.0:
-			_bad_spots.erase(cell)
+	for timers: Dictionary[Vector2i, float] in [_bad_spots, _blocked_cells]:
+		for cell: Vector2i in timers.keys():
+			timers[cell] -= delta
+			if timers[cell] <= 0.0:
+				timers.erase(cell)
 	_pending_time -= delta
 	if _pending_time <= 0.0:
 		_pending_cell = NO_CELL
@@ -541,8 +548,6 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 	var cells: Array[Vector2i] = path.duplicate()
 	if cells[0] != _cell:
 		cells.push_front(_cell)
-	if cells.size() >= 2 and not _first_moves().has(cells[1] - cells[0]):
-		return false
 	var enter := 0.0
 	var arrive := 0.0
 	for index: int in cells.size():
@@ -596,7 +601,8 @@ func _can_stay(cell: Vector2i, enter: float) -> bool:
 
 
 func _is_blocked(cell: Vector2i) -> bool:
-	return _snap.grid.is_solid(cell) or _bombs.has(cell) or _mine_cells.has(cell)
+	return _snap.grid.is_solid(cell) or _bombs.has(cell) or _mine_cells.has(cell) \
+			or _blocked_cells.has(cell)
 
 
 func _search(escaping: bool) -> Reach:
@@ -617,8 +623,7 @@ func _search(escaping: bool) -> Reach:
 		if done.has(current):
 			continue
 		done[current] = true
-		var directions := _first_moves() if current == _cell else DIRECTIONS
-		for direction: Vector2i in directions:
+		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
 			if done.has(next) or _is_blocked(next):
 				continue
@@ -644,105 +649,15 @@ static func _path_to(parents: Dictionary[Vector2i, Vector2i], target: Vector2i) 
 	return path
 
 
-func _anchors() -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
-	for cell: Vector2i in Movement.overlapping_cells(_snap.position):
-		if _solid_bombs.has(cell):
-			result.append(cell)
-	return result
-
-
-func _solid_check() -> Callable:
-	return Movement.solid_check(_snap.grid, _solid_bombs)
-
-
-func _first_moves() -> Array[Vector2i]:
-	if _exits_known:
-		return _exits
-	_exits_known = true
-	_exits = DIRECTIONS.duplicate()
-	_straight_exits = DIRECTIONS.duplicate()
-	var anchors := _anchors()
-	if anchors.is_empty():
-		return _exits
-	var solid := _solid_check()
-	var leaving: Array[Vector2i] = []
-	_straight_exits.clear()
-	for direction: Vector2i in DIRECTIONS:
-		if _leaves_straight(direction, anchors, solid):
-			_straight_exits.append(direction)
-			leaving.append(direction)
-		elif _leaves_by_centre(direction, anchors, solid):
-			leaving.append(direction)
-	if not leaving.is_empty():
-		_exits = leaving
-	return _exits
-
-
-func _leaves_straight(direction: Vector2i, anchors: Array[Vector2i], solid: Callable) -> bool:
-	var position := _snap.position
-	var ignored: Array[Vector2i] = anchors.duplicate()
-	for attempt: int in 40:
-		var moved := Movement.move(position, direction, 4.0, solid, ignored)
-		if moved.distance_to(position) < 0.01:
-			return false
-		position = moved
-		ignored = Movement.still_overlapping(position, ignored)
-		if ignored.is_empty():
-			return true
-	return false
-
-
-func _leaves_by_centre(direction: Vector2i, anchors: Array[Vector2i], solid: Callable) -> bool:
-	var position := _snap.position
-	var ignored: Array[Vector2i] = anchors.duplicate()
-	var targets: Array[Vector2] = [ArenaGrid.cell_to_world(_cell),
-			ArenaGrid.cell_to_world(_cell + direction)]
-	for attempt: int in 60:
-		var offset := targets[0] - position
-		if absf(offset.x) + absf(offset.y) < ARRIVE:
-			targets.pop_front()
-			if targets.is_empty():
-				return false
-			continue
-		var moves: Array[Vector2i] = []
-		if absf(offset.x) >= ARRIVE:
-			moves.append(Vector2i(int(signf(offset.x)), 0))
-		if absf(offset.y) >= ARRIVE:
-			moves.append(Vector2i(0, int(signf(offset.y))))
-		if moves.size() == 2 and absf(offset.y) < absf(offset.x):
-			moves.reverse()
-		var moved := position
-		for move: Vector2i in moves:
-			var axis := 0 if move.x != 0 else 1
-			moved = Movement.move(position, move, minf(4.0, absf(offset[axis])), solid, ignored)
-			if moved.distance_to(position) >= 0.01:
-				break
-		if moved.distance_to(position) < 0.01:
-			return false
-		position = moved
-		ignored = Movement.still_overlapping(position, ignored)
-		if ignored.is_empty():
-			return true
-	return false
-
-
-func _may_press(direction: Vector2i) -> bool:
-	var anchors := _anchors()
-	if anchors.is_empty():
-		return true
-	var distance := maxf(_speed_px * _delta, 1.0)
-	return Movement.move(_snap.position, direction, distance, _solid_check(), anchors) \
-			.distance_to(_snap.position) > 0.01
-
-
 func _drop_goal() -> void:
 	_goal = Goal.NONE
 	_goal_cell = NO_CELL
 	_goal_follows_enemy = false
 	_path.clear()
 	_stuck_time = 0.0
+	_still_time = 0.0
 	_progress_cell = NO_CELL
+	_correcting = Vector2i.ZERO
 
 
 func _set_goal(kind: Goal, path: Array[Vector2i]) -> void:
@@ -798,8 +713,7 @@ func _search_free() -> Dictionary[Vector2i, Vector2i]:
 	while head < queue.size():
 		var current := queue[head]
 		head += 1
-		var directions := _first_moves() if current == _cell else DIRECTIONS
-		for direction: Vector2i in directions:
+		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
 			if not parents.has(next) and not _is_blocked(next):
 				parents[next] = current
@@ -949,7 +863,6 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	_danger = danger_map(_snap.grid, with_mine, _snap.flames)
 	var had_solid := _solid_bombs.has(_cell)
 	_solid_bombs[_cell] = true
-	_exits_known = false
 	var reach := _search(true)
 	var best := _best_stay(reach)
 	if best == NO_CELL and _rng.randf() < _profile.risky_bomb_chance:
@@ -966,7 +879,6 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 		_danger = saved
 		if not had_solid:
 			_solid_bombs.erase(_cell)
-		_exits_known = false
 		return false
 	intent.drop_bomb = true
 	_pending_cell = _cell
@@ -1402,54 +1314,57 @@ func _plan_dodge() -> void:
 func _follow_path(intent: Intent) -> void:
 	intent.direction = Vector2i.ZERO
 	intent.max_distance = 0.0
-	_refused = false
 	_heading = NO_CELL
-	var drift := Vector2(_snap.grid.flow(_cell)) * Conveyor.SPEED_PIXELS * _delta
+	var flow := _snap.grid.flow(_cell)
+	var drift := Vector2(flow) * Conveyor.SPEED_PIXELS * _delta
 	var arrive := ARRIVE + 2.0 * drift.length()
+	# On water the current pushes the bot off its lane every frame: some offset along
+	# the flow is accepted, so it does not turn back and forth.
+	var tolerance := Vector2(arrive, arrive)
+	if flow != Vector2i.ZERO:
+		tolerance[0 if flow.x != 0 else 1] = WATER_SLACK
+	else:
+		_correcting = Vector2i.ZERO
 	while not _path.is_empty():
 		var target := ArenaGrid.cell_to_world(_path[0])
 		var offset := target - _snap.position
-		if absf(offset.x) + absf(offset.y) < arrive:
+		var passing := _path.size() >= 2 and absf(offset.x) < tolerance.x and absf(offset.y) < tolerance.y
+		if absf(offset.x) + absf(offset.y) < arrive or passing:
 			_path.pop_front()
+			_correcting = Vector2i.ZERO
 			continue
 		# Already on the way to the next cell, in line: skip back-stepping.
 		if _path.size() >= 2 and _between(_snap.position, target, ArenaGrid.cell_to_world(_path[1])):
 			_path.pop_front()
 			continue
 		offset -= drift
-		var candidates: Array[Vector2i] = []
-		var x_move := Vector2i(int(signf(offset.x)), 0)
-		var y_move := Vector2i(0, int(signf(offset.y)))
-		# Off the lane: centre on the short axis first (always free inside a cell).
-		# On water, offsets the current makes are left to corner assist.
-		if absf(offset.x) >= arrive and absf(offset.y) >= arrive:
-			candidates = [x_move, y_move]
-			if absf(offset.y) <= absf(offset.x):
-				candidates.reverse()
-		elif absf(offset.x) >= absf(offset.y) and absf(offset.x) >= ARRIVE:
-			candidates = [x_move]
-		elif absf(offset.y) >= ARRIVE:
-			candidates = [y_move]
-		else:
-			return
-		for direction: Vector2i in candidates:
-			if _may_press(direction):
-				var axis := 0 if direction.x != 0 else 1
-				intent.direction = direction
-				_heading = _path[0]
-				intent.max_distance = absf(offset[axis])
+		var direction := Vector2i.ZERO
+		if _correcting != Vector2i.ZERO:
+			var axis := 0 if _correcting.x != 0 else 1
+			if offset[axis] * _correcting[axis] > ARRIVE:
+				direction = _correcting
+			else:
+				_correcting = Vector2i.ZERO
+		if direction == Vector2i.ZERO:
+			var x_move := Vector2i(int(signf(offset.x)), 0)
+			var y_move := Vector2i(0, int(signf(offset.y)))
+			var need_x := absf(offset.x) >= tolerance.x
+			var need_y := absf(offset.y) >= tolerance.y
+			if need_x and need_y:
+				# Off the lane: centre on the short axis first (always free inside a cell).
+				direction = y_move if absf(offset.y) <= absf(offset.x) else x_move
+				if flow != Vector2i.ZERO:
+					_correcting = direction
+			elif need_x:
+				direction = x_move
+			elif need_y:
+				direction = y_move
+			else:
 				return
-		if _path.size() >= 2 and _path[0] == _cell and not _anchors().is_empty():
-			# On a bomb and the way through the centre is refused: leave straight.
-			var exit := _path[1] - _path[0]
-			_first_moves()
-			if _straight_exits.has(exit) and _may_press(exit):
-				var axis := 0 if exit.x != 0 else 1
-				intent.direction = exit
-				_heading = _path[1]
-				intent.max_distance = absf(ArenaGrid.cell_to_world(_path[1])[axis] - _snap.position[axis])
-				return
-		_refused = true
+		var move_axis := 0 if direction.x != 0 else 1
+		intent.direction = direction
+		_heading = _path[0]
+		intent.max_distance = absf(offset[move_axis])
 		return
 
 
