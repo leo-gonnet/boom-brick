@@ -71,6 +71,7 @@ PAL = {
     "badge_banana": "#1FC9A5",
     "badge_mine": "#4E5BE0",
     "badge_hammer": "#D6304F",
+    "badge_pineapple": "#9A5A34",
 
     "dirt": "#8B5A3C",
     "dirt_light": "#A8734B",
@@ -79,6 +80,12 @@ PAL = {
     "banana_light": "#FFEB85",
     "banana_dark": "#E0A416",
     "banana_tip": "#6B4A2B",
+    "pine": "#F7B733",
+    "pine_light": "#FFE07A",
+    "pine_dark": "#C97A1A",
+    "crown": "#7ED957",
+    "crown_dark": "#3E9A45",
+    "target": "#FF5A3C",
     "trunk": "#C49560",
     "trunk_dark": "#8E6438",
     "water": "#3CCFD6",
@@ -937,6 +944,70 @@ def draw_powerup_hammer():
     d = ImageDraw.Draw(img)
     for (x0, y0, x1, y1) in ((84, 96, 100, 104), (90, 82, 106, 84)):
         d.line((x0, y0, x1, y1), fill=rgba(PAL["white"]), width=4)
+    return down(img)
+
+
+def pineapple_layer(ow=5):
+    """Pineapple on a 128 canvas: crosshatched body, leafy crown on top."""
+    img = new()
+    body, bd = mask((HI, HI))
+    bd.ellipse((32, 50, 96, 122), fill=255)
+    crown = Image.new("L", (HI, HI), 0)
+    for (ang, length, width) in ((-90, 46, 10), (-122, 38, 9), (-58, 38, 9), (-150, 28, 8), (-30, 28, 8)):
+        crown = union(crown, leaf_mask((HI, HI), 64, 58, length, width, ang))
+    paint(img, dilate(union(body, crown), ow), PAL["ink"])
+    paint(img, crown, PAL["crown"])
+    bottom_shade(img, crown, PAL["crown_dark"], 8, alpha=220, blur=2)
+    paint(img, body, PAL["pine"])
+    hatch, hd = mask((HI, HI))
+    for k in range(-80, 160, 16):
+        hd.line((k, 40, k + 90, 130), fill=255, width=3)
+        hd.line((k + 90, 40, k, 130), fill=255, width=3)
+    paint(img, inter(hatch, body), PAL["pine_dark"], 200)
+    top_highlight(img, body, PAL["pine_light"], 10, alpha=200, blur=2)
+    bottom_shade(img, body, PAL["pine_dark"], 12, alpha=210, blur=2)
+    d = ImageDraw.Draw(img)
+    for (x, y) in ((50, 72), (70, 88), (56, 102), (80, 70), (78, 106)):
+        d.ellipse((x - 2.5, y - 2.5, x + 2.5, y + 2.5), fill=rgba(PAL["banana_tip"]))
+    hl, hld = mask((HI, HI))
+    hld.ellipse((42, 64, 56, 84), fill=255)
+    paint(img, soft(hl, 2), PAL["white"], 150)
+    return img
+
+
+def draw_powerup_pineapple():
+    img = badge(PAL["badge_pineapple"])
+    pine = pineapple_layer(5).rotate(-14, resample=Image.BICUBIC, expand=True)
+    paste_center(img, fit(pine, 94), 62, 64)
+    d = ImageDraw.Draw(img)
+    for (x0, y0, x1, y1) in ((92, 30, 104, 22), (98, 44, 110, 42)):
+        d.line((x0, y0, x1, y1), fill=rgba(PAL["white"]), width=4)
+    return down(img)
+
+
+def draw_pineapple():
+    out = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
+    paste_center(out, fit(pineapple_layer(8), 38), 20, 20)
+    return out
+
+
+def draw_pineapple_target():
+    img = new()
+    ring, rd = mask((HI, HI))
+    rd.ellipse((14, 26, 114, 102), fill=255)
+    hole, hd = mask((HI, HI))
+    hd.ellipse((26, 36, 102, 92), fill=255)
+    ring = minus(ring, hole)
+    dot, dd = mask((HI, HI))
+    dd.ellipse((52, 54, 76, 74), fill=255)
+    ticks, td = mask((HI, HI))
+    for (x0, y0, x1, y1) in ((64, 14, 64, 40), (64, 88, 64, 114), (2, 64, 28, 64), (100, 64, 126, 64)):
+        td.line((x0, y0, x1, y1), fill=255, width=7)
+    shape = union(union(ring, dot), ticks)
+    paint(img, dilate(shape, 3), PAL["ink"])
+    paint(img, shape, PAL["target"])
+    top_highlight(img, ring, PAL["white"], 4, alpha=120, blur=1)
+    img.putalpha(img.getchannel("A").point(lambda v: v * 220 // 255))
     return down(img)
 
 
@@ -2053,8 +2124,8 @@ def build_previews():
     names = ["floor", "floor_alt", "wall", "border", "brick", "bomb", "bomb_spark",
              "player_red", "player_blue", "player_green", "player_yellow", "player_dead",
              "powerup_bomb", "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
-             "powerup_banana", "powerup_mine", "powerup_hammer", "banana_peel", "banana_held",
-             "mine_marker", "skateboard_ride", "banana_tree", "banana_tree_empty", "rock",
+             "powerup_banana", "powerup_mine", "powerup_hammer", "powerup_pineapple", "pineapple",
+             "pineapple_target", "banana_peel", "banana_held", "mine_marker", "skateboard_ride", "banana_tree", "banana_tree_empty", "rock",
              "water_h", "water_v", "water_corner", "confused_stars", "hammer_swing",
              "explosion", "app_icon", "logo"]
     files = [str(OUT / f"{n}.png") for n in names]
@@ -2092,6 +2163,9 @@ def main():
     save(draw_confused_stars(), "confused_stars.png")
     save(draw_mine_marker(), "mine_marker.png")
     save(draw_hammer_swing(), "hammer_swing.png")
+    save(draw_powerup_pineapple(), "powerup_pineapple.png")
+    save(draw_pineapple(), "pineapple.png")
+    save(draw_pineapple_target(), "pineapple_target.png")
     save(draw_skateboard_ride(), "skateboard_ride.png")
     save(draw_banana_tree(True), "banana_tree.png")
     save(draw_banana_tree(False), "banana_tree_empty.png")

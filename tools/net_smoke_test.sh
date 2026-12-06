@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Usage: tools/net_smoke_test.sh   (exit code 0 = all PASS)
+# Usage: tools/net_smoke_test.sh   (env PORT=N: game port N, discovery N+1; exit code 0 = all PASS)
 set -u
+
+PORT="${PORT:-24680}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAME="$ROOT/game"
@@ -11,7 +13,7 @@ PIDS=()
 run_godot() {  # run_godot <log name> <user args...>
 	local log="$LOGS/$1.log"
 	shift
-	timeout 240 godot --headless --path "$GAME" -- "$@" >"$log" 2>&1 &
+	timeout 240 godot --headless --path "$GAME" -- --port="$PORT" "$@" >"$log" 2>&1 &
 	PIDS+=($!)
 }
 
@@ -42,7 +44,7 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 echo "Logs: $LOGS"
 
 run_godot host --auto-host --name=Hosty --no-bots --auto-start=2 --bot --target-score=1 --quit-after-results
-check "host is hosting" host "[Net] hosting on port 24680" 15
+check "host is hosting" host "[Net] hosting on port $PORT" 15
 
 run_godot badver --auto-join=127.0.0.1 --name=Badver --fake-version=9.9.9
 check "version mismatch refused" badver "[Main] message: Version mismatch"
@@ -67,7 +69,7 @@ run_godot nohost --auto-join=127.0.0.1 --name=Lonely
 check "join without host times out" nohost "[Main] message: No answer from 127.0.0.1" 12
 
 run_godot host2 --auto-host --name=Hosty
-check "second host is hosting" host2 "[Net] hosting on port 24680" 15
+check "second host is hosting" host2 "[Net] hosting on port $PORT" 15
 for name in Anna Bobby; do
 	run_godot "full_$name" --auto-join=127.0.0.1 --name="$name"
 	check "$name joins" "full_$name" "[Main] screen: lobby"

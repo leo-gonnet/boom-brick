@@ -65,12 +65,16 @@ func _exit_tree() -> void:
 	_close()
 
 
+func game_port() -> int:
+	return int(DevFlags.get_value("port", str(PORT)))
+
+
 func host_game(player_name: String) -> Error:
 	_close()
 	var peer := ENetMultiplayerPeer.new()
-	var error := peer.create_server(PORT, ENET_MAX_CLIENTS)
+	var error := peer.create_server(game_port(), ENET_MAX_CLIENTS)
 	if error != OK:
-		_log("cannot host on port %d (error %d)" % [PORT, error])
+		_log("cannot host on port %d (error %d)" % [game_port(), error])
 		return error
 	multiplayer.multiplayer_peer = peer
 	_state = State.ONLINE
@@ -78,7 +82,7 @@ func host_game(player_name: String) -> Error:
 	players = {HOST_ID: {"name": _local_name, "color": 0, "is_bot": false}}
 	_slot_mode.fill(SLOT_NONE if DevFlags.has("no-bots") else BotBrain.Level.NORMAL)
 	LanDiscovery.start_responding()
-	_log("hosting on port %d as '%s'" % [PORT, _local_name])
+	_log("hosting on port %d as '%s'" % [game_port(), _local_name])
 	_sync_bots()
 	joined.emit()
 	player_joined.emit(HOST_ID)
@@ -90,7 +94,7 @@ func join_game(address: String, player_name: String) -> Error:
 	_close()
 	_join_address = address.strip_edges()
 	var peer := ENetMultiplayerPeer.new()
-	var error := peer.create_client(_join_address, PORT)
+	var error := peer.create_client(_join_address, game_port())
 	if error != OK:
 		_log("cannot connect to '%s' (error %d)" % [_join_address, error])
 		return error

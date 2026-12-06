@@ -26,7 +26,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 
 - Own bomb: players overlapping a new bomb pass through it freely until they stop overlapping it; then it is solid.
 - Input: two directions (primary and secondary); blocked primary falls back to secondary.
-- Death and round end cancel eating, wind-up, confusion, flying peels.
+- Death and round end cancel eating, wind-up, confusion, flying peels; round end also cancels flying pineapples.
 
 ## Maps (`rules/map_gen.gd`)
 - New map each round, random, never the same kind twice in a row.
@@ -47,12 +47,14 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Banana | 6 | Item, 1 use |
 | Mine | 6 | Item, 1 use |
 | Hammer | 6 | Item, 2 uses |
+| Pineapple | 6 | Item, 1 use |
 
 - One held item; a new one replaces it. Bomb button uses the item. Rounds start empty.
 - Banana: eat 0.35 s, peel flies 9 cells/s; victim confused 3 s at 0.5 cells/s.
 - Mine: hidden, owner-only view; arms when owner leaves cell; any player's centre or a flame sets it off.
 - Hammer: wind-up 0.6 s, smashes the front cell (brick, rock; kills a player there). A ripe tree drops its item but stays. A bomb or buried mine in the cell explodes at once (also a sliding bomb).
-- Bots use all items.
+- Pineapple: owner sees a dotted arc and a target on the landing cell. Lands 3 cells ahead, over everything; a solid or outside cell moves it back toward the thrower (own cell if none; water is fine). Throw pose 0.25 s, flight 0.45 s, then a normal explosion with the thrower's flame range at throw time; not counted in bomb capacity. Still explodes if the thrower dies; cancelled at round end.
+- Bots use all items; every bot treats a flying pineapple's blast as danger.
 
 ## Bots
 - 4 slots, one per colour; free slots hold bots (ids -1..-4); a joining human takes the lowest non-human slot.
@@ -69,7 +71,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 Menu (name 3-12 chars) -> Join (LAN list + manual IP) / Lobby (4 slots, host Start) -> Match -> Results -> Lobby.
 
 ## Network
-- ENet, game port 24680; discovery UDP 24681 (`DISCOVER` every 1 s to 255.255.255.255 and 127.0.0.1).
+- ENet, game port 24680; discovery UDP 24681 (`--port=N`: N and N+1) (`DISCOVER` every 1 s to 255.255.255.255 and 127.0.0.1).
 - Version (`application/config/version`) mismatch is refused; no joining during a match.
 - Each peer owns its player position (30 Hz, unreliable ordered); others interpolate.
 - Host owns everything else: arena, bombs, pushes, explosions, power-ups, items, mines, stats, deaths, scores, flow.
@@ -80,7 +82,7 @@ RPCs, host to all (`call_local`, reliable):
 - Match flow: `_rpc_start_round`, `_rpc_go`, `_rpc_round_over`, `_rpc_player_died`
 - Bombs: `_rpc_bomb_placed`, `_rpc_bomb_pushed`, `_rpc_bomb_drift`, `_rpc_explosion`; `_rpc_bomb_stopped` (remote only)
 - World: `_rpc_power_up_drift`, `_rpc_tree_regrown`, `_rpc_power_up_taken`
-- Items: `_rpc_item_used`, `_rpc_peel_thrown`, `_rpc_peel_ended`, `_rpc_hammer_smash`; `_rpc_mine_buried` (remote only, owner)
+- Items: `_rpc_item_used`, `_rpc_peel_thrown`, `_rpc_peel_ended`, `_rpc_hammer_smash`, `_rpc_pineapple_thrown` (thrower, from, landing, range, start time); `_rpc_mine_buried` (remote only, owner)
 - Bots: `_rpc_bot_states` (remote only, unreliable ordered)
 
 RPCs, client to host (`any_peer`):
@@ -96,7 +98,7 @@ RPCs, client to host (`any_peer`):
 - Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds`, `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River`, `--give-item=banana|mine|hammer`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot`, `--fake-version`
+`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds`, `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`
 
 ## Later
 Sounds and music, sudden death, more weapons, online play, settings screen.

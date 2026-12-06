@@ -37,6 +37,9 @@ const ITEM_WAIT := 0.5
 const MINE_ZONE_PENALTY := 1.0
 const MINE_ROOM := 8
 const DODGE_WAIT := 0.5
+const PINEAPPLE_MIN_VALUE := 6.0
+const PINEAPPLE_ENEMY_VALUE := 6.0
+const PINEAPPLE_REACH := 8
 const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
@@ -75,6 +78,7 @@ class Profile:
 	var quick_items := false
 	var mine_reach := 8
 	var careful_mines := true
+	var random_throw_chance := 0.0
 
 	static func for_level(level: Level) -> Profile:
 		var profile := Profile.new()
@@ -104,6 +108,7 @@ class Profile:
 				profile.dodge_items = false
 				profile.mine_reach = 3
 				profile.careful_mines = false
+				profile.random_throw_chance = 0.15
 			Level.HARD:
 				profile.safety_margin = 0.25
 				profile.reaction_min = 0.05
@@ -175,6 +180,7 @@ class Snapshot:
 	var item := PowerUp.Kind.NONE
 	var item_uses := 0
 	var mines: Array[BotBrain.MineInfo] = []
+	var pineapples: Array[BotBrain.BombInfo] = []
 	var confused := false
 	var frozen_left := 0.0
 
@@ -194,6 +200,9 @@ class Snapshot:
 		mine.flame_range = mine_range
 		mine.armed = armed
 		mines.append(mine)
+
+	func add_pineapple(cell: Vector2i, pineapple_range: int, time_left: float) -> void:
+		pineapples.append(BotBrain.pineapple_info(cell, pineapple_range, time_left))
 
 	func add_bomb(bomb_id: int, cell: Vector2i, bomb_range: int, time_left: float, owner: int,
 			drift_left := -1.0) -> void:
@@ -267,6 +276,7 @@ var _speed_px := 1.0
 var _margin := SAFETY_MARGIN
 var _mine_cells: Dictionary[Vector2i, bool] = {}
 var _mine_zone: Dictionary[Vector2i, bool] = {}
+var _mine_ranges: Dictionary[Vector2i, int] = {}
 var _free_area: Dictionary[Vector2i, Vector2i] = {}
 
 
@@ -301,10 +311,10 @@ func update(snapshot: Snapshot, delta: float) -> Intent:
 	_perceive(delta)
 	_read_mines()
 	_free_area.clear()
-	var mine_ranges: Dictionary[Vector2i, int] = {}
+	_mine_ranges.clear()
 	for mine: MineInfo in snapshot.mines:
-		mine_ranges[mine.cell] = mine.flame_range
-	_danger = danger_map(snapshot.grid, _bombs, snapshot.flames, mine_ranges)
+		_mine_ranges[mine.cell] = mine.flame_range
+	_danger = danger_map(snapshot.grid, _with_pineapples(_bombs), snapshot.flames, _mine_ranges)
 
 	var intent := Intent.new()
 	if snapshot.frozen_left > 0.0:
@@ -433,6 +443,33 @@ func _guess_drift_left(bomb: BombInfo, delta: float) -> float:
 		_bomb_drift_age[bomb.id] += delta
 	_bomb_cells[bomb.id] = bomb.cell
 	return maxf(1.0 / Conveyor.SPEED - _bomb_drift_age[bomb.id], 0.0)
+
+
+static func pineapple_info(cell: Vector2i, pineapple_range: int, time_left: float) -> BombInfo:
+	var info := BombInfo.new()
+	info.cell = cell
+	info.flame_range = pineapple_range
+	info.time_left = maxf(time_left, 0.0)
+	info.drift_left = info.time_left
+	return info
+
+
+func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
+		extra: BombInfo = null) -> Dictionary[Vector2i, BombInfo]:
+	var result := bombs.duplicate()
+	var flying := _snap.pineapples.duplicate()
+	if extra != null:
+		flying.append(extra)
+	for pineapple: BombInfo in flying:
+		var old: BombInfo = result.get(pineapple.cell)
+		if old == null or pineapple.time_left < old.time_left:
+			var merged := pineapple_info(pineapple.cell, pineapple.flame_range, pineapple.time_left)
+			if old != null:
+				merged.flame_range = maxi(merged.flame_range, old.flame_range)
+			result[pineapple.cell] = merged
+		else:
+			old.flame_range = maxi(old.flame_range, pineapple.flame_range)
+	return result
 
 
 static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
@@ -860,7 +897,7 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	var saved := _danger
 	var with_mine: Dictionary[Vector2i, BombInfo] = _bombs.duplicate()
 	with_mine[_cell] = mine
-	_danger = danger_map(_snap.grid, with_mine, _snap.flames)
+	_danger = danger_map(_snap.grid, _with_pineapples(with_mine), _snap.flames)
 	var had_solid := _solid_bombs.has(_cell)
 	_solid_bombs[_cell] = true
 	var reach := _search(true)
@@ -999,6 +1036,8 @@ func _use_item_now(intent: Intent) -> bool:
 			return _try_banana(intent)
 		PowerUp.Kind.HAMMER:
 			return _try_hammer(intent)
+		PowerUp.Kind.PINEAPPLE:
+			return _try_pineapple(intent)
 	return false
 
 
@@ -1017,6 +1056,8 @@ func _think_item(intent: Intent, reachable: Array[Vector2i], reach: Reach) -> vo
 			spot = _hammer_spot(reachable, reach.depths)
 		PowerUp.Kind.MINE:
 			spot = _mine_spot(reachable, reach.depths)
+		PowerUp.Kind.PINEAPPLE:
+			spot = _pineapple_spot(reachable, reach.depths)
 	if spot != NO_CELL:
 		var follows := _goal_follows_enemy
 		_set_goal(Goal.ITEM, _path_to(reach.parents, spot))
@@ -1255,6 +1296,8 @@ func _dump_item(intent: Intent) -> bool:
 	match _snap.item:
 		PowerUp.Kind.MINE:
 			return _can_bury(_cell) and _leaves_room(_cell) and _use(intent, Vector2i.ZERO, true)
+		PowerUp.Kind.PINEAPPLE:
+			return _try_pineapple(intent, true)
 		PowerUp.Kind.BANANA, PowerUp.Kind.HAMMER:
 			if not _safe_to_freeze():
 				return false
@@ -1271,6 +1314,79 @@ func _dump_item(intent: Intent) -> bool:
 					best = direction
 			return _use(intent, best, true)
 	return false
+
+
+func _try_pineapple(intent: Intent, dump := false) -> bool:
+	if _snap.item != PowerUp.Kind.PINEAPPLE or not _safe_to_freeze():
+		return false
+	var best := Vector2i.ZERO
+	var best_value := PINEAPPLE_MIN_VALUE - 0.01
+	var safe: Array[Vector2i] = []
+	for direction: Vector2i in DIRECTIONS:
+		var landing := Items.pineapple_landing(_snap.grid, _cell, direction)
+		if not _pineapple_safe(landing):
+			continue
+		safe.append(direction)
+		var value := _pineapple_value(landing, _enemy_cells())
+		if value > best_value:
+			best_value = value
+			best = direction
+	if best != Vector2i.ZERO:
+		return _use(intent, best, dump)
+	var at_random := dump or _rng.randf() < _profile.random_throw_chance
+	if safe.is_empty() or not at_random:
+		return false
+	return _use(intent, safe[_rng.randi_range(0, safe.size() - 1)], true)
+
+
+func _pineapple_safe(landing: Vector2i) -> bool:
+	var throw := pineapple_info(landing, _snap.flame_range, Tuning.PINEAPPLE_FLIGHT)
+	var danger := danger_map(_snap.grid, _with_pineapples(_bombs, throw), _snap.flames, _mine_ranges)
+	return not danger.has(_cell)
+
+
+func _pineapple_value(landing: Vector2i, enemies: Array[Vector2i]) -> float:
+	var ranges: Dictionary[Vector2i, int] = {landing: _snap.flame_range}
+	var blast := Explosion.compute(_snap.grid, ranges, [landing])
+	var value := BRICK_VALUE * blast.destroyed_bricks.size() + _profile.tree_value * blast.hit_trees.size()
+	for enemy: Vector2i in enemies:
+		if blast.has_flame(enemy):
+			value += PINEAPPLE_ENEMY_VALUE
+	for cell: Vector2i in _snap.power_ups:
+		if blast.has_flame(cell):
+			value -= 1.0
+	return value
+
+
+func _pineapple_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
+	var enemies := _enemy_cells()
+	var best := NO_CELL
+	var best_score := -INF
+	var best_follows := false
+	for cell: Vector2i in reachable:
+		if depths[cell] > PINEAPPLE_REACH or _bad_spots.has(cell) or _snap.grid.is_water(cell) \
+				or _danger.has(cell):
+			continue
+		var value := 0.0
+		var follows := false
+		for direction: Vector2i in DIRECTIONS:
+			var landing := Items.pineapple_landing(_snap.grid, cell, direction)
+			var ranges: Dictionary[Vector2i, int] = {landing: _snap.flame_range}
+			if Explosion.compute(_snap.grid, ranges, [landing]).has_flame(cell):
+				continue
+			var with_enemies := _pineapple_value(landing, enemies)
+			if with_enemies > value:
+				value = with_enemies
+				follows = with_enemies > _pineapple_value(landing, [] as Array[Vector2i])
+		if value < PINEAPPLE_MIN_VALUE:
+			continue
+		var score := value - depths[cell] * 0.7 + _rng.randf_range(0.0, 1.5)
+		if score > best_score:
+			best_score = score
+			best = cell
+			best_follows = follows
+	_goal_follows_enemy = best_follows
+	return best
 
 
 func _leave_mine_zone(reachable: Array[Vector2i], reach: Reach) -> bool:

@@ -45,7 +45,7 @@ func _on_host_pressed() -> void:
 	Settings.set_player_name(_name_edit.text)
 	var error := Net.host_game(Settings.player_name)
 	if error != OK:
-		_hint.text = "Could not host: port %d is busy (error %d)." % [Net.PORT, error]
+		_hint.text = "Could not host: port %d is busy (error %d)." % [Net.game_port(), error]
 
 
 func _on_join_pressed() -> void:

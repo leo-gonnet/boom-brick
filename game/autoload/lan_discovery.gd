@@ -15,6 +15,10 @@ var _games: Dictionary[String, Dictionary] = {}
 var _host_token: String = ""
 
 
+func port() -> int:
+	return Net.game_port() + 1 if DevFlags.has("port") else PORT
+
+
 func _ready() -> void:
 	set_process(false)
 
@@ -34,9 +38,9 @@ func _process(delta: float) -> void:
 func start_responding() -> Error:
 	stop_responding()
 	_responder = PacketPeerUDP.new()
-	var error := _responder.bind(PORT)
+	var error := _responder.bind(port())
 	if error != OK:
-		push_warning("LanDiscovery: cannot bind UDP port %d (error %d)." % [PORT, error])
+		push_warning("LanDiscovery: cannot bind UDP port %d (error %d)." % [port(), error])
 		_responder = null
 		return error
 	_host_token = "%d-%d" % [Time.get_ticks_usec(), randi()]
@@ -103,7 +107,7 @@ func _poll_responder() -> void:
 func _send_discover() -> void:
 	var message := DISCOVER_MESSAGE.to_utf8_buffer()
 	for target: String in TARGETS:
-		_searcher.set_dest_address(target, PORT)
+		_searcher.set_dest_address(target, port())
 		_searcher.put_packet(message)
 
 

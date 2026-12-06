@@ -17,6 +17,8 @@ cd game && godot --headless -s tests/run_tests.gd   # rules unit tests
 tools/net_smoke_test.sh                             # headless host + clients
 tools/match_smoke_test.sh [clients=2] [target=2]    # full match with bots
 ```
+Both smoke tests accept `PORT=N` (game port N, discovery N+1; default 24680).
+The match test also accepts `ITEM=kind` (item given at round start; default banana).
 
 ## Build
 ```sh

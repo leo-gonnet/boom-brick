@@ -1,7 +1,7 @@
 class_name PowerUp
 extends RefCounted
 
-enum Kind { NONE = -1, BOMB, FLAME, SPEED, GLOVE, SKATE, BANANA, MINE, HAMMER }
+enum Kind { NONE = -1, BOMB, FLAME, SPEED, GLOVE, SKATE, BANANA, MINE, HAMMER, PINEAPPLE }
 
 const DROP_CHANCE := Tuning.POWER_UP_DROP_CHANCE
 const WEIGHTS: Dictionary[Kind, int] = {
@@ -13,11 +13,13 @@ const WEIGHTS: Dictionary[Kind, int] = {
 	Kind.BANANA: Tuning.WEIGHT_BANANA,
 	Kind.MINE: Tuning.WEIGHT_MINE,
 	Kind.HAMMER: Tuning.WEIGHT_HAMMER,
+	Kind.PINEAPPLE: Tuning.WEIGHT_PINEAPPLE,
 }
 const ITEM_USES: Dictionary[Kind, int] = {
 	Kind.BANANA: Tuning.BANANA_USES,
 	Kind.MINE: Tuning.MINE_USES,
 	Kind.HAMMER: Tuning.HAMMER_USES,
+	Kind.PINEAPPLE: Tuning.PINEAPPLE_USES,
 }
 
 

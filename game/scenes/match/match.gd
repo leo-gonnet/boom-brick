@@ -66,6 +66,8 @@ var _tree_timers: Dictionary[Vector2i, float] = {}
 var _mines: Dictionary[Vector2i, Items.Mine] = {}
 var _item_actions: Dictionary[int, ItemAction] = {}
 var _next_peel_id := 1
+var _pineapples: Dictionary[int, Items.Pineapple] = {}
+var _next_pineapple_id := 1
 
 @onready var _view: Control = $View
 @onready var _world: Node2D = $View/World
@@ -76,6 +78,8 @@ var _next_peel_id := 1
 @onready var _flame_layer: Node2D = $View/World/Flames
 @onready var _player_layer: Node2D = $View/World/Players
 @onready var _peel_layer: Node2D = $View/World/Peels
+@onready var _pineapple_layer: Node2D = $View/World/Pineapples
+@onready var _aim: PineappleAim = $View/World/Aim
 @onready var _hud: Hud = $Hud
 
 
@@ -123,11 +127,13 @@ func _physics_process(delta: float) -> void:
 		_drift_pilots(delta)
 		_advance_moving_bombs(delta)
 		_advance_peels(delta)
+		_advance_pineapples(delta)
 		if Net.is_host():
 			_host_drift_items()
 			_host_tick(delta)
 	if Net.is_host():
 		_host_send_bot_states(delta)
+	_update_aim()
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -461,6 +467,28 @@ func _rpc_peel_ended(peel_id: int, end: Vector2, victim_id: int) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
+func _rpc_pineapple_thrown(pineapple_id: int, owner_id: int, from: Vector2i, landing: Vector2i,
+		flame_range: int, start_time: float) -> void:
+	if _pineapples.has(pineapple_id):
+		return
+	var elapsed := clampf(_round_time - start_time, 0.0, Tuning.PINEAPPLE_FLIGHT)
+	var pineapple := Items.Pineapple.new()
+	pineapple.id = pineapple_id
+	pineapple.owner_id = owner_id
+	pineapple.landing = landing
+	pineapple.flame_range = flame_range
+	pineapple.time_left = Tuning.PINEAPPLE_FLIGHT - elapsed
+	_pineapples[pineapple_id] = pineapple
+	var thrower: Player = _players.get(owner_id)
+	var start := thrower.position if thrower != null else ArenaGrid.cell_to_world(from)
+	var flying := FlyingPineapple.new()
+	_pineapple_layer.add_child(flying)
+	flying.setup(start, landing, elapsed)
+	if Net.is_host():
+		print("[Match] pineapple thrown owner=%d from=%s landing=%s" % [owner_id, from, landing])
+
+
+@rpc("authority", "call_local", "reliable")
 func _rpc_hammer_smash(peer_id: int, cell: Vector2i, smash: int, drop: int) -> void:
 	if _players.has(peer_id):
 		_players[peer_id].smash()
@@ -574,7 +602,7 @@ func _host_slide_blocked(cell: Vector2i) -> bool:
 	return _arena.grid.is_solid(cell) or _bombs.has(cell)
 
 
-func _host_explode(triggered: Array[Vector2i]) -> void:
+func _host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] = {}) -> void:
 	# Moving bombs stay out of the chain: a flame on their cell (or the one they just
 	# left) burns their fuse out, so they explode on their next cell centre.
 	var ranges: Dictionary[Vector2i, int] = {}
@@ -584,6 +612,8 @@ func _host_explode(triggered: Array[Vector2i]) -> void:
 	# A bomb resting on a mine goes off with it, with the larger range.
 	for cell: Vector2i in _mines:
 		ranges[cell] = maxi(ranges.get(cell, 0), _mines[cell].flame_range)
+	for cell: Vector2i in extra:
+		ranges[cell] = maxi(ranges.get(cell, 0), extra[cell])
 	var power_up_cells: Array[Vector2i] = []
 	power_up_cells.assign(_power_ups.keys())
 	var result := Explosion.compute(_arena.grid, ranges, triggered, power_up_cells)
@@ -669,6 +699,10 @@ func _host_try_use_item(peer_id: int, cell: Vector2i, direction: Vector2i) -> vo
 		elif not Net.is_bot(peer_id):
 			_rpc_mine_buried.rpc_id(peer_id, mine.id, cell)
 		print("[Match] mine buried owner=%d" % peer_id)
+	elif kind == PowerUp.Kind.PINEAPPLE:
+		_rpc_pineapple_thrown.rpc(_next_pineapple_id, peer_id, cell,
+				Items.pineapple_landing(_arena.grid, cell, direction), stats.flame_range, _round_time)
+		_next_pineapple_id += 1
 	else:
 		var action := ItemAction.new()
 		action.kind = kind
@@ -734,10 +768,11 @@ func _host_give_dev_item() -> void:
 		for peer_id: int in _stats:
 			_stats[peer_id].apply(PowerUp.Kind.SKATE)
 			_host_send_stats(peer_id, Vector2i(-1, -1))
-	var name_index := ["banana", "mine", "hammer"].find(DevFlags.get_value("give-item"))
+	var name_index := ["banana", "mine", "hammer", "pineapple"].find(DevFlags.get_value("give-item"))
 	if name_index < 0:
 		return
-	var kind: PowerUp.Kind = [PowerUp.Kind.BANANA, PowerUp.Kind.MINE, PowerUp.Kind.HAMMER][name_index]
+	var kind: PowerUp.Kind = [PowerUp.Kind.BANANA, PowerUp.Kind.MINE, PowerUp.Kind.HAMMER,
+			PowerUp.Kind.PINEAPPLE][name_index]
 	for peer_id: int in _stats:
 		_stats[peer_id].apply(kind)
 		_host_send_stats(peer_id, Vector2i(-1, -1))
@@ -1011,6 +1046,8 @@ func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
 		if other_id != peer_id and other.alive:
 			snap.add_enemy(other_id, other.latest_position, _direction_of(other.facing),
 					_stats_of(other_id).item)
+	for pineapple: Items.Pineapple in _pineapples.values():
+		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left)
 	var my_cell := ArenaGrid.world_to_cell(snap.position)
 	if Net.is_host():
 		for mine: Items.Mine in _mines.values():
@@ -1157,6 +1194,27 @@ func _advance_peels(delta: float) -> void:
 			peel.land(peel.position)
 
 
+func _advance_pineapples(delta: float) -> void:
+	for pineapple: Items.Pineapple in _pineapples.values():
+		pineapple.time_left -= delta
+		if pineapple.time_left > 0.0:
+			continue
+		_pineapples.erase(pineapple.id)
+		if Net.is_host():
+			print("[Match] pineapple exploded owner=%d landing=%s" % [pineapple.owner_id, pineapple.landing])
+			_host_explode([pineapple.landing] as Array[Vector2i], {pineapple.landing: pineapple.flame_range})
+
+
+func _update_aim() -> void:
+	var me := _local_player()
+	if me == null or not me.alive or (_phase != Phase.PLAYING and _phase != Phase.ENDING) \
+			or _my_stats().item != PowerUp.Kind.PINEAPPLE:
+		_aim.hide()
+		return
+	var cell := ArenaGrid.world_to_cell(me.position)
+	_aim.aim(me.position, Items.pineapple_landing(_arena.grid, cell, _direction_of(me.facing)))
+
+
 func _tick_item_timers(delta: float) -> void:
 	for peer_id: int in _stats:
 		var stats := _stats[peer_id]
@@ -1178,6 +1236,9 @@ func _stop_items() -> void:
 	for peel: BananaPeel in _peels.values():
 		peel.land(peel.position)
 	_peels.clear()
+	for flying: FlyingPineapple in _pineapple_layer.get_children():
+		flying.cancel()
+	_pineapples.clear()
 	_item_actions.clear()
 
 
@@ -1198,6 +1259,8 @@ static func _item_action_time(kind: PowerUp.Kind) -> float:
 			return Tuning.EAT_TIME
 		PowerUp.Kind.HAMMER:
 			return Tuning.HAMMER_WINDUP
+		PowerUp.Kind.PINEAPPLE:
+			return Tuning.THROW_TIME
 	return 0.0
 
 
@@ -1265,7 +1328,8 @@ func _on_player_left(peer_id: int) -> void:
 
 
 func _clear_round() -> void:
-	for layer: Node2D in [_power_up_layer, _mine_layer, _bomb_layer, _flame_layer, _player_layer, _peel_layer]:
+	for layer: Node2D in [_power_up_layer, _mine_layer, _bomb_layer, _flame_layer, _player_layer, _peel_layer,
+			_pineapple_layer]:
 		for child: Node in layer.get_children():
 			child.queue_free()
 	_players.clear()
@@ -1277,6 +1341,7 @@ func _clear_round() -> void:
 	_mines.clear()
 	_mine_markers.clear()
 	_peels.clear()
+	_pineapples.clear()
 	_item_actions.clear()
 	_pilots.clear()
 	_brains.clear()

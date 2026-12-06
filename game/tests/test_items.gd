@@ -161,3 +161,46 @@ func test_hammer_victims() -> void:
 	var victims := Items.hammer_victims(target, players)
 	victims.sort()
 	check_eq(victims, [-1, 2] as Array[int], "only centres in the target cell")
+
+
+func test_pineapple_lands_three_cells_ahead_over_everything() -> void:
+	var grid := _open_grid()
+	grid.set_cell(Vector2i(3, 2), ArenaGrid.Cell.BRICK)
+	grid.set_cell(Vector2i(4, 2), ArenaGrid.Cell.ROCK)
+	var me := Vector2i(2, 2)
+	check_eq(Items.pineapple_landing(grid, me, Vector2i.RIGHT), Vector2i(5, 2), "flies over a brick and a rock")
+	check_eq(Items.pineapple_landing(grid, me, Vector2i.DOWN), Vector2i(2, 5), "3 cells down")
+
+
+func test_pineapple_steps_back_from_solid_cells() -> void:
+	var grid := _open_grid()
+	var me := Vector2i(2, 2)
+	grid.set_cell(Vector2i(5, 2), ArenaGrid.Cell.BRICK)
+	check_eq(Items.pineapple_landing(grid, me, Vector2i.RIGHT), Vector2i(4, 2), "brick: one step back")
+	grid.set_cell(Vector2i(4, 2), ArenaGrid.Cell.TREE)
+	check_eq(Items.pineapple_landing(grid, me, Vector2i.RIGHT), Vector2i(3, 2), "tree too: two steps back")
+	grid.set_cell(Vector2i(3, 2), ArenaGrid.Cell.WALL)
+	check_eq(Items.pineapple_landing(grid, me, Vector2i.RIGHT), me, "all solid: own cell")
+	grid.set_cell(Vector2i(4, 2), ArenaGrid.Cell.TREE_EMPTY)
+	check_eq(Items.pineapple_landing(grid, me, Vector2i.RIGHT), me, "an empty tree is solid")
+
+
+func test_pineapple_stays_inside_the_arena() -> void:
+	var grid := _open_grid()
+	check_eq(Items.pineapple_landing(grid, Vector2i(2, 2), Vector2i.UP), Vector2i(2, 1), "border: last row inside")
+	check_eq(Items.pineapple_landing(grid, Vector2i(1, 1), Vector2i.LEFT), Vector2i(1, 1), "against the border: own cell")
+	check_eq(Items.pineapple_landing(grid, Vector2i(10, 5), Vector2i.RIGHT), Vector2i(11, 5), "never past the right border")
+	check_eq(Items.pineapple_landing(grid, Vector2i(3, 3), Vector2i.ZERO), Vector2i(3, 3), "no facing: own cell")
+
+
+func test_pineapple_lands_on_water() -> void:
+	var grid := _open_grid()
+	grid.set_flow(Vector2i(5, 2), Vector2i.DOWN)
+	check_eq(Items.pineapple_landing(grid, Vector2i(2, 2), Vector2i.RIGHT), Vector2i(5, 2), "water is a valid landing cell")
+
+
+func test_pineapple_arc() -> void:
+	check_near(Items.arc_height(0.0), Items.HAND_HEIGHT, "starts at hand height")
+	check_near(Items.arc_height(1.0), 0.0, "lands on the ground")
+	check(Items.arc_height(0.5) > Items.HAND_HEIGHT, "peaks in the middle")
+	check_eq(Items.arc_ground(Vector2.ZERO, Vector2(30.0, 0.0), 0.5), Vector2(15.0, 0.0), "ground point halfway")

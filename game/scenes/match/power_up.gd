@@ -10,6 +10,7 @@ const TEXTURE_PATHS: Dictionary[PowerUp.Kind, String] = {
 	PowerUp.Kind.BANANA: "res://assets/sprites/powerup_banana.png",
 	PowerUp.Kind.MINE: "res://assets/sprites/powerup_mine.png",
 	PowerUp.Kind.HAMMER: "res://assets/sprites/powerup_hammer.png",
+	PowerUp.Kind.PINEAPPLE: "res://assets/sprites/powerup_pineapple.png",
 }
 const FALLBACK_PATH := "res://assets/sprites/powerup_speed.png"
 const SIZE := 0.82

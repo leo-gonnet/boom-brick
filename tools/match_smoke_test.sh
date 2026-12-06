@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (exit code 0 = all PASS)
+# Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (env PORT=N: game port N, discovery N+1; ITEM=kind; exit code 0 = all PASS)
 set -u
+
+PORT="${PORT:-24680}"
+ITEM="${ITEM:-banana}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAME="$ROOT/game"
@@ -15,7 +18,7 @@ PIDS=()
 run_godot() {  # run_godot <log name> <user args...>
 	local log="$LOGS/$1.log"
 	shift
-	timeout "$MATCH_TIMEOUT" godot --headless --time-scale "$TIME_SCALE" --path "$GAME" -- "$@" >"$log" 2>&1 &
+	timeout "$MATCH_TIMEOUT" godot --headless --time-scale "$TIME_SCALE" --path "$GAME" -- --port="$PORT" "$@" >"$log" 2>&1 &
 	PIDS+=($!)
 }
 
@@ -44,8 +47,8 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 echo "Logs: $LOGS ($CLIENTS clients, target score $TARGET)"
 PEERS=(host)
 run_godot host --auto-host --name=Hosty --auto-start=$((CLIENTS + 1)) --bot --fast-rounds \
-	--target-score="$TARGET" --give-item=banana --quit-after-results
-check "host is hosting" host "[Net] hosting on port 24680"
+	--target-score="$TARGET" --give-item="$ITEM" --quit-after-results
+check "host is hosting" host "[Net] hosting on port $PORT"
 for index in $(seq 1 "$CLIENTS"); do
 	run_godot "client$index" --auto-join=127.0.0.1 --name="Bot$index" --bot --fast-rounds --quit-after-results
 	PEERS+=("client$index")

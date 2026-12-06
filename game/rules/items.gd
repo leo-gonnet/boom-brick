@@ -9,6 +9,8 @@ const PEEL_HIT_DISTANCE := 0.6 * ArenaGrid.CELL_SIZE
 const PEEL_STEP := 4.0
 const PEEL_MAX_DISTANCE := ArenaGrid.WIDTH * ArenaGrid.CELL_SIZE
 const NO_CELL := Vector2i(-1000, -1000)
+const ARC_HEIGHT := 1.1 * ArenaGrid.CELL_SIZE
+const HAND_HEIGHT := 0.4 * ArenaGrid.CELL_SIZE
 
 
 class PeelHit:
@@ -33,6 +35,15 @@ class Mine:
 		if not armed:
 			armed = owner_cell != cell
 		return armed and player_cells.has(cell)
+
+
+class Pineapple:
+	extends RefCounted
+	var id := 0
+	var owner_id := 0
+	var landing := Vector2i.ZERO
+	var flame_range := 0
+	var time_left := 0.0
 
 
 static func peel_start(cell: Vector2i) -> Vector2:
@@ -100,3 +111,22 @@ static func hammer_victims(target: Vector2i, players: Dictionary[int, Vector2]) 
 		if ArenaGrid.world_to_cell(players[peer_id]) == target:
 			result.append(peer_id)
 	return result
+
+
+static func pineapple_landing(grid: ArenaGrid, from: Vector2i, facing: Vector2i) -> Vector2i:
+	if absi(facing.x) + absi(facing.y) != 1:
+		return from
+	for distance: int in range(Tuning.PINEAPPLE_DISTANCE, 0, -1):
+		var cell := from + facing * distance
+		if ArenaGrid.is_inside(cell) and not grid.is_solid(cell):
+			return cell
+	return from
+
+
+static func arc_height(progress: float) -> float:
+	var t := clampf(progress, 0.0, 1.0)
+	return 4.0 * ARC_HEIGHT * t * (1.0 - t) + HAND_HEIGHT * (1.0 - t)
+
+
+static func arc_ground(from: Vector2, to: Vector2, progress: float) -> Vector2:
+	return from.lerp(to, clampf(progress, 0.0, 1.0))

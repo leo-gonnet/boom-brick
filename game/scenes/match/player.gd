@@ -2,7 +2,7 @@ class_name Player
 extends Node2D
 
 enum Facing { DOWN, UP, LEFT, RIGHT }
-enum Action { NONE, EAT, WIND_UP, SMASH }
+enum Action { NONE, EAT, WIND_UP, SMASH, THROW }
 
 const SHEETS: Array[Texture2D] = [
 	preload("res://assets/sprites/player_red.png"),
@@ -33,6 +33,7 @@ const CHOMPS_PER_SECOND := 9.0
 const HAMMER_FRAMES := 3
 const HAMMER_REACH := 30.0
 const SMASH_SHOW_TIME := 0.25
+const THROW_LEAN := 6.0
 # Keeps the walk cycle steady across frames without a physics step.
 const WALK_HOLD := 0.15
 const WALKING_FLAG := 4
@@ -116,6 +117,8 @@ func start_item_action(kind: PowerUp.Kind, direction: Vector2i, duration: float)
 		_action = Action.WIND_UP
 		_place_hammer()
 		_hammer.show()
+	elif kind == PowerUp.Kind.PINEAPPLE:
+		_action = Action.THROW
 
 
 func smash() -> void:
@@ -136,6 +139,7 @@ func stop_item_action() -> void:
 	_banana.hide()
 	_hammer.hide()
 	_body.rotation = 0.0
+	_body.position.x = 0.0
 
 
 func set_local_state(new_position: Vector2, new_facing: Facing) -> void:
@@ -244,6 +248,16 @@ func _animate_item_action(delta: float) -> void:
 			_hammer.frame = 0 if progress < 0.5 else 1
 		Action.SMASH:
 			_body.scale = Vector2(1.06, 0.94)
+			if progress >= 1.0:
+				stop_item_action()
+		Action.THROW:
+			_body.frame = _action_facing
+			var swing := sin(progress * PI)
+			var lean := Vector2(DIRECTIONS[_action_facing]) * THROW_LEAN * swing
+			_body.position.x = lean.x
+			_body.position.y += lean.y
+			_body.scale = Vector2(1.0 + 0.08 * swing, 1.0 - 0.08 * swing) if progress < 0.35 \
+					else Vector2(1.0 - 0.05 * swing, 1.0 + 0.07 * swing)
 			if progress >= 1.0:
 				stop_item_action()
 

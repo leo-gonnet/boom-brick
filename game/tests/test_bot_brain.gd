@@ -71,6 +71,11 @@ class Sim:
 	var bomb_while_holding := 0
 	var water_moves := 0
 	var water_turns := 0
+	var pineapples: Array[Array] = []
+	var pineapple_blasts := 0
+	var self_blasts := 0
+	var enemy_hits := 0
+	var refill := false
 	var _last_direction := Vector2i.ZERO
 	var _next_id := 1
 
@@ -115,6 +120,8 @@ class Sim:
 		for cell: Vector2i in bombs:
 			var info: Array = bombs[cell]
 			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]))
+		for pineapple: Array in pineapples:
+			snap.add_pineapple(pineapple[0], int(pineapple[1]), float(pineapple[2]))
 		var intent := brain.update(snap, delta)
 		if grid.is_water(ArenaGrid.world_to_cell(position)) and intent.direction != Vector2i.ZERO:
 			water_moves += 1
@@ -153,13 +160,30 @@ class Sim:
 			bombs[bomb_cell][4] = float(bombs[bomb_cell][4]) - delta
 			if float(bombs[bomb_cell][1]) <= 0.0 and float(bombs[bomb_cell][4]) <= 0.0:
 				expired.append(bomb_cell)
+		var landed: Array[Array] = []
+		for pineapple: Array in pineapples:
+			pineapple[2] = float(pineapple[2]) - delta
+			if float(pineapple[2]) <= 0.0:
+				landed.append(pineapple)
+		for pineapple: Array in landed:
+			pineapples.erase(pineapple)
+			expired.append(pineapple[0])
 		if not expired.is_empty():
 			var ranges: Dictionary[Vector2i, int] = {}
 			for mine_cell: Vector2i in mines:
 				ranges[mine_cell] = flame_range
 			for bomb_cell: Vector2i in bombs:
 				ranges[bomb_cell] = int(bombs[bomb_cell][0])
+			for pineapple: Array in landed:
+				ranges[pineapple[0]] = maxi(ranges.get(pineapple[0], 0), int(pineapple[1]))
 			var result := Explosion.compute(grid, ranges, expired)
+			if not landed.is_empty():
+				pineapple_blasts += 1
+				if result.has_flame(cell):
+					self_blasts += 1
+				for enemy: Vector2 in enemies:
+					if result.has_flame(ArenaGrid.world_to_cell(enemy)):
+						enemy_hits += 1
 			for mine_cell: Vector2i in result.exploded_bombs:
 				mines.erase(mine_cell)
 			explosions += 1
@@ -209,6 +233,11 @@ class Sim:
 		if item == PowerUp.Kind.MINE:
 			if Items.can_bury(grid, cell, bombs, mines, flames):
 				mines[cell] = false
+		elif item == PowerUp.Kind.PINEAPPLE:
+			pineapples.append([Items.pineapple_landing(grid, cell, facing), flame_range, Tuning.PINEAPPLE_FLIGHT])
+			frozen = Tuning.THROW_TIME
+			if refill:
+				return
 		else:
 			frozen = Tuning.EAT_TIME if item == PowerUp.Kind.BANANA else Tuning.HAMMER_WINDUP
 		item_uses -= 1
@@ -691,3 +720,72 @@ func test_steps_out_of_banana_line() -> void:
 	sim.add_enemy(Vector2i(7, 3), PowerUp.Kind.BANANA, Vector2i.LEFT)
 	sim.run(1.0)
 	check(ArenaGrid.world_to_cell(sim.position).y != 3, "left the enemy's line")
+
+
+func _pineapple_sim(grid: ArenaGrid, cell: Vector2i, bot_level: BotBrain.Level, seed_value := 7) -> Sim:
+	var sim := _sim(grid, cell)
+	sim.brain = BotBrain.new(bot_level)
+	sim.brain.set_seed(seed_value)
+	sim.brain.mistakes = false
+	sim.give(PowerUp.Kind.PINEAPPLE)
+	return sim
+
+
+func test_throws_pineapple_at_enemy() -> void:
+	var sim := _pineapple_sim(_open_arena(), Vector2i(1, 1), BotBrain.Level.NORMAL)
+	sim.add_enemy(Vector2i(4, 1))
+	sim.run(2.0)
+	check_eq(sim.uses, 1, "threw the pineapple")
+	check(sim.enemy_hits >= 1, "the blast reached the enemy")
+	check_eq(sim.self_blasts, 0, "not in its own blast")
+	check(sim.alive, "still alive")
+
+
+func test_throws_pineapple_to_break_bricks() -> void:
+	var grid := _open_arena()
+	grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
+	grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.BRICK)
+	var sim := _pineapple_sim(grid, Vector2i(1, 1), BotBrain.Level.HARD)
+	sim.run(2.0)
+	check_eq(sim.uses, 1, "threw over the brick")
+	check_eq(sim.broken_bricks, 2, "both bricks broken")
+	check(sim.alive, "still alive")
+
+
+func test_no_pineapple_into_own_blast() -> void:
+	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)]
+	for bot_level: BotBrain.Level in [BotBrain.Level.EASY, BotBrain.Level.NORMAL, BotBrain.Level.HARD]:
+		var sim := _pineapple_sim(_closed_arena(cells), Vector2i(1, 1), bot_level)
+		sim.add_enemy(Vector2i(3, 1))
+		sim.run(15.0)
+		check_eq(sim.uses, 0, "level %d: every landing burns its own cell" % bot_level)
+		check(sim.alive, "level %d: still alive" % bot_level)
+
+
+func test_pineapple_never_self_kills() -> void:
+	for bot_level: BotBrain.Level in [BotBrain.Level.EASY, BotBrain.Level.NORMAL, BotBrain.Level.HARD]:
+		var throws := 0
+		for seed_value: int in 6:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 100 + seed_value
+			var grid := MapGen.generate(seed_value % 2 as MapGen.Kind, rng)
+			var sim := _pineapple_sim(grid, ArenaGrid.spawn_cells()[seed_value % 4], bot_level, seed_value)
+			sim.refill = true
+			sim.flame_range = 1 + seed_value % 3
+			sim.add_enemy(ArenaGrid.spawn_cells()[(seed_value + 1) % 4])
+			sim.run(20.0)
+			throws += sim.uses
+			check_eq(sim.self_blasts, 0, "level %d seed %d: never in its own blast" % [bot_level, seed_value])
+			check(sim.alive, "level %d seed %d: still alive" % [bot_level, seed_value])
+		check(throws > 0, "level %d: threw pineapples" % bot_level)
+
+
+func test_runs_from_flying_pineapple() -> void:
+	for bot_level: BotBrain.Level in [BotBrain.Level.EASY, BotBrain.Level.NORMAL, BotBrain.Level.HARD]:
+		var sim := _sim(_open_arena(), Vector2i(5, 3))
+		sim.brain = BotBrain.new(bot_level)
+		sim.brain.set_seed(3)
+		sim.pineapples.append([Vector2i(5, 3), 2, 1.5])
+		sim.run(2.5)
+		check_eq(sim.pineapple_blasts, 1, "level %d: the pineapple exploded" % bot_level)
+		check(sim.alive, "level %d: left the landing blast in time" % bot_level)
