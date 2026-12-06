@@ -1,5 +1,4 @@
 extends Control
-## Results: winner and final scores from Net.last_results, then back to the lobby.
 
 signal navigate_requested(scene_path: String)
 

@@ -1,30 +1,17 @@
 class_name Bomb
 extends Node2D
-## A bomb on the arena. Visual only on clients; on the host, [member fuse_left] is
-## counted down by the match, which triggers the explosion.
-## A pushed bomb slides, and a bomb on water drifts with the current: the match moves
-## [member position] toward the centre of [member cell] and decides at each cell
-## centre what happens next (see [BombSlide] and [Conveyor]).
 
-## Seconds between placement and explosion.
 const FUSE_TIME := Tuning.BOMB_FUSE
 
-## Network id, given by the host (unique within the match).
 var id := 0
-## Logical cell: where the bomb rests, or the cell a sliding bomb is moving into.
-## Collisions and explosions use it.
 var cell := Vector2i.ZERO
 var owner_id := 0
 var flame_range := 0
-## Host only: seconds left before the explosion.
 var fuse_left := FUSE_TIME
 var sliding := false
 var slide_direction := Vector2i.ZERO
-## Cell where the slide is planned to stop (the host may stop it earlier).
 var slide_end := Vector2i.ZERO
-## Carried by the river toward the centre of [member cell].
 var drifting := false
-## Cell the bomb last left: a flame there still catches it while it moves on.
 var previous_cell := Vector2i.ZERO
 
 var _elapsed := 0.0
@@ -42,7 +29,6 @@ func setup(bomb_id: int, bomb_cell: Vector2i, bomb_owner: int, bomb_range: int) 
 	position = ArenaGrid.cell_to_world(cell)
 
 
-## Starts a slide from the centre of the current cell toward [param end].
 func start_slide(direction: Vector2i, end: Vector2i) -> void:
 	position = ArenaGrid.cell_to_world(cell)
 	drifting = false
@@ -51,7 +37,6 @@ func start_slide(direction: Vector2i, end: Vector2i) -> void:
 	slide_end = end
 
 
-## Stops the slide on the centre of the current cell.
 func stop_slide() -> void:
 	sliding = false
 	position = ArenaGrid.cell_to_world(cell)
@@ -61,7 +46,6 @@ func is_moving() -> bool:
 	return sliding or drifting
 
 
-## Seconds since the bomb appeared on this peer.
 func age() -> float:
 	return _elapsed
 
@@ -69,7 +53,6 @@ func age() -> float:
 func _process(delta: float) -> void:
 	_elapsed += delta
 	var progress := clampf(_elapsed / FUSE_TIME, 0.0, 1.0)
-	# Pop in, then pulse faster and bigger as the fuse burns down.
 	var appear := minf(_elapsed / 0.12, 1.0)
 	var frequency := lerpf(7.0, 26.0, progress * progress)
 	var amplitude := lerpf(0.04, 0.12, progress)

@@ -1,8 +1,6 @@
 extends "res://tests/test_case.gd"
-## Explosion propagation, chain reactions and flame pieces.
 
 
-## Empty arena with border walls only.
 func _border_only() -> ArenaGrid:
 	var grid := ArenaGrid.new()
 	for y: int in ArenaGrid.HEIGHT:
@@ -28,8 +26,6 @@ func _links(result: Explosion.Result, cell: Vector2i) -> int:
 	return flame.links if flame != null else -1
 
 
-## Where the sprite's unrotated right side points after its rotation: an ARM's axis,
-## an END's tip.
 func _direction(result: Explosion.Result, cell: Vector2i) -> Vector2i:
 	var flame: Explosion.Flame = result.flames.get(cell)
 	if flame == null:

@@ -1,10 +1,5 @@
 extends Control
-## Lobby: the 4 player slots, Start (host only) and Leave.
-## Everyone comes back here after a match (Results -> Back to lobby).
-## A slot shows a human, a bot or "none". The host clicks (or taps, or selects and
-## confirms) a slot without a human to cycle it: Easy, Normal, Hard, none.
 
-## Net's script, to call its static functions without going through the autoload instance.
 const NetScript := preload("res://autoload/net.gd")
 const LEVEL_COLORS := {
 	BotBrain.Level.EASY: Color(0.45, 0.85, 0.45),
@@ -12,10 +7,8 @@ const LEVEL_COLORS := {
 	BotBrain.Level.HARD: Color(0.95, 0.4, 0.35),
 }
 
-## Dev flag --auto-start fires once per run, not again after the match.
 static var _auto_started: bool = false
 
-## Slot whose row gets the focus back after a refresh (-1 = none).
 var _focus_slot := -1
 
 @onready var _subtitle: Label = %Subtitle
@@ -111,7 +104,6 @@ func _make_row(color_index: int, peer_id: int) -> Control:
 	return row
 
 
-## Host: the row of a slot without a human cycles its bot on click, tap or ui_accept.
 func _make_clickable(row: PanelContainer, slot: int) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
 	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

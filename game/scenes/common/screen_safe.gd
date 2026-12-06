@@ -1,16 +1,9 @@
 class_name ScreenSafe
 extends RefCounted
-## Screen parts that UI must avoid: rounded screen corners (every screen keeps
-## [constant CORNER] px clear at each corner) and, on Android, notches and cut-outs
-## (the display safe area).
 
-## Design pixels kept free of UI at each screen corner.
 const CORNER := 40.0
 
 
-## Insets in canvas units (x = left, y = top, z = right, w = bottom) between the
-## viewport edges and the display safe area. Zero except on Android, or with the dev
-## flag --safe-inset=PX (simulates a notch of PX on the left).
 static func insets(item: CanvasItem) -> Vector4:
 	var simulated := float(DevFlags.get_value("safe-inset", "0"))
 	if simulated > 0.0:
@@ -32,7 +25,6 @@ static func insets(item: CanvasItem) -> Vector4:
 	return Vector4(top_left.x, top_left.y, bottom_right.x, bottom_right.y)
 
 
-## The safe part of an area of [param area_size] that starts at the viewport origin.
 static func safe_rect(item: CanvasItem, area_size: Vector2) -> Rect2:
 	var inset := insets(item)
 	return Rect2(Vector2(inset.x, inset.y), area_size - Vector2(inset.x + inset.z, inset.y + inset.w))

@@ -1,116 +1,46 @@
 class_name BotBrain
 extends RefCounted
-## The mind of one computer player. Pure logic, no nodes: the caller fills a
-## [BotBrain.Snapshot] every frame, calls [method update] and applies the returned
-## [BotBrain.Intent] with the normal player rules (movement, bomb request).
-## Use one instance per bot and per round (it keeps a plan between frames).
-## [br][br]
-## [b]Danger map[/b]: every perceived bomb is exploded in fuse order with
-## [method Explosion.compute] (chain reactions explode together, broken bricks open
-## the way for later bombs). A bomb on water drifts along the loop
-## ([method Conveyor.next_cell]) and explodes on the first cell centre it reaches once
-## its fuse is out. Each flame cell gets a lethal time window
-## [code][start, end][/code] in seconds from now; burning cells get [code][0, left][/code].
-## [br][br]
-## [b]Moving[/b]: the bot walks from cell centre to cell centre along the fastest path
-## (the current speeds it up downstream and slows it upstream). A path is checked
-## against the danger map with the time the bot spends in each cell, plus the level's
-## safety margin:[br]
-## - escape paths (the bot stands in danger) may cross a blast zone before it blows;[br]
-## - every other path only uses cells whose danger is over when the bot gets there;[br]
-## - the last cell of a path must stay safe from the arrival on (on water: every cell
-##   the current then carries the bot through).[br]
-## A bomb is dropped only if an escape path exists with that bomb added. While the bot
-## overlaps a bomb ([Movement] own bomb rule), it only leaves by moves the rule allows,
-## tried from its exact position.
-## [br][br]
-## [b]Goals[/b], by priority: escape danger, pick up a near power-up, bomb an enemy in
-## the blast line, sometimes (more often as the round goes on) hunt a near enemy, walk
-## to a spot where a bomb breaks bricks or shakes a banana tree (then bomb it), hunt any
-## enemy, wander. The bot keeps its goal until it is reached or no longer
-## valid (no jitter). It sees other players' new bombs after a reaction delay of
-## [constant REACTION_MIN]..[constant REACTION_MAX] s, waits a little between goals,
-## and scores goals with some randomness, so it is beatable.
-## [br][br]
-## [b]Items[/b] (see [Items]): while it holds one, the bot drops no bombs (the button
-## uses the item). Banana: thrown when [method Items.trace_peel] hits an enemy within
-## range. Hammer: swung at an enemy or a worthwhile block in front. Mine: buried on a
-## corridor, near enemies or power-ups, where the bot keeps room to leave. Banana and
-## Hammer freeze the bot, so they are used only from a cell out of every blast. Its own
-## mines block its paths, chain in the danger map, and it does not rest in their blast.
-## Held too long, an item is used anyhow. Confused, the bot only waits or takes a
-## power-up next door. Normal and Hard step out of an enemy's banana or hammer line.
 
-## Seconds added around each danger window.
 const SAFETY_MARGIN := 0.2
 const REACTION_MIN := 0.15
 const REACTION_MAX := 0.3
-## Mistakes: now and then the bot notices another player's bomb late
-## ([constant LATE_MIN]..[constant LATE_MAX] s). The chance grows with the round's age,
-## so rounds between bots end.
 const LATE_CHANCE := 0.08
 const LATE_CHANCE_GROWTH := 0.006
 const LATE_CHANCE_MAX := 0.45
 const LATE_MIN := 1.5
 const LATE_MAX := 3.0
-## Pause between two goals (seconds).
 const THINK_MIN := 0.1
 const THINK_MAX := 0.3
-## Power-ups further than this (in steps) are ignored.
 const POWER_UP_REACH := 8
-## Brick spots further than this (in steps) are ignored.
 const BRICK_REACH := 20
-## Score of a bomb spot: per brick and (Normal) per banana tree its flames reach.
 const BRICK_VALUE := 3.0
 const TREE_VALUE := 2.0
-## Seconds added to the cost of resting on water when choosing where to escape.
 const WATER_PENALTY := 0.5
-## With the Glove: chance, per decision, to push a next-door bomb toward an enemy in line.
 const PUSH_CHANCE := 0.7
-## Enemies further than this (in cells) behind a bomb are not worth a push.
 const PUSH_REACH := 8
-## Chance, per decision, to bomb an enemy that is in the blast line but could escape
-## (at least; the hunt chance below takes over when larger). When the bomb would trap
-## the enemy (no escape for it), the bot always bombs.
 const HUNT_BOMB_CHANCE := 0.4
-## A hunt goal is re-chosen after this many seconds (the enemy moves).
 const HUNT_GOAL_TIME := 1.5
-## Enemies further than this (in steps) are only hunted when there is nothing else to do.
 const HUNT_REACH := 8
-## Chance to hunt a near enemy rather than break bricks: grows with the round's age,
-## so rounds end.
 const HUNT_CHANCE := 0.3
 const HUNT_CHANCE_GROWTH := 0.01
 const HUNT_CHANCE_MAX := 0.8
-## A bomb the bot asked for counts as placed for this long, until the snapshot shows it.
 const PENDING_BOMB_TIME := 0.5
-## No progress toward the next cell for this long: give up the goal.
 const STUCK_TIME := 0.5
-## Spots where a bomb had no escape are skipped for this long (seconds).
 const BAD_SPOT_TIME := 3.0
-## Distance (world units) at which a cell centre counts as reached.
 const ARRIVE := 0.5
-## Cells of drift checked when the bot would rest on water.
 const DRIFT_HORIZON := 8
-## Slowest speed (cells per second) assumed when walking against the current.
 const MIN_UPSTREAM_SPEED := 0.25
-## Seconds after an item request during which no other is sent.
 const ITEM_WAIT := 0.5
-## Cost (seconds) added to resting in the blast of an own mine.
 const MINE_ZONE_PENALTY := 1.0
-## Free cells a mine spot must leave the bot (the mine cell then blocks it).
 const MINE_ROOM := 8
-## Seconds before a failed dodge is tried again.
 const DODGE_WAIT := 0.5
 const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
 enum Goal { NONE, ESCAPE, POWER_UP, BRICK, HUNT, WANDER, ITEM, DODGE }
-## Difficulty. [constant NORMAL] uses the constants above as they are.
 enum Level { EASY, NORMAL, HARD }
 
 
-## All the numbers that make a level. Defaults are the Normal level.
 class Profile:
 	extends RefCounted
 	var safety_margin := BotBrain.SAFETY_MARGIN
@@ -132,23 +62,14 @@ class Profile:
 	var hunt_max := BotBrain.HUNT_CHANCE_MAX
 	var tree_value := BotBrain.TREE_VALUE
 	var water_penalty := BotBrain.WATER_PENALTY
-	## Chance, per bomb, to accept an escape with no safety margin.
 	var risky_bomb_chance := 0.0
-	## Items: chance to take a good chance when seen, longest banana throw (cells),
-	## chance to throw at an enemy one row off (a miss), seconds held before the item
-	## is used anyhow.
 	var item_use_chance := 0.8
 	var banana_range := 6
 	var banana_miss_chance := 0.0
 	var item_patience := 10.0
-	## Step out of an enemy's banana or hammer line.
 	var dodge_items := true
-	## Walk up to enemies with the hammer.
 	var hammer_hunt := false
-	## Throw a banana as soon as a shot opens, even while walking.
 	var quick_items := false
-	## Farthest mine spot (steps), and whether spots are scored (corridors, enemies,
-	## power-ups) or random.
 	var mine_reach := 8
 	var careful_mines := true
 
@@ -209,22 +130,16 @@ class Profile:
 		return profile
 
 
-## One bomb on the field.
 class BombInfo:
 	extends RefCounted
-	## Stable id of the bomb (e.g. the node's instance id), so a sliding bomb stays known.
 	var id := 0
 	var cell := Vector2i.ZERO
 	var flame_range := 1
-	## Seconds before it explodes.
 	var time_left := 0.0
 	var owner_id := 0
-	## Seconds before a drifting bomb reaches the centre of [member cell] (0 when it
-	## rests there). Negative: unknown, the brain guesses it from the cell changes.
 	var drift_left := -1.0
 
 
-## One of the bot's own mines (nobody else's are known).
 class MineInfo:
 	extends RefCounted
 	var cell := Vector2i.ZERO
@@ -232,44 +147,32 @@ class MineInfo:
 	var armed := false
 
 
-## Another living player.
 class EnemyInfo:
 	extends RefCounted
 	var id := 0
 	var position := Vector2.ZERO
-	## Unit direction it faces.
 	var facing := Vector2i.DOWN
-	## Held item (PowerUp.Kind).
 	var item := PowerUp.Kind.NONE
 
 
-## What the bot knows this frame. Positions are world units, speed is cells per second.
 class Snapshot:
 	extends RefCounted
 	var grid: ArenaGrid
 	var bombs: Array[BotBrain.BombInfo] = []
-	## Burning cell -> seconds left.
 	var flames: Dictionary[Vector2i, float] = {}
-	## Power-up cell -> PowerUp.Kind (any kind is worth taking).
 	var power_ups: Dictionary[Vector2i, int] = {}
-	## The bot's own player id (its own bombs are seen at once).
 	var me_id := 0
 	var position := Vector2.ZERO
 	var speed := Tuning.BASE_SPEED
 	var bombs_left := 1
 	var flame_range := Tuning.BASE_FLAME_RANGE
-	## True with the Glove (the bot may push bombs).
 	var can_push := false
-	## Positions of the other living players (see [method add_enemy] for more).
 	var enemies: Array[Vector2] = []
 	var enemy_details: Array[BotBrain.EnemyInfo] = []
-	## Held item (PowerUp.Kind) and its uses left.
 	var item := PowerUp.Kind.NONE
 	var item_uses := 0
 	var mines: Array[BotBrain.MineInfo] = []
-	## Confused by a peel (the speed above is already the confused one).
 	var confused := false
-	## Seconds left frozen by an item use.
 	var frozen_left := 0.0
 
 	func add_enemy(enemy_id: int, enemy_position: Vector2, enemy_facing: Vector2i,
@@ -301,39 +204,26 @@ class Snapshot:
 		bombs.append(bomb)
 
 
-## What the bot does this frame.
 class Intent:
 	extends RefCounted
-	## Direction to move (ZERO = stay). Move with [method Movement.move].
 	var direction := Vector2i.ZERO
-	## Longest move this frame, in world units, so the bot stops on cell centres.
 	var max_distance := 0.0
-	## True on the frame the bot wants to drop a bomb on its cell.
 	var drop_bomb := false
-	## Non-ZERO on the frame the bot wants to push the bomb next to it that way (Glove).
 	var push_direction := Vector2i.ZERO
-	## True on the frame the bot wants to use its item, after turning to [member face]
-	## (ZERO: keep the facing). [member direction] is then ZERO.
 	var use_item := false
 	var face := Vector2i.ZERO
 
 
-## Result of a path search from the bot's cell.
 class Reach:
 	extends RefCounted
-	## Cell -> previous cell (the start maps to itself).
 	var parents: Dictionary[Vector2i, Vector2i] = {}
-	## Cell -> steps from the start.
 	var depths: Dictionary[Vector2i, int] = {}
-	## Cell -> seconds until the bot enters it.
 	var enters: Dictionary[Vector2i, float] = {}
 
 
-## Reaction delay range for other players' bombs (tests set both to 0).
 var reaction_min := REACTION_MIN
 var reaction_max := REACTION_MAX
 var level := Level.NORMAL
-## Whether the bot sometimes notices bombs late (tests turn it off).
 var mistakes := true
 
 var _profile: Profile
@@ -341,56 +231,39 @@ var _rng := RandomNumberGenerator.new()
 var _goal := Goal.NONE
 var _goal_cell := NO_CELL
 var _goal_age := 0.0
-## Seconds since this brain started (the round's age).
 var _age := 0.0
-## Cells still to reach, in order; [0] is the next cell centre to walk to.
 var _path: Array[Vector2i] = []
 var _think_left := 0.0
 var _stuck_time := 0.0
-## Cell the follower last walked toward, and the closest the bot came to its centre
-## while doing so (stuck detection).
 var _heading := NO_CELL
 var _progress_cell := NO_CELL
 var _progress_best := INF
-## Bomb id -> seconds left before the bot notices it (<= 0: noticed).
 var _noticed: Dictionary[int, float] = {}
-## Bomb id -> last cell seen, and seconds since it started drifting into it (INF: resting).
 var _bomb_cells: Dictionary[int, Vector2i] = {}
 var _bomb_drift_age: Dictionary[int, float] = {}
 var _pending_cell := NO_CELL
 var _pending_time := 0.0
 var _pending_range := 0
-## Cell -> seconds left during which it is not chosen as a bomb spot.
 var _bad_spots: Dictionary[Vector2i, float] = {}
 var _item_wait := 0.0
-## Seconds the current item has been held.
 var _item_held := 0.0
 var _dodge_wait := 0.0
-## The goal depends on where an enemy is (re-chosen like a hunt).
 var _goal_follows_enemy := false
 
-# Per-update state.
 var _snap: Snapshot
 var _delta := 0.0
 var _bombs: Dictionary[Vector2i, BombInfo] = {}
-## Every bomb cell that blocks movement, noticed or not (plus the pending one).
 var _solid_bombs: Dictionary[Vector2i, bool] = {}
 var _danger: Dictionary[Vector2i, Vector2] = {}
 var _cell := Vector2i.ZERO
 var _speed_px := 1.0
-## Safety margin in use (smaller while the bot judges a risky bomb).
 var _margin := SAFETY_MARGIN
-## Directions the bot can leave its cell by from its exact position (own bomb rule).
 var _exits: Array[Vector2i] = []
-## Those of [member _exits] the bot takes in a straight line, skipping its cell centre.
 var _straight_exits: Array[Vector2i] = []
 var _exits_known := false
-## Set by [method _follow_path] when every useful move is refused.
 var _refused := false
-## Own mine cells the bot may not enter, and the cells their blast covers.
 var _mine_cells: Dictionary[Vector2i, bool] = {}
 var _mine_zone: Dictionary[Vector2i, bool] = {}
-## Plain reach of [method _search_free], built when first needed in a frame.
 var _free_area: Dictionary[Vector2i, Vector2i] = {}
 
 
@@ -403,17 +276,14 @@ func _init(bot_level := Level.NORMAL) -> void:
 	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
 
 
-## Fixes the random choices (tests).
 func set_seed(value: int) -> void:
 	_rng.seed = value
 
 
-## Current goal, for debugging and tests.
 func goal() -> Goal:
 	return _goal
 
 
-## Decides this frame's move and bomb. [param delta] is the frame time.
 func update(snapshot: Snapshot, delta: float) -> Intent:
 	_snap = snapshot
 	_delta = delta
@@ -477,7 +347,6 @@ func update(snapshot: Snapshot, delta: float) -> Intent:
 	return intent
 
 
-## Counts the time without getting closer to the next cell centre.
 func _track_progress(delta: float) -> void:
 	if _path.is_empty() or _heading == NO_CELL:
 		_progress_cell = NO_CELL
@@ -492,8 +361,6 @@ func _track_progress(delta: float) -> void:
 		_stuck_time += delta
 
 
-# --- Perception ------------------------------------------------------------------
-
 func _age_timers(delta: float) -> void:
 	for cell: Vector2i in _bad_spots.keys():
 		_bad_spots[cell] -= delta
@@ -506,8 +373,6 @@ func _age_timers(delta: float) -> void:
 	_dodge_wait -= delta
 
 
-## Builds [member _bombs]: own bombs at once, others after the reaction delay, plus the
-## bomb the bot just asked for.
 func _perceive(delta: float) -> void:
 	_bombs.clear()
 	_solid_bombs.clear()
@@ -526,7 +391,6 @@ func _perceive(delta: float) -> void:
 				if mistakes and _rng.randf() < late_chance:
 					delay = _rng.randf_range(_profile.late_min, _profile.late_max)
 			else:
-				# The bomb asked for: it may already have drifted off its cell.
 				_pending_cell = NO_CELL
 			_noticed[bomb.id] = delay
 		else:
@@ -552,8 +416,6 @@ func _perceive(delta: float) -> void:
 		_solid_bombs[_pending_cell] = true
 
 
-## Seconds before [param bomb] reaches its cell centre, from the moment its cell last
-## changed with the current (a drift step takes 1 / [constant Conveyor.SPEED] s).
 func _guess_drift_left(bomb: BombInfo, delta: float) -> float:
 	if not _bomb_cells.has(bomb.id):
 		_bomb_drift_age[bomb.id] = INF
@@ -566,10 +428,6 @@ func _guess_drift_left(bomb: BombInfo, delta: float) -> float:
 	return maxf(1.0 / Conveyor.SPEED - _bomb_drift_age[bomb.id], 0.0)
 
 
-## Lethal time windows: cell -> Vector2(start, end), seconds from now. Bombs explode
-## in fuse order (a bomb on water where the current has carried it); a chain explodes
-## at the time of its first bomb, with the other bombs where they are by then.
-## [param mines] (cell -> range) go off with any blast that reaches them.
 static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 		flames: Dictionary[Vector2i, float],
 		mines: Dictionary[Vector2i, int] = {}) -> Dictionary[Vector2i, Vector2]:
@@ -627,7 +485,6 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 	return danger
 
 
-## Cell a drifting bomb is on (or heading to) at [param time].
 static func _route_cell(cells: Array, arrivals: PackedFloat32Array, time: float) -> Vector2i:
 	for index: int in arrivals.size():
 		if arrivals[index] >= time:
@@ -648,14 +505,10 @@ func _in_danger(cell: Vector2i) -> bool:
 	return _danger.has(cell)
 
 
-## True if the bot must move: its cell will burn, or the current carries it into fire.
 func _threatened() -> bool:
 	return _in_danger(_cell) or not _can_stay(_cell, 0.0)
 
 
-# --- Timing ----------------------------------------------------------------------
-
-## Seconds to cross [param cell] (centre to edge and back) moving in [param direction].
 func _cross_time(cell: Vector2i, direction: Vector2i) -> float:
 	var speed := maxf(_snap.speed, 0.1)
 	var flow := _snap.grid.flow(cell)
@@ -670,13 +523,10 @@ func _cross_time(cell: Vector2i, direction: Vector2i) -> float:
 	return 1.0 / speed + Conveyor.SPEED / speed / upstream
 
 
-## Seconds from the centre of [param cell] to the centre of the next cell that way.
 func _step_time(cell: Vector2i, direction: Vector2i) -> float:
 	return 0.5 * (_cross_time(cell, direction) + _cross_time(cell + direction, direction))
 
 
-## Seconds from the bot's exact position to the centre of [param cell], a neighbour of
-## its cell (or the cell itself).
 func _start_time(cell: Vector2i) -> float:
 	var offset := ArenaGrid.cell_to_world(cell) - _snap.position
 	var cells := (absf(offset.x) + absf(offset.y)) / ArenaGrid.CELL_SIZE
@@ -685,10 +535,6 @@ func _start_time(cell: Vector2i) -> float:
 	return cells * _step_time(_cell, cell - _cell)
 
 
-# --- Path safety -----------------------------------------------------------------
-
-## True if the bot may walk [param path] from its position now. [param escaping]
-## allows crossing a blast zone before it blows (see class doc).
 func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 	if path.is_empty():
 		return _can_stay(_cell, 0.0)
@@ -718,13 +564,11 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 	return true
 
 
-## Seconds to reach the centre of [param cell] (the first path cell) from the position.
 func _lead_time(cell: Vector2i) -> float:
 	var offset := ArenaGrid.cell_to_world(cell) - _snap.position
 	return (absf(offset.x) + absf(offset.y)) / _speed_px
 
 
-## True if being in [param cell] from [param enter] to [param leave] (seconds) is safe.
 func _cell_ok(cell: Vector2i, enter: float, leave: float, escaping: bool) -> bool:
 	if not _danger.has(cell):
 		return true
@@ -736,8 +580,6 @@ func _cell_ok(cell: Vector2i, enter: float, leave: float, escaping: bool) -> boo
 	return leave <= window.x - _margin
 
 
-## True if the bot may stop in [param cell] from [param enter] on. On water it does not
-## stand still: every cell the current carries it through must be safe in turn.
 func _can_stay(cell: Vector2i, enter: float) -> bool:
 	var current := cell
 	var time := enter
@@ -757,9 +599,6 @@ func _is_blocked(cell: Vector2i) -> bool:
 	return _snap.grid.is_solid(cell) or _bombs.has(cell) or _mine_cells.has(cell)
 
 
-## Fastest search from the bot's position through free cells, keeping only cells that
-## are safe to cross at the time the bot gets there. The first step only uses the
-## moves of [method _first_moves].
 func _search(escaping: bool) -> Reach:
 	var reach := Reach.new()
 	reach.parents[_cell] = _cell
@@ -798,7 +637,6 @@ func _search(escaping: bool) -> Reach:
 	return reach
 
 
-## Path from the bot's cell to [param target] (start cell included).
 static func _path_to(parents: Dictionary[Vector2i, Vector2i], target: Vector2i) -> Array[Vector2i]:
 	var path: Array[Vector2i] = [target]
 	while parents[path[0]] != path[0]:
@@ -806,10 +644,6 @@ static func _path_to(parents: Dictionary[Vector2i, Vector2i], target: Vector2i) 
 	return path
 
 
-# --- Own bomb rule -----------------------------------------------------------------
-
-## Bomb cells the bot's circle overlaps: [Movement] lets it stand there, but refuses
-## moves back toward their centres.
 func _anchors() -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	for cell: Vector2i in Movement.overlapping_cells(_snap.position):
@@ -822,9 +656,6 @@ func _solid_check() -> Callable:
 	return Movement.solid_check(_snap.grid, _solid_bombs)
 
 
-## Directions the bot can take to leave its cell: all of them, except while it
-## overlaps a bomb: then only those that really take it off the bomb, tried with the
-## movement rules from its exact position, the way [method _follow_path] walks.
 func _first_moves() -> Array[Vector2i]:
 	if _exits_known:
 		return _exits
@@ -848,7 +679,6 @@ func _first_moves() -> Array[Vector2i]:
 	return _exits
 
 
-## True if walking straight in [param direction] takes the bot off [param anchors].
 func _leaves_straight(direction: Vector2i, anchors: Array[Vector2i], solid: Callable) -> bool:
 	var position := _snap.position
 	var ignored: Array[Vector2i] = anchors.duplicate()
@@ -863,8 +693,6 @@ func _leaves_straight(direction: Vector2i, anchors: Array[Vector2i], solid: Call
 	return false
 
 
-## True if walking to the bot's cell centre, then on in [param direction], takes it off
-## [param anchors] (each move picked like [method _follow_path] does).
 func _leaves_by_centre(direction: Vector2i, anchors: Array[Vector2i], solid: Callable) -> bool:
 	var position := _snap.position
 	var ignored: Array[Vector2i] = anchors.duplicate()
@@ -899,7 +727,6 @@ func _leaves_by_centre(direction: Vector2i, anchors: Array[Vector2i], solid: Cal
 	return false
 
 
-## True if a move in [param direction] would move the bot this frame.
 func _may_press(direction: Vector2i) -> bool:
 	var anchors := _anchors()
 	if anchors.is_empty():
@@ -908,8 +735,6 @@ func _may_press(direction: Vector2i) -> bool:
 	return Movement.move(_snap.position, direction, distance, _solid_check(), anchors) \
 			.distance_to(_snap.position) > 0.01
 
-
-# --- Planning --------------------------------------------------------------------
 
 func _drop_goal() -> void:
 	_goal = Goal.NONE
@@ -928,9 +753,6 @@ func _set_goal(kind: Goal, path: Array[Vector2i]) -> void:
 	_path = path
 
 
-## Fastest cell where the bot can stay, reachable in time (dry land preferred), with
-## the safety margin if possible. Falls back to the reachable cell whose danger starts
-## last.
 func _plan_escape() -> void:
 	var reach := _search(true)
 	var best := _best_stay(reach)
@@ -952,7 +774,6 @@ func _plan_escape() -> void:
 	_set_goal(Goal.ESCAPE, _path_to(parents, best))
 
 
-## Cell of [param reach] where the bot can stay, soonest (water costs extra).
 func _best_stay(reach: Reach) -> Vector2i:
 	var best := NO_CELL
 	var best_cost := INF
@@ -970,7 +791,6 @@ func _best_stay(reach: Reach) -> Vector2i:
 	return best
 
 
-## Plain BFS through free cells (no timing).
 func _search_free() -> Dictionary[Vector2i, Vector2i]:
 	var parents: Dictionary[Vector2i, Vector2i] = {_cell: _cell}
 	var queue: Array[Vector2i] = [_cell]
@@ -987,7 +807,6 @@ func _search_free() -> Dictionary[Vector2i, Vector2i]:
 	return parents
 
 
-## Picks the next goal (the bot is safe and idle).
 func _think(intent: Intent) -> void:
 	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
 	if _snap.can_push and _try_push(intent):
@@ -1067,7 +886,6 @@ func _hunt_chance() -> float:
 	return minf(_profile.hunt_chance + _profile.hunt_growth * _age, _profile.hunt_max)
 
 
-## Nearest reachable dry cell (not the bot's own) with an enemy in the blast line.
 func _hunt_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
 	var best := NO_CELL
 	for cell: Vector2i in reachable:
@@ -1079,7 +897,6 @@ func _hunt_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -
 	return best
 
 
-## A random near cell, dry land when there is some.
 func _wander(reachable: Array[Vector2i], reach: Reach) -> void:
 	var options: Array[Vector2i] = []
 	var dry: Array[Vector2i] = []
@@ -1101,7 +918,6 @@ func _wander(reachable: Array[Vector2i], reach: Reach) -> void:
 	_set_goal(Goal.WANDER, _path_to(reach.parents, options[_rng.randi_range(0, options.size() - 1)]))
 
 
-## At the end of a path: bomb the spot if that was the goal, then think again soon.
 func _on_goal_reached(intent: Intent) -> void:
 	var kind := _goal
 	if kind == Goal.NONE:
@@ -1118,8 +934,6 @@ func _on_goal_reached(intent: Intent) -> void:
 		_bad_spots[_cell] = BAD_SPOT_TIME
 
 
-## Drops a bomb on the bot's cell if an escape exists with it; then flees.
-## With [param only_trap], only if the bomb also leaves an enemy without escape.
 func _try_drop(intent: Intent, only_trap := false) -> bool:
 	if _bombs.has(_cell) or not _can_bomb() or _in_danger(_cell):
 		return false
@@ -1145,7 +959,6 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 		_margin = _profile.safety_margin
 	var dropped := best != NO_CELL
 	if dropped and only_trap:
-		# Enemies cannot walk through the new bomb.
 		_bombs[_cell] = mine
 		dropped = _traps_enemy()
 		_bombs.erase(_cell)
@@ -1164,8 +977,6 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	return true
 
 
-## True if some enemy has no escape from the current danger map (it runs at the
-## bot's speed, from its cell centre).
 func _traps_enemy() -> bool:
 	for position: Vector2 in _snap.enemies:
 		if not _has_escape_from(ArenaGrid.world_to_cell(position)):
@@ -1173,7 +984,6 @@ func _traps_enemy() -> bool:
 	return false
 
 
-## True if a player on [param start] can reach a cell where it may stay, in time.
 func _has_escape_from(start: Vector2i) -> bool:
 	var arrive: Dictionary[Vector2i, float] = {start: 0.0}
 	var enters: Dictionary[Vector2i, float] = {start: 0.0}
@@ -1198,8 +1008,6 @@ func _has_escape_from(start: Vector2i) -> bool:
 	return false
 
 
-## With the Glove: pushes a next-door bomb toward an enemy standing in line behind it.
-## The bot must be on its cell centre (the push needs contact).
 func _try_push(intent: Intent) -> bool:
 	if _lead_time(_cell) * _speed_px > ARRIVE:
 		return false
@@ -1221,8 +1029,6 @@ func _try_push(intent: Intent) -> bool:
 	return false
 
 
-## Worth of a bomb on [param cell]: the bricks it breaks and the banana trees it shakes
-## (each tree drops a power-up). Rocks and empty trees stop flames and count nothing.
 func _spot_value(cell: Vector2i) -> float:
 	var value := 0.0
 	for direction: Vector2i in DIRECTIONS:
@@ -1237,7 +1043,6 @@ func _spot_value(cell: Vector2i) -> float:
 	return value
 
 
-## True if an enemy stands in the blast line of a bomb on [param cell].
 func _enemy_in_line(cell: Vector2i) -> bool:
 	var enemy_cells: Array[Vector2i] = []
 	for position: Vector2 in _snap.enemies:
@@ -1254,10 +1059,6 @@ func _enemy_in_line(cell: Vector2i) -> bool:
 	return false
 
 
-# --- Items -----------------------------------------------------------------------
-
-## Own mines from the snapshot: the cells the bot may not enter (all but the one under
-## it, not armed yet) and the cells their blast covers.
 func _read_mines() -> void:
 	_mine_cells.clear()
 	_mine_zone.clear()
@@ -1280,7 +1081,6 @@ func _free_cells() -> Dictionary[Vector2i, Vector2i]:
 	return _free_area
 
 
-## Uses the item from where the bot stands, if that is worth it now.
 func _use_item_now(intent: Intent) -> bool:
 	match _snap.item:
 		PowerUp.Kind.BANANA:
@@ -1296,7 +1096,6 @@ func _use_item_at_spot(intent: Intent) -> bool:
 	return _use_item_now(intent)
 
 
-## Goal for the held item: a spot to use it from, or (held too long) use it anyhow.
 func _think_item(intent: Intent, reachable: Array[Vector2i], reach: Reach) -> void:
 	var spot := NO_CELL
 	match _snap.item:
@@ -1316,8 +1115,6 @@ func _think_item(intent: Intent, reachable: Array[Vector2i], reach: Reach) -> vo
 	_wander(reachable, reach)
 
 
-## Turns to [param direction] and uses the item (always if [param sure], else with
-## the level's chance).
 func _use(intent: Intent, direction: Vector2i, sure := false) -> bool:
 	if _item_wait > 0.0 or (not sure and _rng.randf() >= _profile.item_use_chance):
 		return false
@@ -1330,8 +1127,6 @@ func _use(intent: Intent, direction: Vector2i, sure := false) -> bool:
 	return true
 
 
-## True if the bot may stand frozen on its cell (eating, wind-up): no blast will
-## ever reach it there, and it is not on water.
 func _safe_to_freeze() -> bool:
 	return not _snap.grid.is_water(_cell) and not _danger.has(_cell) and _can_stay(_cell, 0.0)
 
@@ -1352,7 +1147,6 @@ func _try_banana(intent: Intent) -> bool:
 	return direction != Vector2i.ZERO and _use(intent, direction)
 
 
-## Direction in which a peel from the bot's cell hits an enemy within range.
 func _banana_direction() -> Vector2i:
 	var players: Dictionary[int, Vector2] = {}
 	for index: int in _snap.enemies.size():
@@ -1373,7 +1167,6 @@ func _banana_direction() -> Vector2i:
 	return Vector2i.ZERO
 
 
-## Easy's mistake: the way toward an enemy one row or column off the line.
 func _near_miss_direction() -> Vector2i:
 	for enemy: Vector2i in _enemy_cells():
 		var offset := enemy - _cell
@@ -1384,7 +1177,6 @@ func _near_miss_direction() -> Vector2i:
 	return Vector2i.ZERO
 
 
-## True if an enemy stands in a clear straight line from [param from], within throw range.
 func _line_shot(from: Vector2i) -> bool:
 	for enemy: Vector2i in _enemy_cells():
 		var offset := enemy - from
@@ -1405,7 +1197,6 @@ func _line_shot(from: Vector2i) -> bool:
 	return false
 
 
-## Nearest dry spot (within hunt reach) with a clear throw at an enemy.
 func _banana_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
 	var best := NO_CELL
 	for cell: Vector2i in reachable:
@@ -1431,9 +1222,6 @@ func _try_hammer(intent: Intent) -> bool:
 	return false
 
 
-## True if smashing [param target] (hit going [param direction]) helps: a brick always;
-## a rock or tree when a power-up or a banana tree is behind it, or floor the bot
-## cannot reach yet.
 func _smash_worth(target: Vector2i, direction: Vector2i) -> bool:
 	match _snap.grid.get_cell(target):
 		ArenaGrid.Cell.BRICK:
@@ -1447,7 +1235,6 @@ func _smash_worth(target: Vector2i, direction: Vector2i) -> bool:
 	return false
 
 
-## Best dry spot next to something worth smashing (Hard: next to an enemy first).
 func _hammer_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
 	var enemies := _enemy_cells()
 	var best := NO_CELL
@@ -1491,8 +1278,6 @@ func _can_bury(cell: Vector2i) -> bool:
 	return Items.can_bury(_snap.grid, cell, _solid_bombs, mines, _snap.flames)
 
 
-## True if a mine on [param cell] leaves the bot [constant MINE_ROOM] free cells to go
-## to from there (in a smaller pocket: all of it but the mine cell).
 func _leaves_room(cell: Vector2i) -> bool:
 	var needed := mini(MINE_ROOM, _free_cells().size() - 1)
 	if needed <= 0:
@@ -1514,8 +1299,6 @@ func _leaves_room(cell: Vector2i) -> bool:
 	return false
 
 
-## Best spot to bury the mine: corridors, near enemies and power-ups (Easy: any near
-## spot), out of other own mines' blast, leaving the bot room to go.
 func _mine_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
 	var enemies := _enemy_cells()
 	var best := NO_CELL
@@ -1551,7 +1334,6 @@ func _mine_value(cell: Vector2i, enemies: Array[Vector2i]) -> float:
 	return value
 
 
-## Held too long: uses the item where it does least harm to the bot.
 func _dump_item(intent: Intent) -> bool:
 	match _snap.item:
 		PowerUp.Kind.MINE:
@@ -1574,7 +1356,6 @@ func _dump_item(intent: Intent) -> bool:
 	return false
 
 
-## Goes to the nearest cell out of its own mines' blast.
 func _leave_mine_zone(reachable: Array[Vector2i], reach: Reach) -> bool:
 	var best := NO_CELL
 	for cell: Vector2i in reachable:
@@ -1588,8 +1369,6 @@ func _leave_mine_zone(reachable: Array[Vector2i], reach: Reach) -> bool:
 	return true
 
 
-## Cells an enemy's banana (straight ahead, until blocked) or hammer (next cell ahead)
-## would hit.
 func _item_threats() -> Dictionary[Vector2i, bool]:
 	var cells: Dictionary[Vector2i, bool] = {}
 	for enemy: EnemyInfo in _snap.enemy_details:
@@ -1605,7 +1384,6 @@ func _item_threats() -> Dictionary[Vector2i, bool]:
 	return cells
 
 
-## Steps to the nearest safe cell out of every enemy item line.
 func _plan_dodge() -> void:
 	var threats := _item_threats()
 	var reach := _search(false)
@@ -1621,11 +1399,6 @@ func _plan_dodge() -> void:
 	_set_goal(Goal.DODGE, _path_to(reach.parents, best))
 
 
-# --- Path following --------------------------------------------------------------
-
-## Sets the intent's direction toward the next cell centre of the path. On water the
-## move allows for this frame's drift. Moves the own bomb rule refuses are not pressed:
-## [member _refused] is set instead.
 func _follow_path(intent: Intent) -> void:
 	intent.direction = Vector2i.ZERO
 	intent.max_distance = 0.0
@@ -1680,7 +1453,6 @@ func _follow_path(intent: Intent) -> void:
 		return
 
 
-## True if [param point] lies on the straight segment between two cell centres.
 static func _between(point: Vector2, from: Vector2, to: Vector2) -> bool:
 	if absf(from.x - to.x) < ARRIVE:
 		return absf(point.x - from.x) < ARRIVE and (point.y - from.y) * (to.y - point.y) > 0.0

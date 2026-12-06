@@ -1,15 +1,9 @@
 class_name PowerUp
 extends RefCounted
-## Power-up kinds and the drop roll done by the host when a brick breaks.
-## SPEED is the Boots (drawn as a boot): +speed per pickup, capped.
-## GLOVE lets the player push bombs. SKATE is a flat speed bonus (see [PlayerStats]).
-## BANANA, MINE and HAMMER are consumable items: held one at a time, used with the
-## bomb button (see [member PlayerStats.item] and [Items]).
 
 enum Kind { NONE = -1, BOMB, FLAME, SPEED, GLOVE, SKATE, BANANA, MINE, HAMMER }
 
 const DROP_CHANCE := Tuning.POWER_UP_DROP_CHANCE
-## Relative drop weight of each kind (from [Tuning]).
 const WEIGHTS: Dictionary[Kind, int] = {
 	Kind.BOMB: Tuning.WEIGHT_BOMB,
 	Kind.FLAME: Tuning.WEIGHT_FLAME,
@@ -20,7 +14,6 @@ const WEIGHTS: Dictionary[Kind, int] = {
 	Kind.MINE: Tuning.WEIGHT_MINE,
 	Kind.HAMMER: Tuning.WEIGHT_HAMMER,
 }
-## Uses of each consumable item per pickup.
 const ITEM_USES: Dictionary[Kind, int] = {
 	Kind.BANANA: Tuning.BANANA_USES,
 	Kind.MINE: Tuning.MINE_USES,
@@ -32,8 +25,6 @@ static func is_item(kind: Kind) -> bool:
 	return ITEM_USES.has(kind)
 
 
-## Rolls a drop for one destroyed brick: [constant Kind.NONE] or a kind picked
-## by [constant WEIGHTS].
 static func roll(rng: RandomNumberGenerator, chance := DROP_CHANCE) -> Kind:
 	if rng.randf() >= chance:
 		return Kind.NONE

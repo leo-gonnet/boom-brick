@@ -1,85 +1,24 @@
 extends Node
-## Net autoload: hosting, joining, the player registry and the match start/end hand-off.
-##
-## [b]Session[/b][br]
-## - [method host_game] opens an ENet server on [constant PORT] and starts the LAN
-##   discovery responder. The host is always peer id 1 ([constant HOST_ID]).[br]
-## - [method join_game] connects to a host. The join is checked during the ENet
-##   authentication step (version, game full, match running, name). On success
-##   [signal joined] is emitted; on any failure [signal join_failed] gives a readable
-##   reason. No answer within [constant CONNECT_TIMEOUT] seconds is a failure too.[br]
-## - [method leave] closes the session and emits [signal left]. When the host leaves,
-##   every client gets [signal host_left]. The main scene routes all of these
-##   signals to the right screen; screens and the match never switch screens on their own.
-##
-## [b]Player registry[/b] (same content on every peer, the host is the source of truth)[br]
-## [code]players: Dictionary[int, Dictionary][/code] maps a player id to
-## [code]{"name": String, "color": int, "is_bot": bool}[/code] (bots also carry
-## [code]"bot_level"[/code], a [enum BotBrain.Level]). [code]color[/code] is
-## 0..3 (red, blue, green, yellow) and is the player's [b]slot[/b]: use it as the spawn
-## slot too (0 top-left, 1 bottom-right, 2 top-right, 3 bottom-left).
-## [method get_player_ids] returns the ids sorted by colour. [signal players_changed]
-## fires after every change, together with [signal player_joined] or
-## [signal player_left].
-##
-## [b]Slots and bots[/b] (computer players, simulated by the host during a match)[br]
-## There are [constant MAX_PLAYERS] slots. A human takes the lowest slot without a
-## human at join time (replacing the bot there, if any). Every slot without a human
-## holds a Normal bot by default; in the lobby the host cycles such a slot through
-## Easy, Normal, Hard and "none" with [method cycle_bot_slot]. A bot's id is
-## [method bot_id] (-1..-4 for slots 0..3), so it never clashes with ENet peer ids
-## (always positive), and its name is "Bot <colour>". Use [method is_bot].
-## Bots never leave during a match; a slot a human left gets its bot back when the
-## match ends. Dev flag [code]--no-bots[/code] (host) starts with every free slot on "none".
-##
-## [b]Match hand-off[/b][br]
-## - Lobby (host): [method start_match] sets [member match_running] on every peer and
-##   emits [signal match_started]; the main scene then shows
-##   [code]res://scenes/match/match.tscn[/code] on every peer. The match root node is
-##   always at [code]/root/Main/Screen/Match[/code], so RPC node paths match on all peers.
-##   Joins are refused while [member match_running] is true.[br]
-## - During the match, read [member players] (fixed except for leavers) and listen to
-##   [signal player_left] (a leaver counts as dead) and [signal host_left] (the main
-##   scene frees the match and shows the menu; nothing to do in the match).
-##   To quit the match locally (Escape + confirmation), call [method leave].[br]
-## - End (host only): [method end_match] with the final scores. Every peer stores
-##   [member last_results], clears [member match_running] and emits
-##   [signal match_ended]; the main scene shows the Results screen, whose
-##   [i]Back to lobby[/i] button returns to the Lobby. The session stays open.[br]
-## [code]last_results = {"winner_id": int, "winner_name": String, "rows": Array}[/code],
-## winner_id 0 means no winner (bot ids are negative, never 0). Each row is
-## [code]{"peer_id": int, "name": String, "color": int, "score": int, "is_bot": bool}[/code],
-## sorted by score (highest first), then colour.
 
-## Emitted when the local session is ready: right after hosting, or when a join is accepted.
 signal joined()
-## Emitted when a join attempt fails. [param reason] is shown to the player.
 signal join_failed(reason: String)
-## Emitted after the local player called [method leave].
 signal left()
-## Emitted on clients when the host closed the game or the connection dropped.
 signal host_left()
-## Emitted after any change to [member players].
 signal players_changed()
 signal player_joined(peer_id: int)
 signal player_left(peer_id: int)
-## Emitted on every peer when the host starts a match.
 signal match_started()
-## Emitted on every peer when the host ends the match. Results are in [member last_results].
 signal match_ended()
 
 enum State { OFFLINE, CONNECTING, ONLINE }
 
 const PORT := 24680
 const MAX_PLAYERS := 4
-## Slot mode without a bot.
 const SLOT_NONE := -1
-## Order of one tap on a free slot.
 const SLOT_CYCLE: Array[int] = [BotBrain.Level.EASY, BotBrain.Level.NORMAL,
 		BotBrain.Level.HARD, SLOT_NONE]
 const HOST_ID := 1
 const CONNECT_TIMEOUT := 5.0
-## ENet accepts a few more clients than MAX_PLAYERS, so extra ones get a readable refusal.
 const ENET_MAX_CLIENTS := MAX_PLAYERS + 4
 const AUTH_OK := "OK"
 const AUTH_REFUSED_PREFIX := "REFUSED:"
@@ -91,23 +30,16 @@ const PLAYER_COLORS: Array[Color] = [
 ]
 const COLOR_NAMES: Array[String] = ["Red", "Blue", "Green", "Yellow"]
 
-## player id -> {"name": String, "color": int, "is_bot": bool}. Read-only outside Net.
 var players: Dictionary[int, Dictionary] = {}
-## True on every peer between match_started and match_ended.
 var match_running: bool = false
-## Results of the last finished match. See the class description for the format.
 var last_results: Dictionary = {}
-## Version sent to the host. Defaults to application/config/version.
 var game_version: String = str(ProjectSettings.get_setting("application/config/version", "0"))
 
 var _state: State = State.OFFLINE
 var _local_name: String = ""
 var _join_address: String = ""
-## Host only: peers that passed the join check but are not connected yet (id -> name).
 var _pending_joins: Dictionary[int, String] = {}
 var _connect_timer: Timer
-## Host only: slots switched to "none" by the host (no bot there while free).
-## Per slot: a [enum BotBrain.Level], or [constant SLOT_NONE] for no bot.
 var _slot_mode: Array[int] = [BotBrain.Level.NORMAL, BotBrain.Level.NORMAL,
 		BotBrain.Level.NORMAL, BotBrain.Level.NORMAL]
 
@@ -133,9 +65,6 @@ func _exit_tree() -> void:
 	_close()
 
 
-# --- Public API -------------------------------------------------------------
-
-## Opens a game on this machine. Returns OK, or an error (e.g. the port is in use).
 func host_game(player_name: String) -> Error:
 	_close()
 	var peer := ENetMultiplayerPeer.new()
@@ -157,8 +86,6 @@ func host_game(player_name: String) -> Error:
 	return OK
 
 
-## Starts joining the host at [param address]. The result comes later through
-## [signal joined] or [signal join_failed]. Returns an error only for a bad address.
 func join_game(address: String, player_name: String) -> Error:
 	_close()
 	_join_address = address.strip_edges()
@@ -175,7 +102,6 @@ func join_game(address: String, player_name: String) -> Error:
 	return OK
 
 
-## Closes the session (host or client) and emits [signal left].
 func leave() -> void:
 	if _state == State.OFFLINE:
 		return
@@ -192,17 +118,14 @@ func is_connecting() -> bool:
 	return _state == State.CONNECTING
 
 
-## True when this peer hosts the current session.
 func is_host() -> bool:
 	return _state == State.ONLINE and multiplayer.is_server()
 
 
-## Peer id of the local player (1 on the host).
 func my_id() -> int:
 	return multiplayer.get_unique_id()
 
 
-## Player ids sorted by colour index (= spawn slot).
 func get_player_ids() -> Array[int]:
 	var ids: Array[int] = []
 	ids.assign(players.keys())
@@ -216,24 +139,20 @@ func get_player_name(peer_id: int) -> String:
 	return str(players[peer_id].get("name", ""))
 
 
-## Colour index 0..3 of the player, or -1 when unknown.
 func get_color_index(peer_id: int) -> int:
 	if not players.has(peer_id):
 		return -1
 	return int(players[peer_id].get("color", -1))
 
 
-## True when [param peer_id] is a computer player (see "Slots and bots").
 func is_bot(peer_id: int) -> bool:
 	return players.has(peer_id) and bool(players[peer_id].get("is_bot", false))
 
 
-## Id of the bot playing in [param slot] (0..3): -1..-4. Never a valid ENet peer id.
 static func bot_id(slot: int) -> int:
 	return -(slot + 1)
 
 
-## Number of human players in the session (bots excluded).
 func human_count() -> int:
 	var count := 0
 	for peer_id: int in players:
@@ -242,7 +161,6 @@ func human_count() -> int:
 	return count
 
 
-## Id of the player in [param slot] (0..3), or 0 when the slot is empty ("none").
 func get_slot_player(slot: int) -> int:
 	for peer_id: int in players:
 		if get_color_index(peer_id) == slot:
@@ -250,8 +168,6 @@ func get_slot_player(slot: int) -> int:
 	return 0
 
 
-## True when the host may change the bot mode of [param slot] now (lobby only,
-## no human in the slot).
 func can_cycle_bot_slot(slot: int) -> bool:
 	if not is_host() or match_running or slot < 0 or slot >= MAX_PLAYERS:
 		return false
@@ -259,7 +175,6 @@ func can_cycle_bot_slot(slot: int) -> bool:
 	return occupant == 0 or is_bot(occupant)
 
 
-## Host, lobby only: cycles a slot without a human through Easy, Normal, Hard, none.
 func cycle_bot_slot(slot: int) -> void:
 	if not can_cycle_bot_slot(slot):
 		push_warning("Net.cycle_bot_slot: only the host, in the lobby, on a slot without a human.")
@@ -271,14 +186,12 @@ func cycle_bot_slot(slot: int) -> void:
 	players_changed.emit()
 
 
-## Difficulty ([enum BotBrain.Level]) of a bot, or [constant SLOT_NONE] for a human.
 func get_bot_level(peer_id: int) -> int:
 	if not is_bot(peer_id):
 		return SLOT_NONE
 	return int(players[peer_id].get("bot_level", BotBrain.Level.NORMAL))
 
 
-## "Easy", "Normal", "Hard" or "None" for a slot mode / bot level.
 static func level_name(level: int) -> String:
 	match level:
 		BotBrain.Level.EASY:
@@ -290,7 +203,6 @@ static func level_name(level: int) -> String:
 	return "None"
 
 
-## Display colour of the player (white when unknown).
 func get_color(peer_id: int) -> Color:
 	var index := get_color_index(peer_id)
 	if index < 0 or index >= PLAYER_COLORS.size():
@@ -298,12 +210,10 @@ func get_color(peer_id: int) -> Color:
 	return PLAYER_COLORS[index]
 
 
-## True when the local peer may start a match now.
 func can_start_match() -> bool:
 	return is_host() and not match_running and players.size() >= 1
 
 
-## Host only: switches every peer to the match scene.
 func start_match() -> void:
 	if not can_start_match():
 		push_warning("Net.start_match: only the host can start, outside a match.")
@@ -311,8 +221,6 @@ func start_match() -> void:
 	_rpc_start_match.rpc()
 
 
-## Host only: ends the match on every peer and sends everyone to the Results screen.
-## [param scores] maps peer id -> points. [param winner_id] is 0 for no winner.
 func end_match(scores: Dictionary, winner_id: int) -> void:
 	if not is_host() or not match_running:
 		push_warning("Net.end_match: only the host can end a running match.")
@@ -335,7 +243,6 @@ func end_match(scores: Dictionary, winner_id: int) -> void:
 	_rpc_end_match.rpc(results)
 
 
-## Data the LAN discovery responder sends to clients.
 func get_announce_info() -> Dictionary:
 	return {
 		"name": "%s's game" % _local_name,
@@ -345,8 +252,6 @@ func get_announce_info() -> Dictionary:
 		"in_match": match_running,
 	}
 
-
-# --- RPCs (sent by the host) -------------------------------------------------
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_start_match() -> void:
@@ -362,14 +267,11 @@ func _rpc_end_match(results: Dictionary) -> void:
 	_log("match ended, winner %d" % int(results.get("winner_id", 0)))
 	match_ended.emit()
 	if is_host():
-		# Slots that humans left during the match get their bot back.
 		_sync_bots()
 		_broadcast_players()
 		players_changed.emit()
 
 
-## Host only: sends the player list to every registered client that is still connected.
-## A plain .rpc() would also hit peers that are mid-disconnect and log ENet errors.
 func _broadcast_players() -> void:
 	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	for peer_id: int in multiplayer.get_peers():
@@ -395,12 +297,9 @@ func _rpc_sync_players(new_players: Dictionary, running: bool) -> void:
 	players_changed.emit()
 
 
-# --- Join check (ENet authentication step) -----------------------------------
-
 func _on_peer_authenticating(peer_id: int) -> void:
 	if multiplayer.is_server():
 		return
-	# Client: introduce ourselves to the host.
 	var hello := {"name": _local_name, "version": game_version}
 	_scene_multiplayer().send_auth(peer_id, JSON.stringify(hello).to_utf8_buffer())
 
@@ -452,8 +351,6 @@ func _on_peer_authentication_failed(peer_id: int) -> void:
 	if not multiplayer.is_server():
 		_fail("The host did not answer.")
 
-
-# --- Connection events -------------------------------------------------------
 
 func _on_peer_connected(peer_id: int) -> void:
 	if not is_host() or not _pending_joins.has(peer_id):
@@ -510,8 +407,6 @@ func _on_connect_timeout() -> void:
 	_fail("No answer from %s after %d seconds." % [_join_address, int(CONNECT_TIMEOUT)])
 
 
-# --- Helpers -----------------------------------------------------------------
-
 func _fail(reason: String) -> void:
 	if _state != State.CONNECTING:
 		return
@@ -532,7 +427,6 @@ func _close() -> void:
 	match_running = false
 
 
-## Lowest slot without a human (a bot there is replaced).
 func _first_free_slot() -> int:
 	for slot: int in MAX_PLAYERS:
 		var occupant := get_slot_player(slot)
@@ -541,9 +435,6 @@ func _first_free_slot() -> int:
 	return 0
 
 
-## Host: puts a bot of the slot's level in every slot without a human, unless it is "none",
-## and removes bots elsewhere. Emits player_joined / player_left for each change;
-## the caller broadcasts and emits players_changed.
 func _sync_bots() -> void:
 	for slot: int in MAX_PLAYERS:
 		var bot := bot_id(slot)

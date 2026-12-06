@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Match smoke test: a headless host and 0-3 headless clients, all driven by --bot,
-# play a full match to the Results screen; every free slot is a lobby bot (simulated
-# by the host). Checks the arena sync, bombs, explosions, deaths, round count and the
-# final winner on every peer.
-# With 0 clients: the host plays alone against 3 lobby bots.
-# --fast-rounds only shortens the countdown, banners and scoreboard; gameplay timing is
-# unchanged, except that the match runs TIME_SCALE times faster (default 3).
 # Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (exit code 0 = all PASS)
 set -u
 
@@ -51,7 +44,7 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 echo "Logs: $LOGS ($CLIENTS clients, target score $TARGET)"
 PEERS=(host)
 run_godot host --auto-host --name=Hosty --auto-start=$((CLIENTS + 1)) --bot --fast-rounds \
-	--target-score="$TARGET" --quit-after-results
+	--target-score="$TARGET" --give-item=banana --quit-after-results
 check "host is hosting" host "[Net] hosting on port 24680"
 for index in $(seq 1 "$CLIENTS"); do
 	run_godot "client$index" --auto-join=127.0.0.1 --name="Bot$index" --bot --fast-rounds --quit-after-results
@@ -61,13 +54,11 @@ for peer in "${PEERS[@]}"; do
 	check "$peer enters the match" "$peer" "[Main] screen: match"
 done
 
-# The whole match: every peer must reach the Results screen.
 for peer in "${PEERS[@]}"; do
 	check "$peer reaches the results" "$peer" "[Results] winner=" "$MATCH_TIMEOUT"
 done
 sleep 2
 
-# Same arena on every peer, every round.
 host_grids="$(grep -o 'round [0-9]* grid hash=[0-9a-f]*' "$LOGS/host.log")"
 if [[ -z "$host_grids" ]]; then
 	fail "host generated arenas"
@@ -113,7 +104,6 @@ else
 	fail "nobody died"
 fi
 
-# Rounds: each peer saw the same round results, and the winner reached the target.
 host_rounds="$(grep -o 'round [0-9]* over winner=-\?[0-9]*' "$LOGS/host.log")"
 echo "Rounds: $(grep -o 'round [0-9]* over winner=-\?[0-9]* .*' "$LOGS/host.log" | sed 's/scores=.*after/after/' | tr '\n' ';')"
 for peer in "${PEERS[@]:1}"; do

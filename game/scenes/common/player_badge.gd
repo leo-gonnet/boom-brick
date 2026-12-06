@@ -1,7 +1,5 @@
 class_name PlayerBadge
 extends PanelContainer
-## Round badge showing a player's character in their colour. Built from code:
-## [code]PlayerBadge.create(color_index)[/code]. Index -1 draws an empty slot.
 
 const SIZE := 56.0
 const SPRITE_PATHS: Array[String] = [

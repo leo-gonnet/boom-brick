@@ -1,35 +1,14 @@
 class_name TouchControls
 extends Control
-## On-screen controls for touch screens: a fixed D-pad cross at the bottom left and
-## a big bomb button at the bottom right. They press and release the InputMap
-## actions (move_*, drop_bomb), so the match reads them exactly like keys. While an
-## item is held, the bomb button shows it and its uses (see [method set_item]).
-##
-## D-pad: a touch anywhere in the left part of the screen gives directions by its
-## angle from the cross centre (not only on the drawn arms). Inside a
-## [constant DIAGONAL_WEDGE] degree wedge between two arms, both directions are held.
-## Sliding the thumb switches at once (no hysteresis). A small dead zone sits at the
-## centre.
-##
-## Shown on touch devices, or with the dev flag --touch. Every held action is released
-## when the controls are deactivated or hidden, leave the tree, or the app loses focus.
-## Positions follow the display safe area (notches) and keep the screen corners free.
 
-## Half the D-pad width (design pixels): the cross is 250 px across.
 const DPAD_RADIUS := 125.0
 const ARM_WIDTH := 92.0
-## Arm tips are cut at 45 degrees by this much.
 const ARM_CHAMFER := 14.0
-## No direction closer than this to the D-pad centre.
 const DEAD_ZONE := 22.0
-## Width in degrees of each diagonal zone (centred between two arms).
 const DIAGONAL_WEDGE := 30.0
-## Touches starting left of this share of the width belong to the D-pad.
 const DPAD_ZONE_SHARE := 0.45
 const BOMB_RADIUS := 96.0
-## The bomb button reacts well outside its circle: thumbs are not precise.
 const BOMB_HIT_RADIUS := 140.0
-## Distance from the safe area's left / right edges to the controls.
 const SIDE_MARGIN := 40.0
 const BOTTOM_MARGIN := 28.0
 const INACTIVE_ALPHA := 0.35
@@ -49,27 +28,20 @@ const BOMB_FILL := Color(0.03, 0.1, 0.05, 0.45)
 const USES_FILL := Color(0.85, 0.2, 0.1, 0.95)
 const USES_RADIUS := 22.0
 
-## False while the local player cannot play (dead, round over, leave dialog open).
 var active := true:
 	set = set_active
 
 var _pad_index := -1
-## Held directions: x and y each in -1..1 (both non-zero on a diagonal).
 var _direction := Vector2i.ZERO
 var _bomb_index := -1
-## Held item icon shown on the bomb button (null: the bomb), and its uses left.
 var _item_icon: Texture2D
 var _item_uses := 0
 
 
-## True on touch screens, or when the dev flag --touch is given.
 static func is_wanted() -> bool:
 	return DisplayServer.is_touchscreen_available() or DevFlags.has("touch")
 
 
-## Directions held by a touch at [param offset] from the D-pad centre: one arm
-## (e.g. (1, 0)), or two in a diagonal wedge (e.g. (1, -1) = right + up).
-## ZERO inside the dead zone.
 static func dpad_direction(offset: Vector2) -> Vector2i:
 	if offset.length() < DEAD_ZONE:
 		return Vector2i.ZERO
@@ -109,7 +81,6 @@ func set_active(value: bool) -> void:
 	modulate.a = 1.0 if active else INACTIVE_ALPHA
 
 
-## Shows [param icon] on the bomb button with [param uses] (null: back to the bomb).
 func set_item(icon: Texture2D, uses: int) -> void:
 	if icon == _item_icon and uses == _item_uses:
 		return
@@ -118,7 +89,6 @@ func set_item(icon: Texture2D, uses: int) -> void:
 	queue_redraw()
 
 
-## Releases every action held by the controls and forgets the touches.
 func release_all() -> void:
 	_set_direction(Vector2i.ZERO)
 	if _bomb_index != -1:
@@ -128,12 +98,10 @@ func release_all() -> void:
 	queue_redraw()
 
 
-## Directions currently held by the D-pad (ZERO when none; see [method dpad_direction]).
 func get_direction() -> Vector2i:
 	return _direction
 
 
-## Handles a touch or drag event (viewport coordinates). Returns true if it was used.
 func handle_event(event: InputEvent) -> bool:
 	if not is_visible_in_tree() or not (event is InputEventScreenTouch or event is InputEventScreenDrag):
 		return false
@@ -150,7 +118,6 @@ func handle_event(event: InputEvent) -> bool:
 	return false
 
 
-## The safe part of the controls' area (notches excluded).
 func safe_rect() -> Rect2:
 	return ScreenSafe.safe_rect(self, size)
 
@@ -193,9 +160,6 @@ func _on_touch_up(index: int) -> bool:
 	return false
 
 
-## Releases the actions no longer wanted, then presses the new ones. The match takes
-## the most recently pressed action first, so an arm added by sliding into a
-## diagonal becomes the wanted turn.
 func _set_direction(direction: Vector2i) -> void:
 	if direction == _direction:
 		return
@@ -211,7 +175,6 @@ func _set_direction(direction: Vector2i) -> void:
 	queue_redraw()
 
 
-## The single arms of a (possibly diagonal) direction, horizontal first.
 static func _held_arms(direction: Vector2i) -> Array[Vector2i]:
 	var arms: Array[Vector2i] = []
 	if direction.x != 0:
@@ -243,7 +206,6 @@ func _draw() -> void:
 
 
 func _draw_dpad(centre: Vector2) -> void:
-	# One polygon for the whole cross (no darker overlap in the middle).
 	var outline := PackedVector2Array()
 	for arm: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
 		var arm_points := _arm_points(centre, arm)
@@ -268,7 +230,6 @@ func _draw_dpad(centre: Vector2) -> void:
 		draw_colored_polygon(arrow, ARROW)
 
 
-## Outline of one arm, from the hub edge to the chamfered tip (6 points).
 static func _arm_points(centre: Vector2, arm: Vector2i) -> PackedVector2Array:
 	var forward := Vector2(arm)
 	var side := Vector2(-forward.y, forward.x)

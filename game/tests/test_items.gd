@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Item rules: banana peel flight, mines, hammer.
 
 const C := ArenaGrid.CELL_SIZE
 
@@ -22,7 +21,6 @@ func test_peel_stops_at_wall() -> void:
 	var grid := _open_grid()
 	var hit := _trace(grid, Vector2i(1, 1), Vector2i.RIGHT)
 	check(hit.blocked and hit.victim == 0, "border wall stops it")
-	# From the centre of (1, 1) to its front touching x = 12 * C.
 	check_near(hit.travelled, 12 * C - Items.PEEL_RADIUS - 1.5 * C, "stops at the wall face", Items.PEEL_STEP)
 
 

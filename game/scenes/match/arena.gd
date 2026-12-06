@@ -1,10 +1,5 @@
 class_name Arena
 extends Node2D
-## Arena display: holds the round's [ArenaGrid] and draws it with two
-## [TileMapLayer]s (checkered floor, then blocks), with animated water between them.
-## The tile set is built in code from the cell sprites. [method destroy_brick] removes
-## a brick with a small break effect; [method set_tree] shows a tree shaken or regrown;
-## [method clear_block] smashes a rock or tree (hammer).
 
 enum Tile { FLOOR, FLOOR_ALT, BORDER, WALL, BRICK, ROCK, TREE, TREE_EMPTY }
 
@@ -15,7 +10,6 @@ const TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.WALL: preload("res://assets/sprites/wall.png"),
 	Tile.BRICK: preload("res://assets/sprites/brick.png"),
 }
-## Sprites still being drawn: loaded when present, else the fallback tile tinted.
 const OPTIONAL_PATHS: Dictionary[Tile, String] = {
 	Tile.ROCK: "res://assets/sprites/rock.png",
 	Tile.TREE: "res://assets/sprites/banana_tree.png",
@@ -32,8 +26,6 @@ const CELL_TILES: Dictionary[ArenaGrid.Cell, Tile] = {
 	ArenaGrid.Cell.TREE: Tile.TREE,
 	ArenaGrid.Cell.TREE_EMPTY: Tile.TREE_EMPTY,
 }
-## Water sprites: 4-frame loops. Straight pieces flow right (h) and down (v); the
-## corner turns from flowing right to flowing down.
 const WATER_PATHS: Array[String] = [
 	"res://assets/sprites/water_h.png",
 	"res://assets/sprites/water_v.png",
@@ -46,10 +38,8 @@ const BRICK_DEBRIS_COLOR := Color(0.78, 0.47, 0.2)
 const BANANA_COLOR := Color(1.0, 0.87, 0.2)
 const ROCK_DEBRIS_COLOR := Color(0.6, 0.6, 0.62)
 const TREE_DEBRIS_COLOR := Color(0.3, 0.62, 0.2)
-## Size of the whole arena in world units.
 const PIXEL_SIZE := Vector2(ArenaGrid.WIDTH, ArenaGrid.HEIGHT) * ArenaGrid.CELL_SIZE
 
-## The current round's grid. Shared with the match rules (movement, explosions).
 var grid := ArenaGrid.new()
 
 var _floor := TileMapLayer.new()
@@ -81,7 +71,6 @@ func _process(delta: float) -> void:
 			(child as Sprite2D).frame = frame
 
 
-## Shows [param new_grid] (replaces the previous round's arena).
 func build(new_grid: ArenaGrid) -> void:
 	grid = new_grid
 	_floor.clear()
@@ -102,8 +91,6 @@ func build(new_grid: ArenaGrid) -> void:
 				_water.add_child(_make_water(cell))
 
 
-## Shows the banana tree on [param cell] with or without bananas. Losing them throws
-## a few banana bits.
 func set_tree(cell: Vector2i, has_bananas: bool) -> void:
 	var kind := ArenaGrid.Cell.TREE if has_bananas else ArenaGrid.Cell.TREE_EMPTY
 	if grid.get_cell(cell) != ArenaGrid.Cell.TREE and grid.get_cell(cell) != ArenaGrid.Cell.TREE_EMPTY:
@@ -114,7 +101,6 @@ func set_tree(cell: Vector2i, has_bananas: bool) -> void:
 		_burst(cell, BANANA_COLOR, 6)
 
 
-## Turns a brick into floor, with a short break effect.
 func destroy_brick(cell: Vector2i) -> void:
 	if grid.get_cell(cell) != ArenaGrid.Cell.BRICK:
 		return
@@ -134,7 +120,6 @@ func destroy_brick(cell: Vector2i) -> void:
 	_burst(cell, BRICK_DEBRIS_COLOR, 10)
 
 
-## Turns a rock or banana tree into floor, with debris.
 func clear_block(cell: Vector2i) -> void:
 	var kind := grid.get_cell(cell)
 	if kind != ArenaGrid.Cell.ROCK and kind != ArenaGrid.Cell.TREE and kind != ArenaGrid.Cell.TREE_EMPTY:
@@ -168,7 +153,6 @@ static func _is_border(cell: Vector2i) -> bool:
 	return cell.x == 0 or cell.y == 0 or cell.x == ArenaGrid.WIDTH - 1 or cell.y == ArenaGrid.HEIGHT - 1
 
 
-## Water piece for [param cell], turned to match its flow.
 func _make_water(cell: Vector2i) -> Node2D:
 	var flow := grid.flow(cell)
 	var incoming := flow

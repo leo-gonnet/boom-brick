@@ -1,6 +1,4 @@
 extends Control
-## Join screen: games found on the LAN (auto-refreshing) and a manual IP field.
-## The join result arrives through Net; the main scene then opens the lobby or the menu.
 
 signal navigate_requested(scene_path: String)
 
@@ -115,7 +113,6 @@ func _update_buttons() -> void:
 
 func _go_back() -> void:
 	if Net.is_connecting():
-		# Net emits "left": the main scene shows the menu.
 		Net.leave()
 		return
 	navigate_requested.emit(Main.MENU)

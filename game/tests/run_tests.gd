@@ -1,10 +1,6 @@
 extends SceneTree
-## Headless test runner for rules/ and the touch controls.
-## Run: cd game && godot --headless -s tests/run_tests.gd
 
 const TestCase := preload("res://tests/test_case.gd")
-## Loaded at run time, not preloaded: a suite that fails to compile must fail the run
-## instead of silently dropping its tests.
 const SUITES: Array[String] = [
 	"res://tests/test_arena_grid.gd",
 	"res://tests/test_bot_brain.gd",

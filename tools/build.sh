@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Export the game. Usage: tools/build.sh <preset> [release|debug]   (e.g. Linux, Android debug)
-# Android release builds need a private release keystore; use debug until one exists.
 set -euo pipefail
 preset="${1:?usage: tools/build.sh <preset name from game/export_presets.cfg> [release|debug]}"
 mode="${2:-release}"

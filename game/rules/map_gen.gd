@@ -1,25 +1,13 @@
 class_name MapGen
 extends RefCounted
-## Round maps: one generator per [enum Kind], all sharing the same layout rules.
-## Pure logic, no nodes. The same RNG state always gives the same grid.
-## [br][br]
-## Shared rules (see [method fits]): border walls; no rock or tree near a spawn
-## ([method rock_free_cells]); no 2 × 2 square of indestructible cells (border
-## included); no 3 rocks or trees in a straight line; every walkable cell (floor, brick, water) has at least 2 walkable
-## neighbours and all of them are connected; each spawn has at least 2 exits
-## ([method spawn_exits]). Bricks fill [constant Tuning.BRICK_RATIO] of the free cells,
-## never on water nor on [method ArenaGrid.spawn_safe_cells].
 
 enum Kind { JUNGLE, RIVER }
 
 const NAMES: Array[String] = ["Jungle", "River"]
-## River ring, border included: a 5 × 5 loop of water around a 3 × 3 island.
 const RIVER_RECT := Rect2i(4, 3, 5, 5)
 const RIVER_ROCK_COUNT := Tuning.ROCK_COUNT - 6
-## Manhattan distance around each spawn kept free of rocks and trees.
 const SPAWN_ZONE := 2
 const MIN_SPAWN_EXITS := 2
-## Longest straight line of inner indestructible cells.
 const MAX_RUN := 2
 
 const _DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
@@ -41,8 +29,6 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 	return grid
 
 
-## A map kind for the next round: random, never [param previous] twice in a row
-## (pass -1 for the first round).
 static func pick_kind(rng: RandomNumberGenerator, previous: int) -> Kind:
 	var kinds: Array[Kind] = []
 	for kind: Kind in Kind.values():
@@ -51,7 +37,6 @@ static func pick_kind(rng: RandomNumberGenerator, previous: int) -> Kind:
 	return kinds[rng.randi_range(0, kinds.size() - 1)]
 
 
-## The river loop cells, in flow order, starting at the top-left corner.
 static func river_cells() -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var left := RIVER_RECT.position.x
@@ -69,7 +54,6 @@ static func river_cells() -> Array[Vector2i]:
 	return result
 
 
-## Cells within [constant SPAWN_ZONE] steps of a spawn: never a rock or a tree.
 static func rock_free_cells() -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	for spawn: Vector2i in ArenaGrid.spawn_cells():
@@ -77,7 +61,6 @@ static func rock_free_cells() -> Array[Vector2i]:
 	return result
 
 
-## True if [param grid] follows every shared layout rule (see class doc).
 static func fits(grid: ArenaGrid) -> bool:
 	if has_solid_square(grid) or not is_all_connected(grid):
 		return false
@@ -102,7 +85,6 @@ static func has_solid_square(grid: ArenaGrid) -> bool:
 	return false
 
 
-## True if every walkable cell (not indestructible) can reach every other one.
 static func is_all_connected(grid: ArenaGrid) -> bool:
 	var start := ArenaGrid.spawn_cells()[0]
 	var total := 0
@@ -113,8 +95,6 @@ static func is_all_connected(grid: ArenaGrid) -> bool:
 	return _reach(grid, start, {}).size() == total
 
 
-## Walkable cells just outside the spawn zone of [param spawn] that the spawn reaches
-## through its zone: the ways out of the corner.
 static func spawn_exits(grid: ArenaGrid, spawn: Vector2i) -> int:
 	var zone := {}
 	for cell: Vector2i in _spawn_zone(spawn):
@@ -134,8 +114,6 @@ static func _add_river(grid: ArenaGrid) -> void:
 		grid.set_flow(cells[index], cells[(index + 1) % cells.size()] - cells[index])
 
 
-## Places up to [param count] indestructible [param kind] cells at random, each one
-## only where the shared rules still hold.
 static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: ArenaGrid.Cell, count: int) -> void:
 	var banned := {}
 	for cell: Vector2i in rock_free_cells():
@@ -175,7 +153,6 @@ static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator) -> void:
 		grid.set_cell(candidates[index], ArenaGrid.Cell.BRICK)
 
 
-## The shared rules, checked only where a new block on [param cell] can break them.
 static func _fits_after(grid: ArenaGrid, cell: Vector2i) -> bool:
 	if _longest_run(grid, cell) > MAX_RUN:
 		return false
@@ -201,7 +178,6 @@ static func _is_solid_square(grid: ArenaGrid, top_left: Vector2i) -> bool:
 	return true
 
 
-## Longest horizontal or vertical line of inner indestructible cells through [param cell].
 static func _longest_run(grid: ArenaGrid, cell: Vector2i) -> int:
 	var longest := 0
 	for axis: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
@@ -237,7 +213,6 @@ static func _spawn_zone(spawn: Vector2i) -> Array[Vector2i]:
 	return result
 
 
-## Walkable cells reachable from [param start]; limited to [param within] unless empty.
 static func _reach(grid: ArenaGrid, start: Vector2i, within: Dictionary) -> Array[Vector2i]:
 	var seen := {start: true}
 	var queue: Array[Vector2i] = [start]

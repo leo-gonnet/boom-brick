@@ -1,11 +1,9 @@
 extends "res://tests/test_case.gd"
-## BotBrain: danger, escapes and goals, checked in a tiny headless simulation.
 
 const DT := 1.0 / 30.0
 const ME := -1
 
 
-## Arena with border walls and the classic pillars, no bricks.
 func _open_arena() -> ArenaGrid:
 	var grid := ArenaGrid.new()
 	for y: int in ArenaGrid.HEIGHT:
@@ -16,7 +14,6 @@ func _open_arena() -> ArenaGrid:
 	return grid
 
 
-## Arena made only of walls, with the given cells set to floor.
 func _closed_arena(floor_cells: Array[Vector2i]) -> ArenaGrid:
 	var grid := ArenaGrid.new()
 	for y: int in ArenaGrid.HEIGHT:
@@ -36,13 +33,11 @@ func _brain() -> BotBrain:
 	return brain
 
 
-## Minimal match: one bot, bombs, flames, power-ups, using the real rules.
 class Sim:
 	extends RefCounted
 	var grid: ArenaGrid
 	var brain: BotBrain
 	var position := Vector2.ZERO
-	## cell -> [range, time left, owner, id, seconds of drift left to this cell's centre]
 	var bombs: Dictionary[Vector2i, Array] = {}
 	var flames: Dictionary[Vector2i, float] = {}
 	var power_ups: Dictionary[Vector2i, int] = {}
@@ -55,30 +50,24 @@ class Sim:
 	var explosions := 0
 	var broken_bricks := 0
 	var trees_hit := 0
-	## True if the bot was on water when a bomb exploded.
 	var wet_at_blast := false
-	## Cells the bot's centre was in while they burned.
 	var burnt_visits: Array[Vector2i] = []
-	## Items: what the bot holds; enemies stand still where they are put.
 	var item := PowerUp.Kind.NONE
 	var item_uses := 0
 	var confused := false
 	var enemies: Array[Vector2] = []
 	var enemy_items: Array[PowerUp.Kind] = []
 	var enemy_facings: Array[Vector2i] = []
-	## Own mine cell -> armed.
 	var mines: Dictionary[Vector2i, bool] = {}
 	var facing := Vector2i.DOWN
 	var frozen := 0.0
 	var action := PowerUp.Kind.NONE
 	var uses := 0
-	## Item uses started on a cell some bomb's blast would reach.
 	var unsafe_uses := 0
 	var peel_hits := 0
 	var smashes := 0
 	var hammer_kills := 0
 	var stepped_on_mine := false
-	## Frames the bot asked for a bomb while holding an item.
 	var bomb_while_holding := 0
 	var _next_id := 1
 
@@ -154,7 +143,6 @@ class Sim:
 		for bomb_cell: Vector2i in bombs:
 			bombs[bomb_cell][1] = float(bombs[bomb_cell][1]) - delta
 			bombs[bomb_cell][4] = float(bombs[bomb_cell][4]) - delta
-			# A drifting bomb waits for its next cell centre.
 			if float(bombs[bomb_cell][1]) <= 0.0 and float(bombs[bomb_cell][4]) <= 0.0:
 				expired.append(bomb_cell)
 		if not expired.is_empty():
@@ -237,7 +225,6 @@ class Sim:
 			hammer_kills += Items.hammer_victims(target, players).size()
 		action = PowerUp.Kind.NONE
 
-	## Bombs resting on water move on to the next cell, like the match host does.
 	func _drift_bombs() -> void:
 		var is_bomb := func(target: Vector2i) -> bool: return bombs.has(target)
 		for bomb_cell: Vector2i in bombs.keys():
@@ -261,7 +248,6 @@ class Sim:
 			elapsed += DT
 
 
-## Border walls only, with the River map's water loop.
 func _river_arena() -> ArenaGrid:
 	var grid := _closed_arena([])
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
@@ -317,7 +303,6 @@ func test_escapes_enemy_bomb() -> void:
 
 
 func test_never_walks_through_flames() -> void:
-	# Corridor y = 1 from x = 1 to 7; the power-up is behind a burning cell.
 	var cells: Array[Vector2i] = []
 	for x: int in range(1, 8):
 		cells.append(Vector2i(x, 1))
@@ -331,7 +316,6 @@ func test_never_walks_through_flames() -> void:
 
 
 func test_no_bomb_without_escape() -> void:
-	# Dead end: two free cells and a brick, all within the blast.
 	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1)]
 	var grid := _closed_arena(cells)
 	grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
@@ -376,7 +360,6 @@ func test_bombs_enemy_in_line() -> void:
 
 
 func test_traps_enemy_in_dead_end() -> void:
-	# Corridor y = 1, x = 1..4, closed on the left: the enemy at (1, 1) cannot get out.
 	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1),
 			Vector2i(4, 2), Vector2i(4, 3)]
 	var brain := _brain()
@@ -420,7 +403,6 @@ func test_hard_never_bombs_without_escape() -> void:
 	check(sim.alive, "Hard: still alive")
 
 
-## Seconds until a bot, standing by an enemy bomb, starts to flee.
 func _reaction_time(level: BotBrain.Level, seed_value: int) -> float:
 	var grid := _open_arena()
 	var brain := BotBrain.new(level)
@@ -448,8 +430,6 @@ func test_easy_reacts_slower_than_hard() -> void:
 	check(easy > hard * 2.0, "Easy %.2f s vs Hard %.2f s (sum of 20)" % [easy, hard])
 
 
-## The bot dropped a bomb while a little off its cell centre: the own bomb rule refuses
-## moves back toward the bomb centre, so the near escape (left, then down) is closed.
 func _escape_offset_bomb(offset: float) -> void:
 	var cells: Array[Vector2i] = [Vector2i(2, 2)]
 	for x: int in range(1, 8):
@@ -483,7 +463,6 @@ func test_danger_map_follows_drifting_bomb() -> void:
 	bomb.time_left = 3.5
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var danger := BotBrain.danger_map(_river_arena(), bombs, {})
-	# Carried right one cell a second, it blows on the next centre after its fuse: (8, 3) at 4 s.
 	check(danger.has(Vector2i(8, 1)), "blast where the current takes the bomb")
 	check_near(danger.get(Vector2i(8, 1), Vector2.ZERO).x, 4.0, "on the centre after the fuse")
 	check(not danger.has(Vector2i(4, 2)), "no blast where the bomb was dropped")
@@ -503,7 +482,6 @@ func test_survives_bomb_drifting_toward_it() -> void:
 
 
 func test_leaves_water_ahead_of_drifting_bomb() -> void:
-	# On the river, downstream of a bomb: the current carries both at the same speed.
 	var sim := _sim(_river_arena(), Vector2i(6, 3))
 	sim.add_bomb(Vector2i(4, 3), 3.0, 2, 3)
 	sim.run(1.5)
@@ -551,7 +529,6 @@ func test_danger_map_chains_own_mine() -> void:
 			"a mine alone is no danger")
 
 
-## Corridor y = 1, x = 1..7.
 func _corridor() -> ArenaGrid:
 	var cells: Array[Vector2i] = []
 	for x: int in range(1, 8):
@@ -643,7 +620,6 @@ func test_confused_bot_does_not_bomb() -> void:
 
 
 func test_escapes_while_confused() -> void:
-	# At 0.5 cells/s, one step out of the line takes 2 s.
 	var sim := _sim(_open_arena(), Vector2i(3, 1))
 	sim.confused = true
 	sim.add_bomb(Vector2i(1, 1), 3.0, 2)

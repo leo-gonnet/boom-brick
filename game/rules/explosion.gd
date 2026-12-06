@@ -1,28 +1,6 @@
 class_name Explosion
 extends RefCounted
-## Explosion propagation and chain reactions. Pure logic, no nodes.
-##
-## Use [method compute] once per tick with the bombs whose fuse ran out; the
-## result lists every flame cell, the destroyed bricks, the banana trees hit, the
-## bombs that exploded (fuse or chain) and the destroyed power-ups.
-## [br][br]
-## Rules:[br]
-## - Flames go from the bomb cell in 4 directions, up to the bomb range.[br]
-## - Any solid cell stops a flame and gets no flame. A brick is destroyed, a banana
-##   tree with bananas is listed in [member Result.hit_trees]. Cells are read from the
-##   grid as it was before this explosion, so a brick shields what is behind it even
-##   when another bomb of the same chain destroys it. Each brick or tree is listed once.[br]
-## - A bomb cell reached by a flame gets flame, explodes in the same chain, and
-##   stops that flame (its own flames take over). Each bomb explodes once.[br]
-## - Power-ups do not stop flames; any power-up on a flame cell is destroyed.
-## [br][br]
-## Sprites: every flame cell stores [member Flame.links], a bit mask of the neighbours
-## it connects to, OR-ed over all bombs. [method sprite_of] turns a mask into a sheet
-## row ([enum Piece]) and a rotation.
 
-## Sheet rows of the explosion sprite. Unrotated, a piece links to: CROSS all sides,
-## ARM left + right, END left (tip pointing right), TEE left + right + down,
-## CORNER left + down, SOLO nothing.
 enum Piece { CROSS, ARM, END, TEE, CORNER, SOLO }
 
 const LINK_UP := 1
@@ -43,35 +21,23 @@ const _PIECE_LINKS: Dictionary[Piece, int] = {
 }
 
 
-## One flame cell.
 class Flame:
 	extends RefCounted
-	## Bit mask of connected neighbours (LINK_* constants).
 	var links := 0
 
 
-## Full outcome of one explosion chain.
 class Result:
 	extends RefCounted
-	## Flame cell -> piece. Never contains walls or bricks.
 	var flames: Dictionary[Vector2i, Explosion.Flame] = {}
-	## Bombs that exploded, in explosion order (triggering bombs first).
 	var exploded_bombs: Array[Vector2i] = []
-	## Bricks destroyed, each once, in hit order.
 	var destroyed_bricks: Array[Vector2i] = []
-	## Banana trees with bananas a flame reached, each once, in hit order.
 	var hit_trees: Array[Vector2i] = []
-	## Power-up cells covered by a flame.
 	var destroyed_power_ups: Array[Vector2i] = []
 
 	func has_flame(cell: Vector2i) -> bool:
 		return flames.has(cell)
 
 
-## Computes the whole chain reaction started by [param triggered] bomb cells.
-## [param bombs] maps every active bomb cell to its range (triggered ones
-## included; triggered cells missing from it are ignored).
-## [param power_ups] lists the cells holding a power-up.
 static func compute(
 		grid: ArenaGrid,
 		bombs: Dictionary[Vector2i, int],
@@ -128,7 +94,6 @@ static func compute(
 	return result
 
 
-## Link bit for a unit direction.
 static func link_bit(direction: Vector2i) -> int:
 	match direction:
 		Vector2i.UP:
@@ -147,8 +112,6 @@ static func _add_link(links: Dictionary[Vector2i, int], cell: Vector2i, directio
 	links[cell] = mask | link_bit(direction)
 
 
-## Sheet row and rotation for a flame cell with [param links]: x is the [enum Piece],
-## y the number of clockwise quarter turns (on screen, y down) to apply to it.
 static func sprite_of(links: int) -> Vector2i:
 	for piece: Piece in _PIECE_LINKS:
 		var mask := _PIECE_LINKS[piece]
@@ -159,7 +122,6 @@ static func sprite_of(links: int) -> Vector2i:
 	return Vector2i(Piece.CROSS, 0)
 
 
-## [param links] turned a quarter clockwise on screen: up -> right -> down -> left -> up.
 static func rotate_links(links: int) -> int:
 	var result := 0
 	if links & LINK_UP:

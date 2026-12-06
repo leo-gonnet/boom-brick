@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## River current: player drift, and where bombs and power-ups drift next.
 
 const CELL := ArenaGrid.CELL_SIZE
 

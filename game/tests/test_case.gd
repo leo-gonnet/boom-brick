@@ -1,6 +1,4 @@
 extends RefCounted
-## Base class for test suites: every method named test_* is one test.
-## Checks record failures; the runner reports them.
 
 var failures: Array[String] = []
 

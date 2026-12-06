@@ -1,27 +1,18 @@
 class_name Hud
 extends Control
-## Match HUD: player list (badge, name, score stars, dead look), local stats and held item,
-## countdown and round banners over the arena, scoreboard, leave confirmation,
-## and the touch controls (with a Pause button instead of the Esc hint).
-## Display only: the match script calls the methods below.
 
-## Emitted when the player confirms "Leave the match?".
 signal leave_confirmed()
 
-## Stats shown with a count: bombs, range, boots.
 const COUNTED_STATS: Array[PowerUp.Kind] = [PowerUp.Kind.BOMB, PowerUp.Kind.FLAME, PowerUp.Kind.SPEED]
-## Gear shown as an icon, dimmed until owned.
 const GEAR: Array[PowerUp.Kind] = [PowerUp.Kind.GLOVE, PowerUp.Kind.SKATE]
 const STAT_ICON_SIZE := 34.0
 const GEAR_MISSING := Color(0.45, 0.45, 0.45, 0.35)
 const BADGE_SIZE := 44.0
-## Widest a side panel gets on very wide screens.
 const MAX_PANEL_WIDTH := 240.0
 const DEAD_ALPHA := 0.4
 const GOLD := Color(1.0, 0.82, 0.25)
 
 var _target_score := 3
-## peer id -> HUD row and its parts, so they can be updated.
 var _rows: Dictionary[int, Control] = {}
 var _row_stars: Dictionary[int, ScorePips] = {}
 var _row_crosses: Dictionary[int, CrossMark] = {}
@@ -30,7 +21,6 @@ var _gear_icons: Dictionary[PowerUp.Kind, TextureRect] = {}
 var _item_icon: TextureRect
 var _item_label: Label
 var _banner_tween: Tween
-## Whether the local player may use the touch controls (the leave dialog also blocks them).
 var _controls_wanted := false
 
 @onready var _players_panel: PanelContainer = %PlayersPanel
@@ -89,10 +79,6 @@ func _ready() -> void:
 	_update_controls()
 
 
-## Places the panels around [param arena_rect] (screen coordinates), inside
-## [param safe] (the display safe area). [param side_mode]: panels left and right
-## of the arena, else above and below. Panels keep the screen corners free
-## ([constant ScreenSafe.CORNER]).
 func place(arena_rect: Rect2, side_mode: bool, safe: Rect2, margin: float) -> void:
 	_player_list.vertical = side_mode
 	_stats_box.vertical = side_mode
@@ -103,10 +89,8 @@ func place(arena_rect: Rect2, side_mode: bool, safe: Rect2, margin: float) -> vo
 		var right_gutter := safe.end.x - arena_rect.end.x
 		var left_width := clampf(left_gutter - 2.0 * margin, 0.0, MAX_PANEL_WIDTH)
 		var right_width := clampf(right_gutter - 2.0 * margin, 0.0, MAX_PANEL_WIDTH)
-		# Shrink to the content first: size never goes below the minimum size.
 		_players_panel.size = Vector2(left_width, 0.0)
 		_stats_panel.size = Vector2(right_width, 0.0)
-		# Centred in each gutter, below the top corners.
 		var left_x := safe.position.x + (left_gutter - _players_panel.size.x) / 2.0
 		var right_x := arena_rect.end.x + (right_gutter - _stats_panel.size.x) / 2.0
 		_players_panel.position = Vector2(left_x, safe.position.y + corner).round()
@@ -122,7 +106,6 @@ func place(arena_rect: Rect2, side_mode: bool, safe: Rect2, margin: float) -> vo
 	_overlay.size = arena_rect.size
 
 
-## Builds one row per player. [param local_id] gets a "You" mark.
 func set_players(ids: Array[int], local_id: int, target_score: int) -> void:
 	_target_score = target_score
 	for child: Node in _player_list.get_children():
@@ -175,8 +158,6 @@ func set_local_stats(stats: PlayerStats) -> void:
 	_touch_controls.set_item(icon, stats.item_uses)
 
 
-## Big centred text over the arena with a pop. Empty text hides it.
-## [param banded] puts a dark band behind it (round banners).
 func show_big_text(text: String, font_size: int = 120, hold: float = 0.0, banded: bool = false) -> void:
 	if _banner_tween != null:
 		_banner_tween.kill()
@@ -200,7 +181,6 @@ func show_big_text(text: String, font_size: int = 120, hold: float = 0.0, banded
 		_banner_tween.tween_callback(_band.hide)
 
 
-## Scores of every player, between rounds. [param ids] sets the row order.
 func show_scoreboard(ids: Array[int], scores: Dictionary) -> void:
 	for child: Node in _scoreboard_rows.get_children():
 		child.queue_free()
@@ -239,8 +219,6 @@ func close_leave_dialog() -> void:
 	_update_controls()
 
 
-## Turns the touch controls on (round start) or off (local player dead, round over).
-## Off releases every held action.
 func set_controls_active(active: bool) -> void:
 	_controls_wanted = active
 	_update_controls()
@@ -307,7 +285,6 @@ static func _row_style() -> StyleBoxFlat:
 	return style
 
 
-## A row of stars: filled for points won, hollow for points still needed.
 class ScorePips:
 	extends Control
 
@@ -344,7 +321,6 @@ class ScorePips:
 		return points
 
 
-## Red cross drawn over a dead player's badge.
 class CrossMark:
 	extends Control
 

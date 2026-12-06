@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Network smoke test: runs a headless host and headless clients on this machine and
-# checks the lobby / discovery / match / results flow plus the join refusals.
 # Usage: tools/net_smoke_test.sh   (exit code 0 = all PASS)
 set -u
 
@@ -43,17 +41,13 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 
 echo "Logs: $LOGS"
 
-# Host: starts the match at 2 players; both play as bots until one scores a point,
-# then the host quits 1 s after results.
 run_godot host --auto-host --name=Hosty --no-bots --auto-start=2 --bot --target-score=1 --quit-after-results
 check "host is hosting" host "[Net] hosting on port 24680" 15
 
-# Wrong version: must be refused with a readable reason and be back on the menu.
 run_godot badver --auto-join=127.0.0.1 --name=Badver --fake-version=9.9.9
 check "version mismatch refused" badver "[Main] message: Version mismatch"
 check "refused client back on menu" badver "[Main] screen: menu"
 
-# Real client: finds the host through LAN discovery, then joins.
 run_godot client --auto-discover --name=Clienty --bot
 check "discovery finds the host" client "[Join] discovered 'Hosty's game'"
 check "client joins the lobby" client "[Main] screen: lobby"
@@ -61,21 +55,17 @@ check "host sees the client" host "'Clienty' joined"
 check "host switches to the match" host "[Main] screen: match"
 check "client switches to the match" client "[Main] screen: match"
 
-# Late joiner while the match runs: refused.
 run_godot late --auto-join=127.0.0.1 --name=Latey
 check "join during match refused" late "[Main] message: A match is in progress"
 
 check "host shows results" host "rows=2" 200
 check "client shows results" client "rows=2" 15
 
-# Host quits after results: the client must be sent back to the menu.
 check "client told the host left" client "[Main] message: The host left the game." 15
 
-# No host any more: a join must time out with a readable message.
 run_godot nohost --auto-join=127.0.0.1 --name=Lonely
 check "join without host times out" nohost "[Main] message: No answer from 127.0.0.1" 12
 
-# Full game: a second host takes 3 clients, the 5th player is refused.
 run_godot host2 --auto-host --name=Hosty
 check "second host is hosting" host2 "[Net] hosting on port 24680" 15
 for name in Anna Bobby; do

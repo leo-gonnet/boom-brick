@@ -1,15 +1,5 @@
 extends Node
-## LanDiscovery autoload: finds games on the local network over UDP.
-##
-## - Host side: [method start_responding] binds [constant PORT]. Each "DISCOVER" packet
-##   gets a JSON answer built from [method Net.get_announce_info]. Net starts and stops
-##   the responder itself.[br]
-## - Client side: [method start_searching] sends "DISCOVER" every second to the
-##   broadcast address and to 127.0.0.1, from a random port. Answers are kept for
-##   [constant EXPIRY_TIME] seconds. Read them with [method get_games]; listen to
-##   [signal games_changed].
 
-## Emitted when the list returned by [method get_games] changes.
 signal games_changed()
 
 const PORT := 24681
@@ -21,9 +11,7 @@ const TARGETS: Array[String] = ["255.255.255.255", "127.0.0.1"]
 var _responder: PacketPeerUDP
 var _searcher: PacketPeerUDP
 var _send_cooldown: float = 0.0
-## host id -> game Dictionary (see get_games).
 var _games: Dictionary[String, Dictionary] = {}
-## Random id sent in each answer, so one host reached by two addresses is listed once.
 var _host_token: String = ""
 
 
@@ -43,7 +31,6 @@ func _process(delta: float) -> void:
 		_expire_games()
 
 
-## Host: starts answering discovery requests. Returns an error if the port is taken.
 func start_responding() -> Error:
 	stop_responding()
 	_responder = PacketPeerUDP.new()
@@ -68,7 +55,6 @@ func is_responding() -> bool:
 	return _responder != null
 
 
-## Client: starts looking for games. Safe to call twice.
 func start_searching() -> void:
 	if _searcher != null:
 		return
@@ -93,8 +79,6 @@ func stop_searching() -> void:
 	_update_processing()
 
 
-## Games found, sorted by name. Each entry: {"ip": String, "name": String,
-## "players": int, "max_players": int, "version": String, "in_match": bool}.
 func get_games() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	list.assign(_games.values())
@@ -120,7 +104,6 @@ func _send_discover() -> void:
 	var message := DISCOVER_MESSAGE.to_utf8_buffer()
 	for target: String in TARGETS:
 		_searcher.set_dest_address(target, PORT)
-		# Errors are expected without a network (no broadcast route): ignore them.
 		_searcher.put_packet(message)
 
 
@@ -135,7 +118,6 @@ func _poll_searcher() -> void:
 		var info: Dictionary = parsed
 		var key := str(info.get("id", ip))
 		var previous: Dictionary = _games.get(key, {})
-		# Prefer a LAN address over loopback when the same host answers on both.
 		if ip == "127.0.0.1" and not previous.is_empty() and str(previous["ip"]) != ip:
 			ip = str(previous["ip"])
 		var game := {

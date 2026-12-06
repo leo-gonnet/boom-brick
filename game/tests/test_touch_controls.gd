@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Touch controls: synthetic touch events must press the right InputMap actions.
 
 const SCENE := preload("res://scenes/match/touch_controls.tscn")
 const SCREEN := Vector2(1152, 648)
@@ -37,7 +36,6 @@ func test_dpad_presses_actions() -> void:
 	check_eq(_pressed(), [] as Array[StringName], "back in the dead zone")
 	_touch(controls, 0, centre + Vector2(0, 80), false)
 	check_eq(_pressed(), [] as Array[StringName], "release")
-	# The whole left area is a D-pad zone: a touch far above the cross means up.
 	_touch(controls, 1, Vector2(centre.x + 20.0, 60.0), true)
 	check_eq(_pressed(), [&"move_up"] as Array[StringName], "touch far above the cross")
 	_touch(controls, 1, Vector2(centre.x + 20.0, 60.0), false)

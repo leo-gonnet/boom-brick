@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Map generators: shared layout rules on many seeds, the river loop, determinism.
 
 const SEEDS := 60
 

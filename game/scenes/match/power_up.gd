@@ -1,10 +1,6 @@
 class_name PowerUpItem
 extends Node2D
-## A power-up lying on the arena, with a gentle bob. Pickup, destruction and river
-## drift are decided by the host; this node only shows them.
 
-## Icon file of each kind. Loaded on first use, so a missing file (art in
-## progress) falls back to [constant FALLBACK_PATH] instead of breaking the game.
 const TEXTURE_PATHS: Dictionary[PowerUp.Kind, String] = {
 	PowerUp.Kind.BOMB: "res://assets/sprites/powerup_bomb.png",
 	PowerUp.Kind.FLAME: "res://assets/sprites/powerup_flame.png",
@@ -36,7 +32,6 @@ func setup(item_cell: Vector2i, item_kind: PowerUp.Kind) -> void:
 	_icon.texture = icon(kind)
 
 
-## Icon of a power-up kind (shared with the HUD).
 static func icon(power_up_kind: PowerUp.Kind) -> Texture2D:
 	if not _textures.has(power_up_kind):
 		var path: String = TEXTURE_PATHS.get(power_up_kind, FALLBACK_PATH)
@@ -47,7 +42,6 @@ static func icon(power_up_kind: PowerUp.Kind) -> Texture2D:
 	return _textures[power_up_kind]
 
 
-## Starts drifting with the current to the centre of [param next].
 func drift_to(next: Vector2i) -> void:
 	position = ArenaGrid.cell_to_world(cell)
 	cell = next
@@ -67,7 +61,6 @@ func _process(delta: float) -> void:
 	_icon.scale = Vector2.ONE * SIZE * appear * (1.0 + 0.03 * sin(_elapsed * 6.0))
 
 
-## Picked up: grows and fades, then frees itself.
 func take() -> void:
 	_leaving = true
 	var tween := create_tween().set_parallel()

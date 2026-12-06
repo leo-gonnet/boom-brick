@@ -29,9 +29,6 @@ S = 2               # supersampling factor
 HI = CELL * S       # 128: drawing size of one cell
 OUTLINE = 3 * S     # outline thickness at hi-res
 
-# --------------------------------------------------------------------------
-# Palette (shared by every sprite)
-# --------------------------------------------------------------------------
 PAL = {
     "ink": "#2B1D2E",        # outline, pupils
     "white": "#FFFFFF",
@@ -94,7 +91,6 @@ PAL = {
     "rock_dark": "#7A7165",
     "rock_deep": "#554E45",
 
-    # explosion ramp, hot -> cold (white core ... dark red edge)
     "fire_ink": "#5C1A2B",
 
     "sky_top": "#5EC8F2",
@@ -108,7 +104,6 @@ PAL = {
 }
 
 PLAYERS = {
-    #          body       light      dark
     "red":    ("#EE4B4B", "#FF8A80", "#B02A3A"),
     "blue":   ("#3F86F0", "#86B8FF", "#2552AE"),
     "green":  ("#21B573", "#6FE0A8", "#14805A"),
@@ -132,9 +127,6 @@ def shade(c, f):
     return (int(r + (255 - r) * t), int(g + (255 - g) * t), int(b + (255 - b) * t), a)
 
 
-# --------------------------------------------------------------------------
-# Mask helpers
-# --------------------------------------------------------------------------
 def mask(size):
     m = Image.new("L", size, 0)
     return m, ImageDraw.Draw(m)
@@ -224,20 +216,15 @@ def save(img, name):
     return OUT / name
 
 
-# --------------------------------------------------------------------------
-# Tiles
-# --------------------------------------------------------------------------
 def draw_floor(base, seed):
     img = Image.new("RGBA", (HI, HI), rgba(base))
     rnd = random.Random(seed)
     d = ImageDraw.Draw(img)
-    # soft blotches
     blot, bd = mask((HI, HI))
     for _ in range(7):
         x, y, r = rnd.randint(10, 118), rnd.randint(10, 118), rnd.randint(8, 16)
         bd.ellipse((x - r, y - r * 0.7, x + r, y + r * 0.7), fill=255)
     paint(img, soft(blot, 6), PAL["grass_light"], 45)
-    # grass tufts (kept away from the edges so tiles stay seamless)
     for _ in range(9):
         x, y = rnd.randint(14, 114), rnd.randint(16, 112)
         for k in (-4, 0, 4):
@@ -271,14 +258,12 @@ def draw_wall(dark=False):
     paint(img, dilate(body, OUTLINE), PAL["ink"])
     paint(img, face, stone)
     paint(img, top, stone_light)
-    # edge between top and front face
     edge, ed = mask((HI, HI))
     ed.rectangle((0, 42, HI, 47), fill=255)
     paint(img, inter(edge, body), stone_dark)
 
     d = ImageDraw.Draw(img)
     if dark:
-        # border: stacked bricks pattern on the face
         ink = stone_deep
         for y in (70, 96):
             d.line((12, y, 116, y), fill=ink, width=4)
@@ -288,24 +273,19 @@ def draw_wall(dark=False):
             d.line((x, 70, x, 96), fill=ink, width=4)
         for x in (40, 88):
             d.line((x, 96, x, 118), fill=ink, width=4)
-        # highlights on the top of each stone row
         for y in (50, 74, 100):
             d.line((14, y, 114, y), fill=shade(stone, 1.18), width=2)
     else:
-        # chunky stone with a couple of cracks
         ink = stone_deep
         d.line((30, 62, 40, 76, 36, 88), fill=ink, width=4, joint="curve")
         d.line((84, 96, 96, 86, 108, 92), fill=ink, width=4, joint="curve")
         d.line((70, 58, 76, 66), fill=ink, width=3)
-        # pebble highlights
         for (x, y) in ((58, 82), (92, 64), (46, 104)):
             d.ellipse((x - 5, y - 4, x + 5, y + 4), fill=stone_light)
             d.ellipse((x - 5, y - 1, x + 5, y + 5), fill=stone_dark)
             d.ellipse((x - 4, y - 4, x + 4, y + 2), fill=stone_light)
-        # top face speckles
         for (x, y) in ((34, 22), (86, 18), (100, 30)):
             d.ellipse((x - 4, y - 3, x + 4, y + 3), fill=shade(stone_light, 1.25))
-        # moss on the top-left and dripping on the face
         moss, md = mask((HI, HI))
         md.ellipse((2, 2, 50, 30), fill=255)
         md.ellipse((26, 26, 50, 56), fill=255)
@@ -327,15 +307,12 @@ def draw_brick():
     paint(img, body, PAL["wood"])
     paint(img, top, PAL["wood_light"])
     d = ImageDraw.Draw(img)
-    # plank lines on the front face
     for y in (68, 92):
         d.line((14, y, 114, y), fill=rgba(PAL["wood_dark"]), width=3)
-    # wood grain
     rnd = random.Random(7)
     for _ in range(8):
         x, y = rnd.randint(22, 100), rnd.randint(52, 112)
         d.line((x, y, x + rnd.randint(8, 16), y), fill=shade(PAL["wood_dark"], 1.1), width=2)
-    # frame + diagonal brace
     frame, fd = mask((HI, HI))
     fd.rectangle((0, 44, HI, 56), fill=255)          # top rail
     fd.rectangle((0, 108, HI, HI), fill=255)         # bottom rail
@@ -346,12 +323,9 @@ def draw_brick():
     paint(img, dilate(frame, 2), PAL["wood_deep"])
     paint(img, frame, PAL["wood_light"])
     paint(img, minus(frame, shift(frame, 0, -3)), PAL["wood_dark"], 200)
-    # top face boards
     d.line((44, 10, 44, 42), fill=rgba(PAL["wood"]), width=3)
     d.line((84, 10, 84, 42), fill=rgba(PAL["wood"]), width=3)
-    # edge between top and face
     d.line((8, 44, 120, 44), fill=rgba(PAL["wood_deep"]), width=3)
-    # nails
     for (x, y) in ((12, 50), (116, 50), (12, 114), (116, 114)):
         d.ellipse((x - 3, y - 3, x + 3, y + 3), fill=rgba(PAL["nail"]))
     bottom_shade(img, body, PAL["wood_deep"], 10, alpha=140)
@@ -359,9 +333,6 @@ def draw_brick():
     return down(img)
 
 
-# --------------------------------------------------------------------------
-# Bomb
-# --------------------------------------------------------------------------
 def draw_spark(size_hi, cx, cy, r, img=None):
     own = img is None
     if own:
@@ -387,10 +358,8 @@ def draw_bomb(with_spark=False):
     cx, cy, r = 62, 74, 40
     body, bd = mask((HI, HI))
     bd.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
-    # cap (fuse holder), tilted toward the top-right
     cap, cd = mask((HI, HI))
     cd.polygon([(78, 28), (96, 38), (88, 52), (70, 42)], fill=255)
-    # fuse
     fuse, fd = mask((HI, HI))
     fd.line((86, 34, 94, 22, 104, 16, 110, 18), fill=255, width=6, joint="curve")
 
@@ -399,7 +368,6 @@ def draw_bomb(with_spark=False):
     paint(img, cap, PAL["bomb_light"])
     paint(img, body, PAL["bomb"])
     bottom_shade(img, body, "#000000", 10, alpha=110)
-    # glossy highlight
     hl, hd = mask((HI, HI))
     hd.ellipse((cx - 28, cy - 30, cx - 4, cy - 12), fill=255)
     paint(img, soft(hl, 2), PAL["bomb_light"], 255)
@@ -411,9 +379,6 @@ def draw_bomb(with_spark=False):
     return down(img)
 
 
-# --------------------------------------------------------------------------
-# Players: chibi monkeys (big head, tiny body, coloured bandana + shirt)
-# --------------------------------------------------------------------------
 FUR = ("#8A5A3B", "#B07A50", "#5E3A26")        # fur, fur light, fur dark
 SKIN = ("#F6D3A4", "#FFE8C6", "#D9A877")       # face mask, light, dark
 BLUSH = "#FF8F8F"
@@ -440,14 +405,12 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
     ow = max(2, round(OUTLINE * k))
     img = new(sz, sz)
     side = facing == "right"
-    # head position: centred, a bit higher when only the head is drawn
     hx, hy, hr = 64, (60 if head_only else 50), (46 if head_only else 41)
     hk = hr / 41.0                       # head features scale with the head
 
     def H(x, y):                        # head-local -> canvas
         return hx + x * hk, hy + y * hk
 
-    # ---- body group (shirt, arms, feet, tail) ----------------------------
     if not head_only:
         tail, td = mask((sz, sz))
         if facing == "up":
@@ -482,7 +445,6 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
         paint(img, shirt, body_c)
         top_highlight(img, shirt, light_c, round(8 * k), alpha=150, blur=2 * k)
         bottom_shade(img, shirt, dark_c, round(6 * k), alpha=170, blur=2 * k)
-        # arms get their own thin outline so they read over the shirt
         paint(img, dilate(arms, max(1, ow // 2)), PAL["ink"])
         paint(img, arms, fur)
         hands, hd_ = mask((sz, sz))
@@ -493,7 +455,6 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
             ell(hd_, 87, 104, 5, 5)
         paint(img, inter(hands, arms), skin)
 
-    # ---- head group --------------------------------------------------------
     head, hd = mask((sz, sz))
     hd.ellipse(P(hx - hr, hy - hr * 0.96, hx + hr, hy + hr * 0.96), fill=255)
     ears, ed = mask((sz, sz))
@@ -509,7 +470,6 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
         ell(ed, cx, cy, 13 * hk, 13 * hk)
         if facing != "up":
             ell(ied, cx, cy, 7.5 * hk, 7.5 * hk)
-    # bandana: band across the forehead, knot + tails at the back
     band, bnd = mask((sz, sz))
     by0, by1 = H(0, -32)[1], H(0, -17)[1]
     if facing == "down":
@@ -517,7 +477,6 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
     elif facing == "up":
         bnd.polygon([P(0, by0 + 2 * hk), P(128, by0 + 2 * hk), P(128, by1 + 2 * hk), P(0, by1 + 2 * hk)], fill=255)
     else:
-        # tilted band on the side view, lower at the front
         bnd.polygon([P(0, by0 - 2 * hk), P(128, by0 + 8 * hk), P(128, by1 + 8 * hk), P(0, by1 - 2 * hk)], fill=255)
     band = inter(band, head)
     tails, tld = mask((sz, sz))
@@ -532,13 +491,11 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
         tld.polygon([P(kx + 4, ky + 2), P(kx - 16 * hk, ky + 12 * hk), P(kx - 8 * hk, ky + 18 * hk)], fill=255)
         ell(tld, kx, ky, 7 * hk, 7 * hk)
     else:
-        # front: knot tails peek out behind the head on the right
         kx, ky = H(36, -26)
         tld.polygon([P(kx, ky - 4 * hk), P(kx + 20 * hk, ky - 14 * hk), P(kx + 16 * hk, ky - 2 * hk)], fill=255)
         tld.polygon([P(kx, ky + 2 * hk), P(kx + 18 * hk, ky + 8 * hk), P(kx + 10 * hk, ky + 14 * hk)], fill=255)
 
     if facing == "down":
-        # tails behind the head: outline + paint first
         paint(img, dilate(tails, ow), PAL["ink"])
         paint(img, tails, body_c)
         paint(img, minus(tails, shift(tails, 0, -round(3 * k))), dark_c, 200)
@@ -546,7 +503,6 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
     paint(img, ears, fur)
     paint(img, inner_ears, skin)
     if facing != "up":
-        # keep a dark seam between ears and head
         paint(img, minus(dilate(head, max(1, ow // 2)), head), PAL["ink"])
     paint(img, head, fur)
     top_highlight(img, head, fur_l, round(10 * k * hk), alpha=200, blur=3 * k)
@@ -561,7 +517,6 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
         paint(img, sear, fur)
         paint(img, sin_, skin)
 
-    # face mask (heart shape: two eye circles + muzzle)
     face, fcd = mask((sz, sz))
     if facing == "down":
         for ex in (-14, 14):
@@ -606,12 +561,10 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
                       fill=rgba(PAL["ink"]))
         d.arc(P(*smile), 20, 160, fill=rgba(PAL["ink"]), width=max(2, round(3 * k * hk)))
     else:
-        # back of the head: a lighter swirl of fur
         sw, swd = mask((sz, sz))
         ell(swd, *H(0, 8), 12 * hk, 10 * hk)
         paint(img, soft(sw, 3 * k), fur_l, 150)
 
-    # bandana on top of the head
     paint(img, dilate(band, max(1, ow // 2)), PAL["ink"])
     paint(img, band, body_c)
     top_highlight(img, band, light_c, round(4 * k * hk), alpha=200, blur=k)
@@ -632,7 +585,6 @@ def draw_player_sheet(color):
 
 def draw_dead():
     img = new()
-    # little monkey tail curling out of the puff (drawn first, puff covers its base)
     tail, td = mask((HI, HI))
     td.line((90, 56, 100, 38, 112, 26, 122, 30, 120, 42, 110, 40), fill=255, width=7, joint="curve")
     paint(img, dilate(tail, OUTLINE), PAL["ink"])
@@ -648,21 +600,16 @@ def draw_dead():
     for (x, y, r) in ((54, 42, 11), (36, 66, 8), (78, 58, 9)):
         hd.ellipse((x - r, y - r, x + r, y + r), fill=255)
     paint(img, soft(hl, 2), PAL["smoke_light"], 230)
-    # small wisps
     d = ImageDraw.Draw(img)
     for (x, y, r) in ((22, 52, 5), (14, 36, 4)):
         d.ellipse((x - r - 2, y - r - 2, x + r + 2, y + r + 2), fill=rgba(PAL["ink"]))
         d.ellipse((x - r, y - r, x + r, y + r), fill=rgba(PAL["smoke_light"]))
-    # X eyes
     for ex in (52, 74):
         d.line((ex - 6, 70, ex + 6, 82), fill=rgba(PAL["smoke_dark"]), width=4)
         d.line((ex - 6, 82, ex + 6, 70), fill=rgba(PAL["smoke_dark"]), width=4)
     return down(img)
 
 
-# --------------------------------------------------------------------------
-# Power-ups
-# --------------------------------------------------------------------------
 def badge(color):
     img = new()
     m, md = mask((HI, HI))
@@ -699,7 +646,6 @@ def draw_powerup_bomb():
     hd.ellipse((36, 54, 50, 66), fill=255)
     paint(img, hl, PAL["white"], 200)
     draw_spark(HI, 82, 29, 9, img)
-    # plus sign
     plus, pd = mask((HI, HI))
     pd.rounded_rectangle((80, 66, 90, 102), radius=3, fill=255)
     pd.rounded_rectangle((67, 79, 103, 89), radius=3, fill=255)
@@ -712,7 +658,6 @@ def flame_mask(cx, cy, s):
     pts = []
     for i in range(0, 361, 6):
         t = math.radians(i)
-        # teardrop with a flickering top
         x = math.sin(t) * (1 - 0.15 * math.cos(t))
         y = -math.cos(t)
         if y < 0:  # top half pointier
@@ -768,26 +713,21 @@ def draw_powerup_speed():
     paint(img, dilate(union(union(upper, sole), collar), 5), PAL["ink"])
     paint(img, upper, red)
     top_highlight(img, upper, red_l, 8, alpha=170, blur=2)
-    # toe cap
     toe, td = mask((HI, HI))
     td.ellipse((88, 60, 122, 92), fill=255)
     paint(img, inter(toe, upper), red_l, 150)
-    # stripe on the side
     stripe, std = mask((HI, HI))
     std.line((48, 70, 64, 60, 84, 72, 100, 72), fill=255, width=7, joint="curve")
     paint(img, inter(stripe, upper), PAL["white"])
-    # laces
     d = ImageDraw.Draw(img)
     for (x0, y0) in ((70, 44), (78, 52), (86, 59)):
         d.line((x0 - 6, y0 + 4, x0 + 5, y0 - 3), fill=rgba(PAL["white"]), width=4)
-    # sole and collar
     paint(img, dilate(sole, 2), PAL["ink"])
     paint(img, sole, PAL["cream"])
     bottom_shade(img, sole, PAL["smoke_dark"], 5, alpha=200, blur=1)
     paint(img, dilate(collar, 2), PAL["ink"])
     paint(img, collar, PAL["white"])
     d.ellipse((48, 25, 66, 33), fill=rgba(red_d))
-    # speed lines
     for (y, x0, x1) in ((44, 18, 36), (60, 16, 34), (76, 18, 34)):
         d.line((x0, y, x1, y), fill=rgba(PAL["white"]), width=5)
         d.ellipse((x0 - 2.5, y - 2.5, x0 + 2.5, y + 2.5), fill=rgba(PAL["white"]))
@@ -816,10 +756,8 @@ def draw_powerup_glove():
     paint(img, glove, red)
     top_highlight(img, fist, red_l, 10, alpha=170, blur=2)
     bottom_shade(img, glove, red_d, 8, alpha=180, blur=2)
-    # crease between the thumb and the fist
     d = ImageDraw.Draw(img)
     d.arc((58, 62, 108, 94), 200, 300, fill=rgba(PAL["ink"]), width=4)
-    # knuckle line and glossy shine
     d.arc((60, 30, 112, 74), 300, 20, fill=rgba(red_d), width=3)
     hl, hd = mask((HI, HI))
     hd.ellipse((54, 30, 80, 44), fill=255)
@@ -850,21 +788,16 @@ def draw_powerup_skate():
     paint(lay, deck, blue)
     top_highlight(lay, deck, blue_l, 6, alpha=220, blur=1)
     bottom_shade(lay, deck, blue_d, 5, alpha=200, blur=1)
-    # grip tape on top
     grip = minus(deck, shift(deck, 0, 4))
     paint(lay, grip, PAL["ink"], 230)
     lay = lay.rotate(12, resample=Image.BICUBIC, center=(64, 66))
     img.alpha_composite(lay, (0, 4))
-    # motion lines behind the board
     d = ImageDraw.Draw(img)
     for (y, x0, x1) in ((88, 18, 34), (100, 24, 42)):
         d.line((x0, y, x1, y), fill=rgba(PAL["white"]), width=5)
     return down(img)
 
 
-# --------------------------------------------------------------------------
-# V2 sprites: banana, mine, hammer, tree, rock, river, small effects
-# --------------------------------------------------------------------------
 def leaf_mask(size, x, y, length, width, angle):
     m, d = mask(size)
     leaf(d, x, y, length, width, angle, 255, 255)
@@ -1240,7 +1173,6 @@ def draw_rock():
     return down(img)
 
 
-# ---- river tiles -----------------------------------------------------------
 PAD = 40
 WBAND = (22, 106)
 WATER_RHOS = ((14, 0), (42, 64), (70, 0))      # foam lines: (distance from inner bank, phase)
@@ -1337,9 +1269,6 @@ def draw_water(kind):
     return sheet
 
 
-# --------------------------------------------------------------------------
-# Explosion sheet: 7 frames x 6 pieces, generated so pieces join seamlessly.
-# --------------------------------------------------------------------------
 # Rows (horizontal reference, tip of the arm end points right):
 #   0 centre cross (L R U D), 1 middle arm (L R), 2 arm end (L), 3 T (L R D), 4 corner (L D),
 #   5 solo (closed on every side)
@@ -1416,7 +1345,6 @@ def exp_mask(row, h, phase):
             for sy in (-1, 1):
                 exp_disc(d, sx * 0.8 * h, sy * 0.8 * h, 0.42 * h)
     elif row == EXP_END:
-        # rounded, bubbly tip pointing right (stays inside the cell)
         d.ellipse((EXP_C - h, EXP_C - h, EXP_C + 1.2 * h, EXP_C + h), fill=255)
         for sy in (-1, 1):
             exp_disc(d, 0.62 * h, sy * 0.55 * h, 0.5 * h)
@@ -1440,7 +1368,6 @@ def exp_render(m, h, heat, alpha, smoke):
     img = new(EXP_W, EXP_W)
     ink = lerp_col(PAL["fire_ink"], "#3E3640", smoke)
     paint(img, dilate(m, OUTLINE), ink)
-    # layers from the edge inward: red, orange, yellow, cream, white
     for k, depth in enumerate((0, 0.24, 0.48, 0.74, 1.0)):
         col = fire_col(4 - k + heat * 1.6)
         col = lerp_col(col, PAL["smoke_dark"], smoke * (0.7 - 0.15 * k))
@@ -1487,13 +1414,9 @@ def draw_explosion_sheet():
     return sheet
 
 
-# --------------------------------------------------------------------------
-# Logo, menu background, app icon
-# --------------------------------------------------------------------------
 def draw_logo():
     W, H = 600 * S, 220 * S
     img = new(W, H)
-    # leave room on the left for a mascot
     text = "BOOM BRICK"
     left = 150 * S
     size = 120 * S
@@ -1509,7 +1432,6 @@ def draw_logo():
     tm = Image.new("L", (W, H), 0)
     ImageDraw.Draw(tm).text((x, y), text, font=font, fill=255)
 
-    # shadow, thick outline, gradient fill, highlight
     paint(img, shift(dilate(tm, 7 * S), 0, 7 * S), PAL["ink"], 120)
     paint(img, dilate(tm, 7 * S), PAL["ink"])
     grad = Image.new("RGBA", (W, H))
@@ -1526,7 +1448,6 @@ def draw_logo():
     paint(img, band, PAL["cream"], 200)
     bottom_shade(img, tm, "#C2410C", 5 * S, alpha=170, blur=S)
 
-    # mascot on the left, tilted
     sq = draw_monkey("red", "down", sz=156 * S, head_only=True)
     sq = sq.rotate(8, resample=Image.BICUBIC, expand=False)
     img.alpha_composite(sq, (2 * S, 28 * S))
@@ -1568,14 +1489,12 @@ def draw_menu_background():
     for y in range(H):
         t = y / H
         d.line((0, y, W, y), fill=tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3)) + (255,))
-    # sun glow
     glow = Image.new("L", (W, H), 0)
     ImageDraw.Draw(glow).ellipse((W * 0.62, H * 0.08, W * 0.82, H * 0.08 + W * 0.2), fill=255)
     paint(img, glow.filter(ImageFilter.GaussianBlur(60 * S)), "#FFFBE0", 200)
     sun = Image.new("L", (W, H), 0)
     ImageDraw.Draw(sun).ellipse((W * 0.69, H * 0.16, W * 0.75, H * 0.16 + W * 0.06), fill=255)
     paint(img, sun, "#FFF5C2", 230)
-    # clouds
     cl = Image.new("L", (W, H), 0)
     cd = ImageDraw.Draw(cl)
     for (cx, cy, s) in ((0.18, 0.16, 1.0), (0.45, 0.10, 0.7), (0.88, 0.30, 0.8)):
@@ -1585,7 +1504,6 @@ def draw_menu_background():
             cd.ellipse((cx + ox * r - rr * r, cy + oy * r - rr * r, cx + ox * r + rr * r, cy + oy * r + rr * r), fill=255)
     paint(img, cl, "#FFFFFF", 210)
 
-    # layered hills; each layer gets a row of round tree crowns poking out behind it
     layers = [
         (H * 0.58, 26 * S, 1.3, 0.4, PAL["hill_far"], 30),
         (H * 0.70, 30 * S, 1.8, 2.1, PAL["hill_mid"], 22),
@@ -1597,14 +1515,12 @@ def draw_menu_background():
         crown_col = rgba(shade(col, 0.9))
         for _ in range(crowns):
             x = rnd.uniform(0, W)
-            # y of the hill line at x
             hy = min(poly[1:-1], key=lambda p: abs(p[0] - x))[1]
             r = rnd.uniform(16, 30) * S * (1.3 if i else 1.0)
             y = hy + rnd.uniform(0, 10) * S
             d.ellipse((x - r, y - r, x + r, y + r), fill=crown_col)
         d.polygon(poly, fill=rgba(col))
 
-    # jungle foliage framing the left and right edges
     dark = rgba(PAL["jungle_dark"])
     leafc = rgba(PAL["leaf"])
     leafl = rgba(PAL["leaf_light"])
@@ -1622,7 +1538,6 @@ def draw_menu_background():
             ang = (rnd.uniform(-20, 30) if side == 0 else 180 + rnd.uniform(-30, 20))
             L = rnd.uniform(110, 160) * S
             leaf(d, x0 - sgn * 10 * S, y, L, L * 0.26, ang, leafl, vein)
-    # hanging vines from the top
     for vx in (0.14, 0.27, 0.78, 0.9):
         x = vx * W
         length = rnd.uniform(0.18, 0.34) * H
@@ -1633,7 +1548,6 @@ def draw_menu_background():
             leaf(d, px, py, 34 * S, 11 * S, ang, leafc, vein)
         ex, ey = pts[-1]
         leaf(d, ex, ey, 40 * S, 13 * S, 80, leafl, vein)
-    # canopy along the top edge
     for i in range(16):
         x = i / 15 * W + rnd.uniform(-30, 30) * S
         r = rnd.uniform(40, 70) * S
@@ -1650,7 +1564,6 @@ def draw_app_icon():
     m, md = mask((SZ, SZ))
     md.rounded_rectangle((8 * S, 8 * S, SZ - 8 * S, SZ - 8 * S), radius=56 * S, fill=255)
     paint(img, dilate(m, 5 * S), PAL["ink"])
-    # jungle green radial-ish background
     bg = Image.new("RGBA", (SZ, SZ), rgba(PAL["hill_near"]))
     glow = Image.new("L", (SZ, SZ), 0)
     ImageDraw.Draw(glow).ellipse((40 * S, 30 * S, 216 * S, 206 * S), fill=255)
@@ -1662,7 +1575,6 @@ def draw_app_icon():
         leaf(bd, x * S, y * S, 90 * S, 28 * S, ang, rgba(PAL["jungle_dark"]), vein)
     bg.putalpha(m)
     img.alpha_composite(bg)
-    # gloss on the top half
     gl, gd = mask((SZ, SZ))
     gd.rounded_rectangle((20 * S, 16 * S, SZ - 20 * S, 110 * S), radius=44 * S, fill=255)
     paint(img, inter(soft(gl, 6 * S), m), "#FFFFFF", 40)
@@ -1671,9 +1583,6 @@ def draw_app_icon():
     return down(img, (256, 256))
 
 
-# --------------------------------------------------------------------------
-# Copies: fonts
-# --------------------------------------------------------------------------
 def copy_assets():
     OUT.mkdir(parents=True, exist_ok=True)
     lg = FONTS_OUT / "luckiest_guy"
@@ -1687,9 +1596,6 @@ def copy_assets():
     shutil.copyfile(SRC_FONTS / "Passion_One" / "OFL.txt", po / "OFL.txt")
 
 
-# --------------------------------------------------------------------------
-# Previews
-# --------------------------------------------------------------------------
 # Explosion pieces: rotating a piece CCW by 90 deg maps its open sides L->D->R->U->L.
 _CCW = {"L": "D", "D": "R", "R": "U", "U": "L"}
 _STEP = {"L": (-1, 0), "R": (1, 0), "U": (0, -1), "D": (0, 1)}
@@ -1831,7 +1737,6 @@ def build_previews():
     build_arena().save(ART / "preview_arena.png")
 
 
-# --------------------------------------------------------------------------
 def main():
     copy_assets()
     save(draw_floor(PAL["grass"], 1), "floor.png")

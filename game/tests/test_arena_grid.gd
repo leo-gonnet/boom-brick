@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Arena grid: generation, access, network round-trip, coordinates.
 
 
 func _make(seed_value: int) -> ArenaGrid:

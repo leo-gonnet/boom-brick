@@ -1,6 +1,4 @@
 extends "res://tests/test_case.gd"
-## Player movement: collisions, corner assist, tunnelling, own bomb rule, and the
-## move intent (two directions, input buffering, facing).
 
 const CELL := ArenaGrid.CELL_SIZE
 
@@ -10,7 +8,6 @@ var _solid: Callable
 
 
 func _init() -> void:
-	# Border + pillars, no bricks: row 1 is a free corridor, column 1 too.
 	_grid = ArenaGrid.generate(RandomNumberGenerator.new(), 0.0)
 	_solid = Movement.solid_check(_grid, _bombs)
 
@@ -34,7 +31,6 @@ func test_blocked_by_wall() -> void:
 
 
 func test_slide_along_wall_after_contact() -> void:
-	# Touching the left border, moving down the column must not get stuck.
 	var start := Vector2(CELL + Movement.RADIUS, 1.5 * CELL)
 	var end := Movement.move(start, Vector2i.DOWN, CELL, _solid)
 	check_near(end.y, 2.5 * CELL, "moved down a full cell", 0.001)
@@ -42,19 +38,15 @@ func test_slide_along_wall_after_contact() -> void:
 
 
 func test_corner_assist_slides_into_lane() -> void:
-	# In row 1, 15 px right of column 1's centre, going down: pillar (2, 2) blocks.
 	var start := Vector2(1.5 * CELL + 15.0, 1.5 * CELL)
 	var end := Movement.move(start, Vector2i.DOWN, 40.0, _solid)
 	check_near(end.x, 1.5 * CELL, "slid onto lane centre", 0.001)
 	check(end.y > 1.5 * CELL + 20.0, "then kept moving down (y=%f)" % end.y)
 	check(not Movement.collides(end, _solid), "valid position")
-	# Total travel equals the requested distance.
 	check_near(absf(end.x - start.x) + absf(end.y - start.y), 40.0, "speed kept", 0.01)
 
 
 func test_corner_assist_other_side() -> void:
-	# Left of column 3's centre, going up from row 1 is a wall: no lane. Use row 3 instead:
-	# in row 3, 10 px left of column 3's centre, going up into (3, 2): pillar (2, 2) blocks.
 	var start := Vector2(3.5 * CELL - 10.0, 3.5 * CELL)
 	var end := Movement.move(start, Vector2i.UP, CELL, _solid)
 	check_near(end.x, 3.5 * CELL, "slid right onto lane", 0.001)
@@ -70,7 +62,6 @@ func test_no_assist_when_too_far() -> void:
 
 
 func test_no_assist_into_wall() -> void:
-	# Going up from row 1: the lane ahead is the border, so no slide.
 	var start := Vector2(1.5 * CELL + 10.0, 1.5 * CELL)
 	var end := Movement.move(start, Vector2i.UP, 40.0, _solid)
 	check_eq(end.x, start.x, "no slide toward a blocked lane")
@@ -104,7 +95,6 @@ func test_own_bomb_walk_off_not_back() -> void:
 	check_near(pos.x, 2 * CELL + Movement.RADIUS, "blocked by own bomb", 0.01)
 
 
-## Open arena: border only, no pillars.
 func _open_grid() -> ArenaGrid:
 	var grid := ArenaGrid.new()
 	for y: int in ArenaGrid.HEIGHT:
@@ -132,8 +122,6 @@ func test_overlap_rule_per_axis() -> void:
 
 
 func test_overlap_rule_never_traps_against_a_wall() -> void:
-	# Dead end: walls left, up and down of the bomb cell; the player sits 3 px left of
-	# its centre. Going left cannot leave the bomb, so going right (toward) is allowed.
 	var grid := _open_grid()
 	grid.set_cell(Vector2i(4, 5), ArenaGrid.Cell.ROCK)
 	grid.set_cell(Vector2i(5, 4), ArenaGrid.Cell.ROCK)
@@ -149,9 +137,6 @@ func test_overlap_rule_never_traps_against_a_wall() -> void:
 
 
 func test_overlap_rule_corner_assist_when_needed() -> void:
-	# Bomb on (1, 1), the player 10 px right of its centre, pressing down: pillar (2, 2)
-	# catches the circle, and from there right is blocked too, so the assist slide back
-	# toward the centre is the way out.
 	var bomb := Vector2i(1, 1)
 	var solid := Movement.solid_check(_grid, {bomb: true})
 	var ignored: Array[Vector2i] = [bomb]
@@ -163,7 +148,6 @@ func test_overlap_rule_corner_assist_when_needed() -> void:
 
 
 func test_overlap_rule_between_two_bombs() -> void:
-	# Corridor (rocks above and below), the player half on two bombs: both ways stay open.
 	var grid := _open_grid()
 	for x: int in range(1, ArenaGrid.WIDTH - 1):
 		grid.set_cell(Vector2i(x, 4), ArenaGrid.Cell.ROCK)
@@ -190,7 +174,6 @@ func test_invalid_input() -> void:
 
 
 func test_wider_corner_assist() -> void:
-	# 0.42 cell off column 1's lane, going down past pillar (2, 2): assist slides in.
 	var start := Vector2(1.5 * CELL + 0.42 * CELL, 1.5 * CELL)
 	var end := Movement.move(start, Vector2i.DOWN, 40.0, _solid)
 	check(end.y > start.y + 5.0, "moved down after the slide (y=%f)" % end.y)
@@ -199,7 +182,6 @@ func test_wider_corner_assist() -> void:
 
 
 func test_assist_never_clips() -> void:
-	# Every offset across row 1, pushing down into the pillar row: never inside a wall.
 	for step: int in 65:
 		var start := Vector2(1.0 * CELL + Movement.RADIUS + step * 4.0, 1.5 * CELL)
 		if Movement.collides(start, _solid):
@@ -212,12 +194,9 @@ func test_assist_never_clips() -> void:
 				break
 
 
-# --- MoveIntent ------------------------------------------------------------------
-
 const FRAME := 1.0 / 60.0
 
 
-## Runs [param frames] intent updates; returns the positions after each frame.
 func _run(intent: MoveIntent, start: Vector2, primary: Vector2i, secondary: Vector2i, frames: int,
 		speed: float = Tuning.BASE_SPEED * CELL) -> Array[Vector2]:
 	var result: Array[Vector2] = []
@@ -237,8 +216,6 @@ func test_intent_single_direction_like_move() -> void:
 
 
 func test_intent_corridor_diagonal_turns_at_opening() -> void:
-	# Row 3 is a horizontal corridor; above it, pillars at even x, openings at odd x.
-	# Up (pressed last) + right from column 2: walk right, turn up into column 3.
 	var intent := MoveIntent.new()
 	var start := ArenaGrid.cell_to_world(Vector2i(2, 3))
 	var path := _run(intent, start, Vector2i.UP, Vector2i.RIGHT, 60)
@@ -262,7 +239,6 @@ func test_intent_secondary_used_when_primary_blocked() -> void:
 
 
 func test_intent_no_turn_into_walls() -> void:
-	# Row 1: up is the border everywhere. Up + right walks right and never goes up.
 	var intent := MoveIntent.new()
 	var start := ArenaGrid.cell_to_world(Vector2i(1, 1))
 	var path := _run(intent, start, Vector2i.UP, Vector2i.RIGHT, 120)
@@ -273,8 +249,6 @@ func test_intent_no_turn_into_walls() -> void:
 
 
 func test_intent_buffer_turns_within_window() -> void:
-	# Walking right in row 3, then only up is held (blocked by pillar (2, 2)).
-	# The turn is buffered: keep walking right, turn up into column 3.
 	var intent := MoveIntent.new()
 	var start := Vector2(2.7 * CELL, 3.5 * CELL)
 	var pos := intent.update(start, Vector2i.RIGHT, Vector2i.ZERO, 2.0, FRAME, _solid)
@@ -286,8 +260,6 @@ func test_intent_buffer_turns_within_window() -> void:
 
 
 func test_intent_buffer_after_quick_tap() -> void:
-	# Walking right, a 2-frame tap on up (blocked), then no key: the player walks on
-	# and still takes the turn at the opening.
 	var intent := MoveIntent.new()
 	var pos := intent.update(Vector2(2.75 * CELL, 3.5 * CELL), Vector2i.RIGHT, Vector2i.ZERO, 2.0, FRAME,
 			_solid)
@@ -300,8 +272,6 @@ func test_intent_buffer_after_quick_tap() -> void:
 
 
 func test_intent_buffer_expires() -> void:
-	# Same, but too far from the opening at a slow speed: after the buffer time the
-	# player stops against the pillar instead of walking on.
 	var intent := MoveIntent.new()
 	var start := ArenaGrid.cell_to_world(Vector2i(2, 3))
 	var slow := 60.0

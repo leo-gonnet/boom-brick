@@ -1,44 +1,14 @@
 class_name Movement
 extends RefCounted
-## Grid movement for a player circle, with corner assist. Pure logic, no nodes.
-##
-## Positions are world units (pixels). The player is a circle of radius
-## [constant RADIUS] that collides with solid cells (walls, bricks, bombs).
-## [br][br]
-## Corner assist: when a move is blocked and the player centre is within
-## [constant ASSIST_RANGE] of the centre of its own lane (the row or column the
-## centre is in), and the next cell along that lane is free, the remaining
-## distance is spent sliding sideways toward the lane centre. Once aligned, the
-## player continues forward. Beyond that range, or if the lane ahead is solid,
-## the player just stops against the obstacle.
-## [br][br]
-## Own bomb rule: the caller keeps, per player, a list of "ignored" cells:[br]
-## 1. When a bomb appears on a cell the player overlaps, add that cell to the list.[br]
-## 2. Pass the list to [method move] every frame.[br]
-## 3. After each move, replace it with [method still_overlapping].[br]
-## While the player overlaps such a bomb cell, it does not block them, but no move may
-## bring their centre closer to the bomb cell centre along the move axis: once off
-## centre, they can only drift further away on that axis. Exception, so nobody is
-## ever trapped: the move is allowed if going the other way cannot take them off the
-## bomb (a wall is in the way, or it heads toward another overlapped bomb). So when a
-## move is refused, the opposite one is always possible. The same holds for
-## corner-assist slides. As a safety net, [method move] also treats any solid cell
-## the circle already overlaps as ignored.
 
 const RADIUS := 0.4 * ArenaGrid.CELL_SIZE
 const ASSIST_RANGE := Tuning.CORNER_ASSIST * ArenaGrid.CELL_SIZE
-## Longest straight step checked at once (prevents tunnelling at high speed).
 const MAX_STEP := 8.0
-## Overlap allowed before a contact counts as a collision (float safety).
 const TOLERANCE := 0.01
 const EPSILON := 0.0001
 const _SEARCH_ITERATIONS := 16
 
 
-## Moves the circle at [param position] by [param distance] in [param direction]
-## (one of Vector2i.UP/DOWN/LEFT/RIGHT) and returns the new position.
-## [param is_solid] is [code]func(cell: Vector2i) -> bool[/code];
-## [param ignored] lists solid cells the player may overlap (see class doc).
 static func move(
 		position: Vector2,
 		direction: Vector2i,
@@ -84,7 +54,6 @@ static func _move(position: Vector2, direction: Vector2i, distance: float, is_so
 		if advanced >= step - EPSILON:
 			continue
 
-		# Blocked: try corner assist toward the centre of the current lane.
 		var cell := ArenaGrid.world_to_cell(pos)
 		var lane_centre := ArenaGrid.cell_to_world(cell)[side]
 		var offset := lane_centre - pos[side]
@@ -110,8 +79,6 @@ static func _move(position: Vector2, direction: Vector2i, distance: float, is_so
 	return pos
 
 
-## Own bomb rule: false if moving in [param direction] brings the centre closer to an
-## anchor (overlapped bomb) cell centre while the opposite way is a real escape.
 static func _may_move(position: Vector2, direction: Vector2i, is_solid: Callable, skip: Array[Vector2i],
 		anchors: Array[Vector2i]) -> bool:
 	if anchors.is_empty():
@@ -137,7 +104,6 @@ static func _is_toward(position: Vector2, direction: Vector2i, cell: Vector2i) -
 	return absf(offset) > EPSILON and (offset > 0.0) == (direction[axis] > 0)
 
 
-## How far the circle can go straight in [param direction], up to [param length].
 static func _free_run(position: Vector2, direction: Vector2i, length: float, is_solid: Callable,
 		skip: Array[Vector2i]) -> float:
 	var pos := position
@@ -153,7 +119,6 @@ static func _free_run(position: Vector2, direction: Vector2i, length: float, is_
 	return travelled
 
 
-## True if the circle at [param position] overlaps a solid, non-ignored cell.
 static func collides(position: Vector2, is_solid: Callable, ignored: Array[Vector2i] = []) -> bool:
 	for cell: Vector2i in overlapping_cells(position):
 		if _is_blocking(cell, is_solid, ignored):
@@ -161,7 +126,6 @@ static func collides(position: Vector2, is_solid: Callable, ignored: Array[Vecto
 	return false
 
 
-## All cells the circle at [param position] overlaps (beyond [constant TOLERANCE]).
 static func overlapping_cells(position: Vector2) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var first := ArenaGrid.world_to_cell(position - Vector2(RADIUS, RADIUS))
@@ -174,8 +138,6 @@ static func overlapping_cells(position: Vector2) -> Array[Vector2i]:
 	return result
 
 
-## The cells of [param ignored] the circle still overlaps. Use it to update the
-## ignored list after each move (own bomb rule).
 static func still_overlapping(position: Vector2, ignored: Array[Vector2i]) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	for cell: Vector2i in ignored:
@@ -184,8 +146,6 @@ static func still_overlapping(position: Vector2, ignored: Array[Vector2i]) -> Ar
 	return result
 
 
-## Builds an [code]is_solid[/code] callable from a grid and a set of bomb cells
-## (any Dictionary whose keys are bomb cells; it is read live, not copied).
 static func solid_check(grid: ArenaGrid, bomb_cells: Dictionary) -> Callable:
 	return func(cell: Vector2i) -> bool: return grid.is_solid(cell) or bomb_cells.has(cell)
 
@@ -205,7 +165,6 @@ static func _overlaps_cell(position: Vector2, cell: Vector2i) -> bool:
 	return position.distance_squared_to(closest) < reach * reach
 
 
-## Farthest free point on the segment [param from] -> [param to] (short segments only).
 static func _sweep(from: Vector2, to: Vector2, is_solid: Callable, ignored: Array[Vector2i]) -> Vector2:
 	if not collides(to, is_solid, ignored):
 		return to

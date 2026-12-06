@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Power-up drop roll, player stats and the held item slot.
 
 
 func test_roll_chance() -> void:

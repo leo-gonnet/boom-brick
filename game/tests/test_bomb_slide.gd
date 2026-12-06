@@ -1,5 +1,4 @@
 extends "res://tests/test_case.gd"
-## Bomb pushing (Glove): where a pushed bomb stops, its path, push checks.
 
 const CELL := ArenaGrid.CELL_SIZE
 
@@ -47,7 +46,6 @@ func test_path() -> void:
 
 func test_is_pressing() -> void:
 	var bomb := Vector2i(3, 1)
-	# Player circle touching the bomb cell from the left.
 	var touching := Vector2(3.0 * CELL - Movement.RADIUS, 1.5 * CELL)
 	check(BombSlide.is_pressing(touching, Vector2i.RIGHT, bomb), "touching from the left")
 	check(not BombSlide.is_pressing(touching, Vector2i.LEFT, bomb), "wrong direction")

@@ -1,5 +1,4 @@
 extends Control
-## Main menu: player name, Host / Join / Quit.
 
 signal navigate_requested(scene_path: String)
 
@@ -47,7 +46,6 @@ func _on_host_pressed() -> void:
 	var error := Net.host_game(Settings.player_name)
 	if error != OK:
 		_hint.text = "Could not host: port %d is busy (error %d)." % [Net.PORT, error]
-	# On success Net emits "joined" and the main scene opens the lobby.
 
 
 func _on_join_pressed() -> void:
