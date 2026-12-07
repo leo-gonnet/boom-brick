@@ -364,7 +364,8 @@ func _on_peer_authentication_failed(peer_id: int) -> void:
 
 func _on_peer_connected(peer_id: int) -> void:
 	if not is_host():
-		_set_peer_timeout(peer_id)
+		if peer_id == HOST_ID:
+			_set_peer_timeout(peer_id)
 		return
 	if not _pending_joins.has(peer_id):
 		return
