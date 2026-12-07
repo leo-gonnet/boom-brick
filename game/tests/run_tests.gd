@@ -1,21 +1,19 @@
 extends SceneTree
 
 const TestCase := preload("res://tests/test_case.gd")
-const SUITES: Array[String] = [
-	"res://tests/test_arena_grid.gd",
-	"res://tests/test_audio.gd",
-	"res://tests/test_bot_brain.gd",
-	"res://tests/test_bomb_slide.gd",
-	"res://tests/test_conveyor.gd",
-	"res://tests/test_explosion.gd",
-	"res://tests/test_items.gd",
-	"res://tests/test_map_gen.gd",
-	"res://tests/test_movement.gd",
-	"res://tests/test_power_ups.gd",
-	"res://tests/test_scoring.gd",
-	"res://tests/test_sudden_death.gd",
-	"res://tests/test_touch_controls.gd",
-]
+const SUITE_DIR := "res://tests/"
+
+
+## Records engine errors (runtime script errors, push_error) so a test that hits one fails.
+class ErrorCatcher extends Logger:
+	var errors: Array[String] = []
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING:
+			return
+		errors.append("%s (%s:%d)" % [rationale if not rationale.is_empty() else code,
+				file.get_file(), line])
 
 
 func _initialize() -> void:
@@ -26,7 +24,9 @@ func _initialize() -> void:
 func _run_all() -> void:
 	var passed := 0
 	var failed := 0
-	for path: String in SUITES:
+	var catcher := ErrorCatcher.new()
+	OS.add_logger(catcher)
+	for path: String in _find_suites():
 		var script := load(path) as GDScript
 		if script == null or not script.can_instantiate():
 			failed += 1
@@ -37,7 +37,10 @@ func _run_all() -> void:
 			if not method_name.begins_with("test_"):
 				continue
 			var suite: TestCase = script.new()
+			catcher.errors.clear()
 			suite.call(method_name)
+			for error: String in catcher.errors:
+				suite.failures.append("engine error: " + error)
 			var test_name := "%s.%s" % [script.resource_path.get_file().get_basename(), method_name]
 			if suite.failures.is_empty():
 				passed += 1
@@ -46,4 +49,14 @@ func _run_all() -> void:
 				failed += 1
 				print("FAIL %s: %s" % [test_name, "; ".join(PackedStringArray(suite.failures))])
 	print("%d passed, %d failed" % [passed, failed])
+	OS.remove_logger(catcher)
 	quit(1 if failed > 0 else 0)
+
+
+func _find_suites() -> Array[String]:
+	var paths: Array[String] = []
+	for file: String in DirAccess.get_files_at(SUITE_DIR):
+		if file.begins_with("test_") and file.ends_with(".gd"):
+			paths.append(SUITE_DIR + file)
+	paths.sort()
+	return paths
