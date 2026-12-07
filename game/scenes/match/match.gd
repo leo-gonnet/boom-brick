@@ -78,6 +78,7 @@ var _mines: Dictionary[Vector2i, Items.Mine] = {}
 var _item_actions: Dictionary[int, ItemAction] = {}
 var _next_peel_id := 1
 var _pineapples: Dictionary[int, Items.Pineapple] = {}
+var _pineapple_origins: Dictionary[int, Vector2i] = {}
 var _next_pineapple_id := 1
 var _closing_order := SuddenDeath.spiral()
 var _sudden_death_at := INF
@@ -170,8 +171,7 @@ func _tick(delta: float) -> void:
 		if Net.is_host():
 			_host_drift_items()
 			_host_tick(delta)
-	if Net.is_host():
-		_host_send_bot_states(delta)
+			_host_send_bot_states(delta)
 	_update_aim()
 
 
@@ -257,11 +257,12 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _rpc_position(round_number: int, player_position: Vector2, facing: int, time_ms: int) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	if round_number != _round or not _players.has(sender) or sender == Net.my_id():
+	if round_number != _round or not _players.has(sender) or sender == Net.my_id() \
+			or not player_position.is_finite():
 		return
 	var player := _players[sender]
 	if player.alive:
-		player.push_snapshot(player_position, facing, float(time_ms))
+		player.push_snapshot(player_position.clamp(Vector2.ZERO, Arena.PIXEL_SIZE), facing, float(time_ms))
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -456,6 +457,8 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 	_phase = Phase.ROUND_OVER
 	_hud.set_controls_active(false)
 	_stop_items()
+	for bomb: Bomb in _bombs.values():
+		bomb.set_process(false)
 	_closing.stop(_closed)
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
@@ -552,6 +555,7 @@ func _rpc_pineapple_thrown(pineapple_id: int, owner_id: int, from: Vector2i, lan
 	pineapple.flame_range = flame_range
 	pineapple.time_left = Tuning.PINEAPPLE_FLIGHT - elapsed
 	_pineapples[pineapple_id] = pineapple
+	_pineapple_origins[pineapple_id] = from
 	var thrower: Player = _players.get(owner_id)
 	var start := thrower.position if thrower != null else ArenaGrid.cell_to_world(from)
 	var flying := FlyingPineapple.new()
@@ -855,11 +859,12 @@ func _host_try_use_item(peer_id: int, cell: Vector2i, direction: Vector2i) -> vo
 		elif not Net.is_bot(peer_id):
 			_rpc_mine_buried.rpc_id(peer_id, mine.id, cell)
 		print("[Match] mine buried owner=%d" % peer_id)
-	elif kind == PowerUp.Kind.PINEAPPLE:
-		_rpc_pineapple_thrown.rpc(_next_pineapple_id, peer_id, cell,
-				Items.pineapple_landing(_arena.grid, cell, direction), stats.flame_range, _round_time)
-		_next_pineapple_id += 1
 	else:
+		if kind == PowerUp.Kind.PINEAPPLE:
+			_rpc_pineapple_thrown.rpc(_next_pineapple_id, peer_id, cell,
+					Items.pineapple_landing(_arena.grid, cell, direction), stats.flame_range, _round_time)
+			_next_pineapple_id += 1
+		# The throw pose is an action too (it does nothing on expiry): no bomb or item meanwhile.
 		var action := ItemAction.new()
 		action.kind = kind
 		action.direction = direction
@@ -1121,7 +1126,7 @@ func _control_local_player(delta: float) -> void:
 
 	_send_cooldown -= delta
 	if _send_cooldown <= 0.0:
-		_send_cooldown += 1.0 / SEND_RATE
+		_send_cooldown = maxf(_send_cooldown + 1.0 / SEND_RATE, 0.0)
 		_rpc_position.rpc(_round, me.position, me.sync_facing(), Time.get_ticks_msec())
 
 
@@ -1226,7 +1231,7 @@ func _host_send_bot_states(delta: float) -> void:
 	_bot_send_cooldown -= delta
 	if _bot_send_cooldown > 0.0:
 		return
-	_bot_send_cooldown += 1.0 / SEND_RATE
+	_bot_send_cooldown = maxf(_bot_send_cooldown + 1.0 / SEND_RATE, 0.0)
 	var ids := PackedInt32Array()
 	var positions := PackedVector2Array()
 	var facings := PackedInt32Array()
@@ -1362,9 +1367,16 @@ func _advance_pineapples(delta: float) -> void:
 		if pineapple.time_left > 0.0:
 			continue
 		_pineapples.erase(pineapple.id)
+		var origin: Vector2i = _pineapple_origins.get(pineapple.id, pineapple.landing)
+		_pineapple_origins.erase(pineapple.id)
 		if Net.is_host():
-			print("[Match] pineapple exploded owner=%d landing=%s" % [pineapple.owner_id, pineapple.landing])
-			_host_explode([pineapple.landing] as Array[Vector2i], {pineapple.landing: pineapple.flame_range})
+			var landing := pineapple.landing
+			if _arena.grid.is_solid(landing):
+				# Sudden death closed the cell in flight: land as near the thrower as at the throw.
+				var direction := Vector2i(signi(landing.x - origin.x), signi(landing.y - origin.y))
+				landing = Items.pineapple_landing(_arena.grid, origin, direction)
+			print("[Match] pineapple exploded owner=%d landing=%s" % [pineapple.owner_id, landing])
+			_host_explode([landing] as Array[Vector2i], {landing: pineapple.flame_range})
 
 
 func _update_aim() -> void:
@@ -1401,6 +1413,7 @@ func _stop_items() -> void:
 	for flying: FlyingPineapple in _pineapple_layer.get_children():
 		flying.cancel()
 	_pineapples.clear()
+	_pineapple_origins.clear()
 	_item_actions.clear()
 
 
@@ -1537,6 +1550,7 @@ func _clear_round() -> void:
 	_mine_markers.clear()
 	_peels.clear()
 	_pineapples.clear()
+	_pineapple_origins.clear()
 	_item_actions.clear()
 	_pilots.clear()
 	_brains.clear()
