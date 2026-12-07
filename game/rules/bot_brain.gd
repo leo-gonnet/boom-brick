@@ -172,7 +172,8 @@ var _shift := 0.0
 var _built_age := 0.0
 var _valid_for := 0.0
 var _kept_danger: Dictionary[Vector2i, PackedVector2Array] = {}
-var _kept_grid := PackedByteArray()
+var _kept_grid: ArenaGrid = null
+var _kept_revision := -1
 var _kept_cells: Array[Vector2i] = []
 var _kept_ranges := PackedInt32Array()
 var _kept_times := PackedFloat64Array()
@@ -397,7 +398,8 @@ func _refresh_danger() -> void:
 
 
 func _keep_inputs(bombs: Dictionary[Vector2i, BombInfo]) -> void:
-	_kept_grid = _snap.grid.to_array()
+	_kept_grid = _snap.grid
+	_kept_revision = _snap.grid.revision
 	_kept_cells.clear()
 	_kept_ranges.clear()
 	_kept_times.clear()
@@ -424,7 +426,7 @@ func _keep_inputs(bombs: Dictionary[Vector2i, BombInfo]) -> void:
 func _kept_matches(bombs: Dictionary[Vector2i, BombInfo]) -> bool:
 	if bombs.size() != _kept_cells.size() or _snap.flames.size() != _kept_flames.size() \
 			or _snap.closing.size() != _kept_closing.size() or _mine_ranges != _kept_mines \
-			or _snap.grid.to_array() != _kept_grid:
+			or _snap.grid != _kept_grid or _snap.grid.revision != _kept_revision:
 		return false
 	var index := 0
 	for cell: Vector2i in bombs:

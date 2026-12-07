@@ -11,6 +11,8 @@ const CELL_SIZE := 64.0
 
 var _cells := PackedByteArray()
 var _flows := PackedByteArray()
+## Bumped on every change, so readers can cache work per grid state cheaply.
+var revision := 0
 
 
 func _init() -> void:
@@ -84,6 +86,7 @@ func get_cell(cell: Vector2i) -> Cell:
 func set_cell(cell: Vector2i, value: Cell) -> void:
 	if is_inside(cell):
 		_cells[cell.y * WIDTH + cell.x] = value
+		revision += 1
 
 
 func is_solid(cell: Vector2i) -> bool:
@@ -104,6 +107,7 @@ func flow(cell: Vector2i) -> Vector2i:
 func set_flow(cell: Vector2i, direction: Vector2i) -> void:
 	if is_inside(cell) and FLOWS.has(direction):
 		_flows[cell.y * WIDTH + cell.x] = FLOWS.find(direction)
+		revision += 1
 
 
 func is_water(cell: Vector2i) -> bool:
