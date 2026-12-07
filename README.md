@@ -13,12 +13,15 @@ godot --path game
 
 ## Test
 ```sh
-cd game && godot --headless -s tests/run_tests.gd   # rules unit tests
+godot --headless --path game --import               # once, and after adding assets
+cd game && godot --headless -s tests/run_tests.gd   # unit tests (a test that logs an engine error fails)
 tools/net_smoke_test.sh                             # headless host + clients
 tools/match_smoke_test.sh [clients=2] [target=2]    # full match with bots
+tools/test.sh                                       # all of the above (CI runs this)
 ```
 Both smoke tests accept `PORT=N` (game port N, discovery N+1; default 24680).
 The match test also accepts `ITEM=kind` (item given at round start; default banana).
+Performance: `tools/profile_match.sh` profiles a match; `godot --headless -s tests/bench.gd` runs micro-benchmarks.
 
 ## Assets
 ```sh
@@ -29,8 +32,9 @@ The sound script needs numpy (Pillow only for `tools/audio/preview_contact.png`)
 
 ## Build
 ```sh
-tools/build.sh Linux            # -> builds/linux/boom-brick.x86_64
+tools/build.sh Linux            # -> builds/linux/boom-brick.x86_64 (single file, PCK embedded)
 tools/build.sh Android debug    # -> builds/android/boom-brick.apk
+# Android release needs GODOT_ANDROID_KEYSTORE_RELEASE_PATH/_USER/_PASSWORD
 ```
 
 Music: `uv run --with numpy python tools/audio/generate_music.py` regenerates `game/assets/music/*.ogg` (needs ffmpeg).

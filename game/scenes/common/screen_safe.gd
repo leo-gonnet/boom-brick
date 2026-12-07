@@ -2,9 +2,29 @@ class_name ScreenSafe
 extends RefCounted
 
 const CORNER := 40.0
+const CACHE_MSEC := 250
+
+static var _cached: Vector4 = Vector4.ZERO
+static var _cached_at: int = -CACHE_MSEC
+
+
+## Cached for a short time: callers ask per input event. Use refresh() to poll for changes
+## (a 180 degree rotation changes the insets without resizing the viewport).
+static func refresh(item: CanvasItem) -> bool:
+	var previous := insets(item)
+	_cached_at = -CACHE_MSEC
+	return insets(item) != previous
 
 
 static func insets(item: CanvasItem) -> Vector4:
+	var now := Time.get_ticks_msec()
+	if now - _cached_at >= CACHE_MSEC:
+		_cached = _read_insets(item)
+		_cached_at = now
+	return _cached
+
+
+static func _read_insets(item: CanvasItem) -> Vector4:
 	var simulated := float(DevFlags.get_value("safe-inset", "0"))
 	if simulated > 0.0:
 		return Vector4(simulated, 0.0, 0.0, 0.0)

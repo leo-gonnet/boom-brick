@@ -10,6 +10,11 @@ path="$(awk -v p="$preset" '
   inp && /^export_path=/ {gsub(/^export_path="|"$/, ""); print; exit}
 ' "$root/game/export_presets.cfg")"
 [[ -n "$path" ]] || { echo "Unknown preset: $preset" >&2; exit 1; }
+if [[ "$preset" == Android && "$mode" == release && -z "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ]]; then
+  echo "Android release builds need a keystore: set GODOT_ANDROID_KEYSTORE_RELEASE_PATH," >&2
+  echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER and GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD (or use 'debug')." >&2
+  exit 1
+fi
 mkdir -p "$(dirname "$root/game/$path")"
 godot --headless --path "$root/game" --export-"$mode" "$preset"
 echo "Built: $(realpath "$root/game/$path")"

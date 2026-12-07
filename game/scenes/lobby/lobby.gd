@@ -26,7 +26,9 @@ func _ready() -> void:
 	Net.player_joined.connect(_on_player_joined)
 	Net.player_left.connect(_on_player_left)
 	if Net.is_host():
-		_subtitle.text = "Your address: %s" % _local_address()
+		var address := _local_address()
+		_subtitle.text = "Your address: %s" % address if Net.discoverable \
+				else "Not discoverable. Join by IP: %s" % address
 		_start_button.grab_focus()
 	else:
 		_subtitle.text = "Waiting for the host to start the match"
@@ -151,8 +153,27 @@ func _try_auto_start() -> void:
 
 
 static func _local_address() -> String:
-	for address: String in IP.get_local_addresses():
-		if address.begins_with("192.168.") or address.begins_with("10.") \
-				or address.begins_with("172."):
-			return address
-	return "127.0.0.1"
+	var best := "127.0.0.1"
+	var best_rank := 99
+	for iface: Dictionary in IP.get_local_interfaces():
+		var iface_name := str(iface.get("name", ""))
+		if iface_name.begins_with("docker") or iface_name.begins_with("br-") \
+				or iface_name.begins_with("veth"):
+			continue
+		for address: String in iface.get("addresses", []):
+			var rank := _address_rank(address)
+			if rank < best_rank:
+				best_rank = rank
+				best = address
+	return best
+
+
+static func _address_rank(address: String) -> int:
+	if address.begins_with("192.168."):
+		return 0
+	if address.begins_with("10."):
+		return 1
+	var parts := address.split(".")
+	if parts.size() == 4 and parts[0] == "172" and int(parts[1]) >= 16 and int(parts[1]) <= 31:
+		return 2
+	return 99
