@@ -13,7 +13,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Corner assist | 0.45 cell |
 | Turn buffer | 0.2 s |
 | Bomb | Fuse 4.0 s; capacity 1; range 1; one per cell |
-| Flames | Last 0.5 s, kill, destroy power-ups; first brick per direction stops them |
+| Flames | Last 0.5 s, kill, destroy power-ups; first brick per direction stops them; a bomb not yet exploded stops them (and chains), one already exploded in the same chain does not |
 | Glove push | Bomb slides 7 cells/s; explodes only centred on a cell |
 | River current | 1 cell/s on water (players, bombs, power-ups) |
 | Bricks | 75 % of free cells, never on water or in spawn L-shapes |
@@ -28,14 +28,14 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 
 - Own bomb: players overlapping a new bomb pass through it freely until they stop overlapping it; then it is solid.
 - Input: two directions (primary and secondary); blocked primary falls back to secondary.
-- Death and round end cancel eating, wind-up, confusion, flying peels; round end also cancels flying pineapples.
+- Death cancels eating, wind-up and confusion; a dead player's flying peel keeps flying and still hits. Round end cancels all of these, flying peels and flying pineapples.
 - Landing block: a player whose centre is in the cell dies; one only grazing it is pushed out to the free side. A bomb there explodes at once; power-ups and mines are removed; bricks, rocks, trees and water are replaced. The block is permanent and indestructible.
 
 ## Maps (`rules/map_gen.gd`)
 - New map each round, random, never the same kind twice in a row.
 - Jungle: rocks at random, 0-2 trees.
 - River: 5 x 5 clockwise water loop around a 3 x 3 island, 0-2 trees.
-- Christmas: snowy arena, gift boxes for bricks, firs and snowmen for rocks, a decorated tree for banana trees (same rules). Layout is mirrored by a half turn.
+- Christmas: snowy arena, gift boxes for bricks, firs and snowmen for rocks, a decorated tree for banana trees (same rules). Layout is mirrored by a half turn, so trees come as a pair (or one in the centre cell when it fits).
 - Shared: no rock/tree within 2 steps of a spawn; no 2 x 2 block; no line of 3 solid cells.
 - Shared: all walkable cells connected, each with >= 2 walkable neighbours; each spawn has >= 2 exits.
 
@@ -58,15 +58,17 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Hammer: wind-up 0.6 s, smashes the front cell (brick, rock; kills a player there). A ripe tree drops its item but stays. A bomb or buried mine in the cell explodes at once (also a sliding bomb).
 - Pineapple: owner sees a dotted arc and a target on the landing cell. Lands 3 cells ahead, over everything; a solid or outside cell moves it back toward the thrower (own cell if none; water is fine). Throw pose 0.25 s, flight 0.45 s, then a normal explosion with the thrower's flame range at throw time; not counted in bomb capacity. Still explodes if the thrower dies; cancelled at round end.
 - Bots use all items; every bot treats a flying pineapple's blast as danger.
+- Bots may wait up to 1.5 s on a safe cell for a flame ahead to burn out.
 - Sudden death: bots treat cells closing within 2 s as deadly, cross later ones only before they close, dig toward the centre and shelter in the cells that close last.
 
 ## Bots
 - 4 slots, one per colour; free slots hold bots (ids -1..-4); a joining human takes the lowest non-human slot.
-- Lobby host cycles a slot: Easy, Normal, Hard, none.
+- Lobby host cycles a slot: Easy, Normal, Hard, none. A slot set to none stays none after a human leaves it.
 - Run on the host (`rules/bot_brain.gd`); positions streamed to clients at 30 Hz.
 
 ## Controls
 - Keyboard: arrows or WASD move; Space or Enter bomb/item; Esc leave (confirm).
+- Gamepad: D-pad or left stick move; A or B bomb/item.
 - Touch (or `--touch`): D-pad bottom left (left 45 % of screen, 30 degree diagonal wedge); bomb button bottom right; Pause button; Android back = Esc.
 - Nothing within 40 px of a screen corner; HUD stays in the safe area.
 - InputMap: `move_up`, `move_down`, `move_left`, `move_right`, `drop_bomb`.
@@ -76,7 +78,8 @@ Menu (name 3-12 chars) -> Join (LAN list + manual IP) / Lobby (4 slots, host Sta
 
 ## Network
 - ENet, game port 24680; discovery UDP 24681 (`--port=N`: N and N+1) (`DISCOVER` every 1 s to 255.255.255.255 and 127.0.0.1).
-- Version (`application/config/version`) mismatch is refused; no joining during a match.
+- Version (`application/config/version`) mismatch is refused; no joining during a match; Start waits until pending joins finish.
+- ENet peer timeout 3-6 s. If the discovery port is busy the host still hosts and the lobby shows "Not discoverable. Join by IP".
 - Each peer owns its player position (30 Hz, unreliable ordered); others interpolate.
 - Host owns everything else: arena, bombs, pushes, explosions, power-ups, items, mines, stats, deaths, scores, flow.
 - Sudden death: the timer comes with `_rpc_start_round`; `_rpc_go` carries the host clock, so each peer aligns its round clock (snapshot clock offset). Every peer closes cells on the same schedule (`rules/sudden_death.gd`) and pushes out its own players; the host kills, explodes bombs and removes power-ups and mines (`_rpc_player_died`, `_rpc_explosion`).
@@ -105,14 +108,14 @@ RPCs, client to host (`any_peer`):
 
 ## Code layout
 - `game/autoload/`: `net.gd` (host/join, players), `lan_discovery.gd`, `settings.gd`, `audio.gd`, `voice_limiter.gd`
-- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `bot_brain`)
+- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `bot_brain` with `bot_profile`, `bot_danger`, `bot_items`)
 - `game/scenes/`: `main` (screen routing), `menu`, `join`, `lobby`, `match`, `results`, `common`
-- `game/tests/`: headless tests, `run_tests.gd`
-- `tools/`: `build.sh`, `net_smoke_test.sh`, `match_smoke_test.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`
+- `game/tests/`: headless tests, `run_tests.gd` (finds `test_*.gd`, fails on engine errors); `bench.gd` micro benchmarks
+- `tools/`: `build.sh`, `test.sh` (all tests, used by CI), `net_smoke_test.sh`, `match_smoke_test.sh`, `profile_match.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`
 - Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`
+`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--profile` (prints the match physics frame cost at match end)
 
 ## Later
 More weapons, online play, settings screen.
