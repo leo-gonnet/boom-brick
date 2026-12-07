@@ -44,6 +44,7 @@ const CLOSING_HORIZON := 2.0
 const SHELTER_SLACK := 1.5
 const CUT_OFF_TIME := 3.0
 const CLOSING_SOON := 6.0
+const MAX_WAIT := 1.5
 const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
@@ -271,12 +272,14 @@ var _item_wait := 0.0
 var _item_held := 0.0
 var _dodge_wait := 0.0
 var _goal_follows_enemy := false
+var _holding := false
+var _no_windows := PackedVector2Array()
 
 var _snap: Snapshot
 var _delta := 0.0
 var _bombs: Dictionary[Vector2i, BombInfo] = {}
 var _solid_bombs: Dictionary[Vector2i, bool] = {}
-var _danger: Dictionary[Vector2i, Vector2] = {}
+var _danger: Dictionary[Vector2i, PackedVector2Array] = {}
 var _cell := Vector2i.ZERO
 var _speed_px := 1.0
 var _margin := SAFETY_MARGIN
@@ -356,18 +359,20 @@ func update(snapshot: Snapshot, delta: float) -> Intent:
 		return intent
 
 	_follow_path(intent)
+	_hold_for_flames(intent)
 	if _path.is_empty() and intent.direction == Vector2i.ZERO:
 		_on_goal_reached(intent)
 	if _path.is_empty() and _goal == Goal.NONE and _think_left <= 0.0 and not intent.drop_bomb \
 			and not intent.use_item:
 		_think(intent)
 		_follow_path(intent)
+		_hold_for_flames(intent)
 	return intent
 
 
 func _track_progress(delta: float) -> void:
 	if _snap.position.distance_to(_last_position) < 0.5:
-		_still_time += delta
+		_still_time = 0.0 if _holding else _still_time + delta
 	else:
 		_still_time = 0.0
 		_last_position = _snap.position
@@ -482,8 +487,8 @@ func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 		flames: Dictionary[Vector2i, float],
 		mines: Dictionary[Vector2i, int] = {},
-		closing: Dictionary[Vector2i, float] = {}) -> Dictionary[Vector2i, Vector2]:
-	var danger: Dictionary[Vector2i, Vector2] = {}
+		closing: Dictionary[Vector2i, float] = {}) -> Dictionary[Vector2i, PackedVector2Array]:
+	var danger: Dictionary[Vector2i, PackedVector2Array] = {}
 	for cell: Vector2i in flames:
 		_add_window(danger, cell, 0.0, flames[cell])
 	for cell: Vector2i in closing:
@@ -549,13 +554,55 @@ static func _route_cell(cells: Array, arrivals: PackedFloat32Array, time: float)
 	return cells.back()
 
 
-static func _add_window(danger: Dictionary[Vector2i, Vector2], cell: Vector2i, start: float,
-		end: float) -> void:
-	if danger.has(cell):
-		var old := danger[cell]
-		danger[cell] = Vector2(minf(old.x, start), maxf(old.y, end))
-	else:
-		danger[cell] = Vector2(start, end)
+# A cell can burn more than once: windows (start, end) are kept apart unless they overlap.
+static func _add_window(danger: Dictionary[Vector2i, PackedVector2Array], cell: Vector2i,
+		start: float, end: float) -> void:
+	if not danger.has(cell):
+		danger[cell] = PackedVector2Array([Vector2(start, end)])
+		return
+	var merged := Vector2(start, end)
+	var kept := PackedVector2Array()
+	for window: Vector2 in danger[cell]:
+		if merged.x <= window.y and merged.y >= window.x:
+			merged = Vector2(minf(merged.x, window.x), maxf(merged.y, window.y))
+		else:
+			kept.append(window)
+	kept.append(merged)
+	danger[cell] = kept
+
+
+# When the first danger window of a cell starts (INF if never).
+func _burn_start(cell: Vector2i) -> float:
+	var first := INF
+	for window: Vector2 in _danger.get(cell, _no_windows):
+		first = minf(first, window.x)
+	return first
+
+
+func _burning_now(cell: Vector2i) -> bool:
+	for window: Vector2 in _danger.get(cell, _no_windows):
+		if window.x <= 0.0 and window.y > 0.0:
+			return true
+	return false
+
+
+# How long to wait before entering the cell (at time `enter`) so that no danger window
+# is crossed; INF when waiting does not help.
+func _entry_wait(cell: Vector2i, enter: float) -> float:
+	var windows: PackedVector2Array = _danger.get(cell, _no_windows)
+	var time := enter
+	var moved := true
+	while moved:
+		moved = false
+		for window: Vector2 in windows:
+			if time > window.x - _margin and time < window.y + _margin:
+				if window.y == INF:
+					return INF
+				time = window.y + _margin
+				moved = true
+	if time - enter > MAX_WAIT:
+		return INF
+	return time - enter
 
 
 func _in_danger(cell: Vector2i) -> bool:
@@ -612,6 +659,11 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 		var step := _step_time(cell, direction)
 		var next_arrive := _start_time(cells[1]) if index == 0 else arrive + step
 		var leave := maxf(next_arrive - 0.5 * step, 0.0)
+		var wait := _entry_wait(cells[index + 1], leave)
+		if wait == INF:
+			return false
+		leave += wait
+		next_arrive += wait
 		if not _cell_ok(cell, enter, leave, escaping):
 			return false
 		enter = leave
@@ -625,16 +677,15 @@ func _lead_time(cell: Vector2i) -> float:
 
 
 func _cell_ok(cell: Vector2i, enter: float, leave: float, escaping: bool) -> bool:
-	if not _danger.has(cell):
-		return true
-	var window := _danger[cell]
-	if enter >= window.y + _margin:
-		return true
-	# A cell that only closes later can be crossed before its block lands.
-	var crossable := escaping or window.x >= _closing_time(cell) - 0.001
-	if not crossable or leave == INF:
-		return false
-	return leave <= window.x - _margin
+	var windows: PackedVector2Array = _danger.get(cell, _no_windows)
+	for window: Vector2 in windows:
+		if enter >= window.y + _margin:
+			continue
+		# A cell that only closes later can be crossed before its block lands.
+		var crossable := escaping or window.x >= _closing_time(cell) - 0.001
+		if not crossable or leave == INF or leave > window.x - _margin:
+			return false
+	return true
 
 
 func _can_stay(cell: Vector2i, enter: float) -> bool:
@@ -682,6 +733,12 @@ func _search(escaping: bool) -> Reach:
 			var step := _step_time(current, direction)
 			var time := _start_time(next) if current == _cell else arrive[current] + step
 			var leave := maxf(time - 0.5 * step, 0.0)
+			# Wait on this cell while a flame burns out on the next one.
+			var wait := _entry_wait(next, leave)
+			if wait == INF:
+				continue
+			leave += wait
+			time += wait
 			if arrive.has(next) and arrive[next] <= time:
 				continue
 			if not _cell_ok(current, reach.enters[current], leave, escaping):
@@ -732,10 +789,10 @@ func _plan_escape() -> void:
 	var parents := reach.parents
 	if best == NO_CELL:
 		# No sure escape: run to the cell that burns last (or keep still).
-		parents = _search_free()
+		parents = _search_free(true)
 		for cell: Vector2i in parents:
-			var start := _danger[cell].x if _danger.has(cell) else INF
-			var best_start := _danger[best].x if best != NO_CELL and _danger.has(best) else -INF
+			var start := _burn_start(cell)
+			var best_start := _burn_start(best) if best != NO_CELL else -INF
 			if best == NO_CELL or start > best_start:
 				best = cell
 	_set_goal(Goal.ESCAPE, _path_to(parents, best))
@@ -759,7 +816,7 @@ func _best_stay(reach: Reach) -> Vector2i:
 	return best
 
 
-func _search_free() -> Dictionary[Vector2i, Vector2i]:
+func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:
 	var parents: Dictionary[Vector2i, Vector2i] = {_cell: _cell}
 	var queue: Array[Vector2i] = [_cell]
 	var head := 0
@@ -768,7 +825,8 @@ func _search_free() -> Dictionary[Vector2i, Vector2i]:
 		head += 1
 		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
-			if not parents.has(next) and not _is_blocked(next):
+			if not parents.has(next) and not _is_blocked(next) \
+					and not (avoid_flames and _burning_now(next)):
 				parents[next] = current
 				queue.append(next)
 	return parents
@@ -1564,6 +1622,22 @@ func _follow_path(intent: Intent) -> void:
 		_heading = _path[0]
 		intent.max_distance = absf(offset[move_axis])
 		return
+
+
+# Stand still on a safe cell while the cell ahead burns out.
+func _hold_for_flames(intent: Intent) -> void:
+	_holding = false
+	if intent.direction == Vector2i.ZERO or _heading == NO_CELL or _heading - _cell != intent.direction:
+		return
+	var axis := 0 if intent.direction.x != 0 else 1
+	var edge := ArenaGrid.cell_to_world(_cell)[axis] + intent.direction[axis] * 0.5 * ArenaGrid.CELL_SIZE
+	var enter := maxf((edge - _snap.position[axis]) * intent.direction[axis], 0.0) / _speed_px
+	var wait := _entry_wait(_heading, enter)
+	if wait > 0.0 and wait < INF:
+		intent.direction = Vector2i.ZERO
+		intent.max_distance = 0.0
+		_heading = NO_CELL
+		_holding = true
 
 
 static func _between(point: Vector2, from: Vector2, to: Vector2) -> bool:

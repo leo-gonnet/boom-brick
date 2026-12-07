@@ -344,8 +344,8 @@ func test_danger_map_chain_and_flames() -> void:
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {first.cell: first, second.cell: second}
 	var flames: Dictionary[Vector2i, float] = {Vector2i(9, 9): 0.3}
 	var danger := BotBrain.danger_map(grid, bombs, flames)
-	check_near(danger[Vector2i(5, 1)].x, 1.0, "chained bomb explodes with the first one")
-	check_near(danger[Vector2i(9, 9)].y, 0.3, "burning cell is dangerous until it ends")
+	check_near(danger[Vector2i(5, 1)][0].x, 1.0, "chained bomb explodes with the first one")
+	check_near(danger[Vector2i(9, 9)][0].y, 0.3, "burning cell is dangerous until it ends")
 	check(not danger.has(Vector2i(1, 5)), "cell out of reach is safe")
 
 
@@ -359,10 +359,10 @@ func test_danger_map_closing_cells() -> void:
 	closing[bomb.cell] = 1.0
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var danger := BotBrain.danger_map(grid, bombs, {}, {}, closing)
-	check_near(danger[Vector2i(1, 1)].x, 0.5, "closing soon is deadly from its landing")
-	check_eq(danger[Vector2i(3, 1)].y, INF, "and for good")
+	check_near(danger[Vector2i(1, 1)][0].x, 0.5, "closing soon is deadly from its landing")
+	check_eq(danger[Vector2i(3, 1)][0].y, INF, "and for good")
 	check(not danger.has(Vector2i(5, 1)), "closing later than the horizon is not danger yet")
-	check_near(danger[Vector2i(1, 4)].x, 1.0, "a block landing on a bomb sets it off early")
+	check_near(danger[Vector2i(1, 4)][0].x, 1.0, "a block landing on a bomb sets it off early")
 
 
 func test_escapes_own_bomb() -> void:
@@ -372,6 +372,36 @@ func test_escapes_own_bomb() -> void:
 	sim.run(Tuning.BOMB_FUSE + 1.0)
 	check(sim.explosions >= 1, "the bomb exploded")
 	check(sim.alive, "the bot escaped its own bomb")
+
+
+func test_danger_map_keeps_separate_windows() -> void:
+	var bomb := BotBrain.BombInfo.new()
+	bomb.cell = Vector2i(1, 1)
+	bomb.flame_range = 1
+	bomb.time_left = 2.0
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
+	var flames: Dictionary[Vector2i, float] = {Vector2i(2, 1): 0.35}
+	var danger := BotBrain.danger_map(_open_arena(), bombs, flames)
+	var windows := danger[Vector2i(2, 1)]
+	check_eq(windows.size(), 2, "a flame now and a blast later are two windows")
+	var first := minf(windows[0].x, windows[1].x)
+	var last := maxf(windows[0].x, windows[1].x)
+	check_near(first, 0.0, "the flame burns from now")
+	check_near(last, 2.0, "the blast comes at the fuse end")
+	flames[Vector2i(2, 1)] = 2.2
+	check_eq(BotBrain.danger_map(_open_arena(), bombs, flames)[Vector2i(2, 1)].size(), 1,
+			"overlapping windows merge")
+
+
+func test_waits_for_flame_ahead_to_burn_out() -> void:
+	var sim := _sim(_corridor(), Vector2i(1, 1))
+	sim.add_bomb(Vector2i(1, 1), 2.0, ME, 1)
+	sim.ignored.append(Vector2i(1, 1))
+	sim.flames[Vector2i(2, 1)] = 0.35
+	sim.run(4.0)
+	check(sim.burnt_visits.is_empty(), "never stepped into the burning cell")
+	check(sim.alive, "waited for the flame, then ran from the bomb")
+	check(sim.explosions >= 1, "the bomb exploded")
 
 
 func test_escapes_enemy_bomb() -> void:
@@ -546,7 +576,7 @@ func test_danger_map_follows_drifting_bomb() -> void:
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var danger := BotBrain.danger_map(_river_arena(), bombs, {})
 	check(danger.has(Vector2i(8, 1)), "blast where the current takes the bomb")
-	check_near(danger.get(Vector2i(8, 1), Vector2.ZERO).x, 4.0, "on the centre after the fuse")
+	check_near(danger[Vector2i(8, 1)][0].x, 4.0, "on the centre after the fuse")
 	check(not danger.has(Vector2i(4, 2)), "no blast where the bomb was dropped")
 
 
@@ -644,7 +674,7 @@ func test_danger_map_chains_own_mine() -> void:
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var mines: Dictionary[Vector2i, int] = {Vector2i(3, 1): 2}
 	var danger := BotBrain.danger_map(_open_arena(), bombs, {}, mines)
-	check_near(danger.get(Vector2i(5, 1), Vector2.ZERO).x, 1.0, "the mine goes off with the bomb")
+	check_near(danger[Vector2i(5, 1)][0].x, 1.0, "the mine goes off with the bomb")
 	check(not BotBrain.danger_map(_open_arena(), {}, {}, mines).has(Vector2i(3, 1)),
 			"a mine alone is no danger")
 
@@ -702,7 +732,7 @@ func test_no_hammer_in_danger() -> void:
 	var sim := _sim(grid, Vector2i(3, 1))
 	sim.give(PowerUp.Kind.HAMMER)
 	sim.add_bomb(Vector2i(3, 3), 1.5, 2)
-	sim.run(4.0)
+	sim.run(8.0)
 	check(sim.alive, "still alive")
 	check_eq(sim.unsafe_uses, 0, "never wound up inside a blast zone")
 	check(sim.uses >= 1, "smashed once safe")
