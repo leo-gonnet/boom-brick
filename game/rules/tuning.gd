@@ -26,18 +26,20 @@ const WEIGHT_FLAME := 26
 const WEIGHT_BOOTS := 16
 const WEIGHT_GLOVE := 8
 const WEIGHT_SKATE := 6
-const WEIGHT_BANANA := 6
+const WEIGHT_BLOWGUN := 6
 const WEIGHT_MINE := 6
 const WEIGHT_HAMMER := 6
 const WEIGHT_PINEAPPLE := 6
 
-const BANANA_USES := 1
+const BLOWGUN_USES := 1
 const MINE_USES := 1
 const HAMMER_USES := 2
 const PINEAPPLE_USES := 1
-const EAT_TIME := 0.35
-const PEEL_SPEED := 9.0
-const CONFUSE_TIME := 3.0
+const BLOW_TIME := 0.25
+const DART_SPEED := 12.0
+const CONFUSE_TIME := 4.0
+# Longest flight a late peer skips to catch up with the host's dart.
+const DART_MAX_CATCH_UP := 0.3
 const CONFUSED_SPEED := 0.5
 const HAMMER_WINDUP := 0.6
 const THROW_TIME := 0.25

@@ -20,7 +20,7 @@ tools/match_smoke_test.sh [clients=2] [target=2]    # full match with bots
 tools/test.sh                                       # all of the above (CI runs this)
 ```
 Both smoke tests accept `PORT=N` (game port N, discovery N+1; default 24680).
-The match test also accepts `ITEM=kind` (item given at round start; default banana).
+The match test also accepts `ITEM=kind` (item given at round start; default blowgun).
 Performance: `tools/profile_match.sh` profiles a match; `godot --headless -s tests/bench.gd` runs micro-benchmarks.
 
 ## Assets

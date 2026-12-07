@@ -28,7 +28,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 
 - Own bomb: players overlapping a new bomb pass through it freely until they stop overlapping it; then it is solid.
 - Input: two directions (primary and secondary); blocked primary falls back to secondary.
-- Death cancels eating, wind-up and confusion; a dead player's flying peel keeps flying and still hits. Round end cancels all of these, flying peels and flying pineapples.
+- Death cancels poses, wind-up and confusion; a dead player's flying dart keeps flying and still hits. Round end cancels all of these, flying darts and flying pineapples.
 - Landing block: a player whose centre is in the cell dies; one only grazing it is pushed out to the free side. A bomb there explodes at once; power-ups and mines are removed; bricks, rocks, trees and water are replaced. The block is permanent and indestructible.
 
 ## Maps (`rules/map_gen.gd`)
@@ -47,13 +47,13 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Boots | 16 | Speed +0.3 |
 | Glove | 8 | Push bombs |
 | Skateboard | 6 | Speed +1.3 |
-| Banana | 6 | Item, 1 use |
+| Blowgun | 6 | Item, 1 use |
 | Mine | 6 | Item, 1 use |
 | Hammer | 6 | Item, 2 uses |
 | Pineapple | 6 | Item, 1 use |
 
 - One held item; a new one replaces it. Bomb button uses the item. Rounds start empty.
-- Banana: eat 0.35 s, peel flies 9 cells/s; victim confused 3 s at 0.5 cells/s.
+- Blowgun: the dart leaves at once from where the shooter stands (on their lane), then a 0.25 s blow pose (no move, bomb or item). Flies 12 cells/s; stops at walls, blocks and bombs (not the shooter's own cell); hits the first other player near its line, also one standing on a bomb. Victim confused 4 s at 0.5 cells/s. No shot (item kept) when the cell ahead is a wall, block or bomb.
 - Mine: hidden, owner-only view; arms when owner leaves cell; any player's centre or a flame sets it off.
 - Hammer: wind-up 0.6 s, smashes the front cell (brick, rock; kills a player there). A ripe tree drops its item but stays. A bomb or buried mine in the cell explodes at once (also a sliding bomb).
 - Pineapple: owner sees a dotted arc and a target on the landing cell. Lands 3 cells ahead, over everything; a solid or outside cell moves it back toward the thrower (own cell if none; water is fine). Throw pose 0.25 s (no bomb or item meanwhile), flight 0.45 s, then a normal explosion with the thrower's flame range at throw time; not counted in bomb capacity. Still explodes if the thrower dies; cancelled at round end. A landing cell closed by sudden death during the flight is resolved again the same way.
@@ -90,7 +90,7 @@ RPCs, host to all (`call_local`, reliable):
 - Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`
 - Bombs: `_rpc_bomb_placed`, `_rpc_bomb_pushed`, `_rpc_bomb_drift`, `_rpc_explosion`; `_rpc_bomb_stopped` (remote only)
 - World: `_rpc_power_up_drift`, `_rpc_tree_regrown`, `_rpc_power_up_taken`
-- Items: `_rpc_item_used`, `_rpc_peel_thrown`, `_rpc_peel_ended`, `_rpc_hammer_smash`, `_rpc_pineapple_thrown` (thrower, from, landing, range, start time); `_rpc_mine_buried` (remote only, owner)
+- Items: `_rpc_item_used`, `_rpc_dart_shot` (shooter, from, direction, start time: a late peer skips up to 0.3 s of flight), `_rpc_dart_ended`, `_rpc_hammer_smash`, `_rpc_pineapple_thrown` (thrower, from, landing, range, start time); `_rpc_mine_buried` (remote only, owner)
 - Bots: `_rpc_bot_states` (remote only, unreliable ordered, only while a round is playing)
 
 RPCs, client to host (`any_peer`):
@@ -116,7 +116,7 @@ RPCs, client to host (`any_peer`):
 - Physics interpolation is on; remote players, power-ups and flying pineapples are positioned in `_process` with it off.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--profile` (prints the match physics frame cost at match end)
+`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=blowgun|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--profile` (prints the match physics frame cost at match end)
 
 ## Later
 More weapons, online play, settings screen.

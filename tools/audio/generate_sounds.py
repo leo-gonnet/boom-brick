@@ -247,38 +247,26 @@ def powerup_burn():
     return sizzle + drop
 
 
-def banana_eat():
-    d = 0.42
-    out = silence(d)
-    rng = np.random.default_rng(61)
-    for i, at in enumerate([0.0, 0.13, 0.26]):
-        seg = 0.09
-        grain = noise(seg, 62 + i) * (rng.uniform(0.3, 1.0, int(seg * SR)) > 0.55)
-        crunch = svf(grain, rng.uniform(1700, 2600), 1.3) * decay(seg, 0.03, 0.002)
-        mouth = osc(sweep(190, 120, seg), shape="sine") * decay(seg, 0.025, 0.003) * 0.6
-        out = place(out, crunch * 1.6 + mouth, at)
-    return out
-
-
-def peel_throw():
-    d = 0.28
+def blowgun_puff():
+    d = 0.2
     t = times(d)
-    centre = 600 + 1300 * np.sin(np.pi * t / d)
-    whoosh = svf(noise(d, 71), centre, 2.0) * np.sin(np.pi * t / d) ** 1.5
-    flap = click(d, 72, 900, 1.5, 0.006) * 0.4
-    return whoosh + flap
+    breath = svf(noise(d, 71), 1400, 1.2) * adsr(d, 0.004, 0.02, 0.12) * 0.7
+    tube = osc(sweep(520, 380, d), shape="tri") * decay(d, 0.05, 0.003) * 0.5
+    pop = click(d, 72, 2400, 2.0, 0.003) * 0.8
+    whiz = svf(noise(d, 73), 4200 - 1800 * t / d, 3.0) * np.sin(np.pi * t / d) ** 2 * 0.35
+    return breath + tube + pop + whiz
 
 
-def peel_hit():
+def dart_hit():
     d = 1.0
-    slip = osc(sweep(250, 1300, 0.09), shape="sine") * adsr(0.09, 0.005, 0.05, 0.035)
-    out = place(silence(d), slip * 0.8, 0.0)
+    tock = click(0.06, 81, 1800, 2.5, 0.006) + osc(sweep(900, 600, 0.06), shape="sine") * decay(0.06, 0.012, 0.001)
+    out = place(silence(d), tock * 0.9, 0.0)
     w = 0.82
     t = times(w)
     freq = 760 * (1 - 0.3 * t / w) * (1 + 0.12 * np.sin(2 * np.pi * 5.5 * t))
     woo = osc(freq) + 0.25 * osc(freq * 2) + 0.12 * osc(freq * 3)
     woo *= adsr(w, 0.05, 0.45, 0.32) * (0.75 + 0.25 * np.sin(2 * np.pi * 5.5 * t + 1.0))
-    return place(out, woo * 0.7, 0.1)
+    return place(out, woo * 0.7, 0.08)
 
 
 def mine_bury():
@@ -475,9 +463,8 @@ SOUNDS = {
     "powerup_pickup": (powerup_pickup, "jingle", 0.0),
     "item_pickup": (item_pickup, "jingle", 0.0),
     "powerup_burn": (powerup_burn, "fx", 0.0),
-    "banana_eat": (banana_eat, "fx", 1.0),
-    "peel_throw": (peel_throw, "fx", 0.0),
-    "peel_hit": (peel_hit, "jingle", 0.0),
+    "blowgun_puff": (blowgun_puff, "fx", 0.0),
+    "dart_hit": (dart_hit, "jingle", 0.0),
     "mine_bury": (mine_bury, "fx", 0.0),
     "hammer_windup": (hammer_windup, "fx", -1.0),
     "hammer_smash": (hammer_smash, "hit", 1.0),

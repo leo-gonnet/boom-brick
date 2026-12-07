@@ -1,6 +1,6 @@
 class_name ItemSystem
 extends RefCounted
-## Held items in play: mines, banana peels, hammers and pineapples.
+## Held items in play: mines, blowgun darts, hammers and pineapples.
 
 const MINE_MARKER_TEXTURE := preload("res://assets/sprites/mine_marker.png")
 const MINE_MARKER_ALPHA := 0.55
@@ -27,6 +27,8 @@ func host_try_use(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE:
 		return
 	var kind := stats.item
+	if kind == PowerUp.Kind.BLOWGUN and not Items.can_shoot(_state.arena.grid, cell, direction, _state.bombs):
+		return
 	if kind == PowerUp.Kind.MINE:
 		if not Items.can_bury(_state.arena.grid, cell, _state.bombs, _state.mines, _state.flames):
 			return
@@ -48,7 +50,13 @@ func host_try_use(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 					Items.pineapple_landing(_state.arena.grid, cell, direction), stats.flame_range,
 					_state.round_time)
 			_state.next_pineapple_id += 1
-		# The throw pose is an action too (it does nothing on expiry): no bomb or item meanwhile.
+		elif kind == PowerUp.Kind.BLOWGUN:
+			# From where the shooter stands, when the host knows them to be in the asked cell.
+			var shooter := player.latest_position if known == cell else ArenaGrid.cell_to_world(cell)
+			_match._rpc_dart_shot.rpc(_state.next_dart_id, peer_id, Items.dart_start(shooter, direction),
+					direction, _state.round_time)
+			_state.next_dart_id += 1
+		# The throw and blow poses are actions too (nothing on expiry): no bomb or item meanwhile.
 		var action := ItemSystem.ItemAction.new()
 		action.kind = kind
 		action.direction = direction
@@ -73,11 +81,8 @@ func host_tick_actions(delta: float) -> void:
 		var player: Player = _state.players.get(peer_id)
 		if player == null or not player.alive:
 			continue
-		var cell := ArenaGrid.world_to_cell(player.latest_position)
-		if action.kind == PowerUp.Kind.BANANA:
-			_match._rpc_peel_thrown.rpc(_state.next_peel_id, peer_id, cell, action.direction)
-			_state.next_peel_id += 1
-		elif action.kind == PowerUp.Kind.HAMMER:
+		if action.kind == PowerUp.Kind.HAMMER:
+			var cell := ArenaGrid.world_to_cell(player.latest_position)
 			_host_smash(peer_id, Items.hammer_target(cell, action.direction))
 
 
@@ -126,23 +131,28 @@ func _host_shake_tree(tree: Vector2i) -> void:
 			PackedInt32Array([spot.x, spot.y, PowerUp.roll(_state.rng, 1.0)]))
 
 
-func advance_peels(delta: float) -> void:
-	for peel: BananaPeel in _state.peels.values():
-		if not peel.flying:
-			continue
-		var targets: Dictionary[int, Vector2] = {}
-		if Net.is_host():
-			targets = _state.alive_positions(peel.owner_id)
-		var hit := Items.trace_peel(_state.arena.grid, peel.position, peel.direction,
-				Items.PEEL_SPEED_PIXELS * delta, _state.bombs, targets, peel.start_cell)
-		peel.position += Vector2(peel.direction) * hit.travelled
-		if not hit.is_over():
-			continue
-		if Net.is_host():
-			_match._rpc_peel_ended.rpc(peel.id, peel.position, hit.victim)
-		else:
-			_state.peels.erase(peel.id)
-			peel.land(peel.position)
+func advance_darts(delta: float) -> void:
+	for dart: Dart in _state.darts.values():
+		if dart.flying:
+			_fly_dart(dart, Items.DART_SPEED_PIXELS * delta)
+
+
+## Moves a dart up to `distance`. Only the host hits players; a peer stops its dart at walls and bombs
+## and waits for the host's word on hits.
+func _fly_dart(dart: Dart, distance: float) -> void:
+	var targets: Dictionary[int, Vector2] = {}
+	if Net.is_host():
+		targets = _state.alive_positions(dart.owner_id)
+	var hit := Items.trace_dart(_state.arena.grid, dart.position, dart.direction, distance,
+			_state.bombs, targets, dart.start_cell)
+	dart.position += Vector2(dart.direction) * hit.travelled
+	if not hit.is_over():
+		return
+	if Net.is_host():
+		_match._rpc_dart_ended.rpc(dart.id, dart.position, hit.victim)
+	else:
+		_state.darts.erase(dart.id)
+		dart.land(dart.position)
 
 
 func advance_pineapples(delta: float) -> void:
@@ -181,9 +191,9 @@ func stop() -> void:
 		_state.stats_of(peer_id).confused_left = 0.0
 	for pilot: PilotController.Pilot in _state.pilots.values():
 		pilot.busy = 0.0
-	for peel: BananaPeel in _state.peels.values():
-		peel.land(peel.position)
-	_state.peels.clear()
+	for dart: Dart in _state.darts.values():
+		dart.land(dart.position)
+	_state.darts.clear()
 	for flying: FlyingPineapple in _state.pineapple_layer.get_children():
 		flying.cancel()
 	_state.pineapples.clear()
@@ -198,9 +208,7 @@ func apply_used(peer_id: int, kind: int, direction: Vector2i, item: int, uses: i
 		return
 	_state.players[peer_id].start_item_action(kind as PowerUp.Kind, direction, duration)
 	var pan := _state.pan_at(_state.players[peer_id].position)
-	if kind == PowerUp.Kind.BANANA:
-		Audio.play("banana_eat", 0.06, pan)
-	elif kind == PowerUp.Kind.HAMMER:
+	if kind == PowerUp.Kind.HAMMER:
 		Audio.play("hammer_windup", 0.04, pan)
 	if _state.pilots.has(peer_id):
 		_state.pilots[peer_id].busy = duration
@@ -218,28 +226,32 @@ func apply_mine_buried(mine_id: int, cell: Vector2i) -> void:
 	Audio.play("mine_bury", 0.06, _state.pan_at(marker.position))
 
 
-func apply_peel_thrown(peel_id: int, owner_id: int, cell: Vector2i, direction: Vector2i) -> void:
-	if _state.peels.has(peel_id):
+func apply_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vector2i, start_time: float) -> void:
+	if _state.darts.has(dart_id):
 		return
-	var peel := BananaPeel.new()
-	peel.setup(peel_id, owner_id, cell, direction)
-	_state.peel_layer.add_child(peel)
-	_state.peels[peel_id] = peel
-	Audio.play("peel_throw", 0.08, _state.pan_at(ArenaGrid.cell_to_world(cell)))
+	var dart := Dart.new()
+	dart.setup(dart_id, owner_id, from, direction)
+	_state.dart_layer.add_child(dart)
+	_state.darts[dart_id] = dart
+	Audio.play("blowgun_puff", 0.06, _state.pan_at(from))
+	# A peer hears of the shot late: skip the flight already done so its dart flies level with the host's.
+	var late := clampf(_state.round_time - start_time, 0.0, Tuning.DART_MAX_CATCH_UP)
+	if late > 0.0 and not Net.is_host():
+		_fly_dart(dart, Items.DART_SPEED_PIXELS * late)
 
 
-func apply_peel_ended(peel_id: int, end: Vector2, victim_id: int) -> void:
-	var peel: BananaPeel = _state.peels.get(peel_id)
-	if peel != null:
-		_state.peels.erase(peel_id)
-		peel.land(end)
+func apply_dart_ended(dart_id: int, end: Vector2, victim_id: int) -> void:
+	var dart: Dart = _state.darts.get(dart_id)
+	if dart != null:
+		_state.darts.erase(dart_id)
+		dart.land(end)
 	var victim: Player = _state.players.get(victim_id)
 	if victim != null and victim.alive:
 		_state.stats[victim_id].confused_left = Tuning.CONFUSE_TIME
 		victim.set_confused(true)
-		Audio.play("peel_hit", 0.05, _state.pan_at(victim.position))
+		Audio.play("dart_hit", 0.05, _state.pan_at(victim.position))
 	if Net.is_host():
-		print("[Match] peel ended victim=%d" % victim_id)
+		print("[Match] dart ended victim=%d" % victim_id)
 
 
 func apply_pineapple_thrown(pineapple_id: int, owner_id: int, from: Vector2i, landing: Vector2i,
@@ -295,8 +307,8 @@ func set_held(peer_id: int, item: int, uses: int) -> void:
 
 static func action_time(kind: PowerUp.Kind) -> float:
 	match kind:
-		PowerUp.Kind.BANANA:
-			return Tuning.EAT_TIME
+		PowerUp.Kind.BLOWGUN:
+			return Tuning.BLOW_TIME
 		PowerUp.Kind.HAMMER:
 			return Tuning.HAMMER_WINDUP
 		PowerUp.Kind.PINEAPPLE:

@@ -1,6 +1,6 @@
 class_name BotItems
 extends RefCounted
-## Item play for BotBrain: where to stand and when to use banana, hammer, mine and
+## Item play for BotBrain: where to stand and when to use blowgun, hammer, mine and
 ## pineapple, dodging enemy items, dumping a useless one. A friend of the brain: it
 ## reads and writes the brain's private state, and is only bound to it during update().
 
@@ -28,8 +28,8 @@ func _free_cells() -> Dictionary[Vector2i, Vector2i]:
 
 func use_item_now(intent: BotBrain.Intent) -> bool:
 	match brain._snap.item:
-		PowerUp.Kind.BANANA:
-			return try_banana(intent)
+		PowerUp.Kind.BLOWGUN:
+			return try_blowgun(intent)
 		PowerUp.Kind.HAMMER:
 			return _try_hammer(intent)
 		PowerUp.Kind.PINEAPPLE:
@@ -46,8 +46,8 @@ func use_item_at_spot(intent: BotBrain.Intent) -> bool:
 func think_item(intent: BotBrain.Intent, reachable: Array[Vector2i], reach: BotBrain.Reach) -> void:
 	var spot := BotBrain.NO_CELL
 	match brain._snap.item:
-		PowerUp.Kind.BANANA:
-			spot = _banana_spot(reachable, reach.depths)
+		PowerUp.Kind.BLOWGUN:
+			spot = _blowgun_spot(reachable, reach.depths)
 		PowerUp.Kind.HAMMER:
 			spot = _hammer_spot(reachable, reach.depths)
 		PowerUp.Kind.MINE:
@@ -87,22 +87,23 @@ func _enemy_cells() -> Array[Vector2i]:
 	return cells
 
 
-func try_banana(intent: BotBrain.Intent) -> bool:
-	if brain._snap.item != PowerUp.Kind.BANANA or not _safe_to_freeze():
+func try_blowgun(intent: BotBrain.Intent) -> bool:
+	if brain._snap.item != PowerUp.Kind.BLOWGUN or not _safe_to_freeze():
 		return false
-	var direction := _banana_direction()
-	if direction == Vector2i.ZERO and brain._rng.randf() < brain._profile.banana_miss_chance:
+	var direction := _dart_direction()
+	if direction == Vector2i.ZERO and brain._rng.randf() < brain._profile.dart_miss_chance:
 		direction = _near_miss_direction()
-	return direction != Vector2i.ZERO and _use(intent, direction)
+	return direction != Vector2i.ZERO \
+			and Items.can_shoot(brain._snap.grid, brain._cell, direction, brain._solid_bombs) and _use(intent, direction)
 
 
-func _banana_direction() -> Vector2i:
+func _dart_direction() -> Vector2i:
 	var players: Dictionary[int, Vector2] = {}
 	for index: int in brain._snap.enemies.size():
 		players[index + 1] = brain._snap.enemies[index]
-	var start := Items.peel_start(brain._cell)
-	var reach := brain._profile.banana_range * ArenaGrid.CELL_SIZE
+	var reach := brain._profile.dart_range * ArenaGrid.CELL_SIZE
 	for direction: Vector2i in BotBrain.DIRECTIONS:
+		var start := Items.dart_start(brain._snap.position, direction)
 		var roughly_ahead := false
 		for position: Vector2 in brain._snap.enemies:
 			var offset := position - start
@@ -110,7 +111,7 @@ func _banana_direction() -> Vector2i:
 			var across := absf(offset.dot(Vector2(direction.y, direction.x)))
 			roughly_ahead = roughly_ahead or (along >= 0.0 and along <= reach + ArenaGrid.CELL_SIZE \
 					and across < ArenaGrid.CELL_SIZE)
-		if roughly_ahead and Items.trace_peel(brain._snap.grid, start, direction, reach, brain._solid_bombs,
+		if roughly_ahead and Items.trace_dart(brain._snap.grid, start, direction, reach, brain._solid_bombs,
 				players, brain._cell).victim != 0:
 			return direction
 	return Vector2i.ZERO
@@ -119,9 +120,9 @@ func _banana_direction() -> Vector2i:
 func _near_miss_direction() -> Vector2i:
 	for enemy: Vector2i in _enemy_cells():
 		var offset := enemy - brain._cell
-		if absi(offset.y) == 1 and absi(offset.x) >= 1 and absi(offset.x) <= brain._profile.banana_range:
+		if absi(offset.y) == 1 and absi(offset.x) >= 1 and absi(offset.x) <= brain._profile.dart_range:
 			return Vector2i(signi(offset.x), 0)
-		if absi(offset.x) == 1 and absi(offset.y) >= 1 and absi(offset.y) <= brain._profile.banana_range:
+		if absi(offset.x) == 1 and absi(offset.y) >= 1 and absi(offset.y) <= brain._profile.dart_range:
 			return Vector2i(0, signi(offset.y))
 	return Vector2i.ZERO
 
@@ -132,7 +133,7 @@ func line_shot(from: Vector2i) -> bool:
 		if (offset.x != 0 and offset.y != 0) or offset == Vector2i.ZERO:
 			continue
 		var distance := absi(offset.x) + absi(offset.y)
-		if distance > brain._profile.banana_range:
+		if distance > brain._profile.dart_range:
 			continue
 		var direction := offset / distance
 		var clear := true
@@ -146,7 +147,7 @@ func line_shot(from: Vector2i) -> bool:
 	return false
 
 
-func _banana_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
+func _blowgun_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
 	var best := BotBrain.NO_CELL
 	for cell: Vector2i in reachable:
 		if depths[cell] > brain._profile.hunt_reach or brain._bad_spots.has(cell) or brain._snap.grid.is_water(cell) \
@@ -308,7 +309,7 @@ func dump_item(intent: BotBrain.Intent) -> bool:
 			return _can_bury(brain._cell) and _leaves_room(brain._cell) and _use(intent, Vector2i.ZERO, true)
 		PowerUp.Kind.PINEAPPLE:
 			return _try_pineapple(intent, true)
-		PowerUp.Kind.BANANA, PowerUp.Kind.HAMMER:
+		PowerUp.Kind.BLOWGUN, PowerUp.Kind.HAMMER:
 			if not _safe_to_freeze():
 				return false
 			var best := Vector2i.ZERO
@@ -322,6 +323,9 @@ func dump_item(intent: BotBrain.Intent) -> bool:
 					room += 1
 				if brain._snap.item == PowerUp.Kind.HAMMER and _smash_worth(brain._cell + direction, direction):
 					room = ArenaGrid.WIDTH + 1
+				if brain._snap.item == PowerUp.Kind.BLOWGUN \
+						and not Items.can_shoot(brain._snap.grid, brain._cell, direction, brain._solid_bombs):
+					continue
 				if room > best_room:
 					best_room = room
 					best = direction
@@ -422,7 +426,7 @@ func item_threats() -> Dictionary[Vector2i, bool]:
 		var from := ArenaGrid.world_to_cell(enemy.position)
 		if enemy.item == PowerUp.Kind.HAMMER:
 			cells[Items.hammer_target(from, enemy.facing)] = true
-		elif enemy.item == PowerUp.Kind.BANANA:
+		elif enemy.item == PowerUp.Kind.BLOWGUN:
 			for step: int in range(1, ArenaGrid.WIDTH):
 				var cell := from + enemy.facing * step
 				if brain._snap.grid.is_solid(cell) or brain._solid_bombs.has(cell):

@@ -266,10 +266,10 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_drop_goal()
 	elif _goal != Goal.DODGE and _dodge_wait <= 0.0 and _profile.dodge_items \
 			and _items.item_threats().has(_cell):
-		if not (_snap.item == PowerUp.Kind.BANANA and _items.try_banana(intent)):
+		if not (_snap.item == PowerUp.Kind.BLOWGUN and _items.try_blowgun(intent)):
 			_items.plan_dodge()
-	elif _profile.quick_items and _snap.item == PowerUp.Kind.BANANA and _items.line_shot(_cell):
-		_items.try_banana(intent)
+	elif _profile.quick_items and _snap.item == PowerUp.Kind.BLOWGUN and _items.line_shot(_cell):
+		_items.try_blowgun(intent)
 	if intent.use_item:
 		return intent
 

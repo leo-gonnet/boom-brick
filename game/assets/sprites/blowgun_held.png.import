@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b0brfp8dcg2tt"
-path="res://.godot/imported/powerup_banana.png-94f7bf5b8a5077e1c8a23dd129006f70.ctex"
+uid="uid://ejsegvhchhga"
+path="res://.godot/imported/blowgun_held.png-065702afb05d5005a153ae4db581054c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/powerup_banana.png"
-dest_files=["res://.godot/imported/powerup_banana.png-94f7bf5b8a5077e1c8a23dd129006f70.ctex"]
+source_file="res://assets/sprites/blowgun_held.png"
+dest_files=["res://.godot/imported/blowgun_held.png-065702afb05d5005a153ae4db581054c.ctex"]
 
 [params]
 

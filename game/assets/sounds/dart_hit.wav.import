@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://de8a81t564t77"
-path="res://.godot/imported/peel_throw.wav-29908e76059882ad45effd5198bb4249.sample"
+uid="uid://dlpscl0p806cu"
+path="res://.godot/imported/dart_hit.wav-8eee63444ed74cd10bcba1165e935f0d.sample"
 
 [deps]
 
-source_file="res://assets/sounds/peel_throw.wav"
-dest_files=["res://.godot/imported/peel_throw.wav-29908e76059882ad45effd5198bb4249.sample"]
+source_file="res://assets/sounds/dart_hit.wav"
+dest_files=["res://.godot/imported/dart_hit.wav-8eee63444ed74cd10bcba1165e935f0d.sample"]
 
 [params]
 

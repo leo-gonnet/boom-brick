@@ -82,7 +82,7 @@ func _ready() -> void:
 	_stats_list.add_child(gear_row)
 	var item_row := HBoxContainer.new()
 	item_row.add_theme_constant_override("separation", 8)
-	_item_icon = _make_stat_icon(PowerUp.Kind.BANANA)
+	_item_icon = _make_stat_icon(PowerUp.Kind.BLOWGUN)
 	item_row.add_child(_item_icon)
 	_item_label = Label.new()
 	_item_label.add_theme_font_size_override("font_size", 26)

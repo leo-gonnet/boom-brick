@@ -78,6 +78,8 @@ func use_item(peer_id: int) -> void:
 		return
 	var cell := ArenaGrid.world_to_cell(player.position)
 	var direction := Player.direction_of(player.facing)
+	if kind == PowerUp.Kind.BLOWGUN and not Items.can_shoot(_state.arena.grid, cell, direction, _state.bombs):
+		return
 	if Net.is_host():
 		_match.item_system.host_try_use(peer_id, cell, direction)
 	elif peer_id == Net.my_id():
