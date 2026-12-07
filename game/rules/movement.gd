@@ -1,7 +1,7 @@
 class_name Movement
 extends RefCounted
 
-const RADIUS := 0.4 * ArenaGrid.CELL_SIZE
+const RADIUS := Tuning.PLAYER_RADIUS * ArenaGrid.CELL_SIZE
 const ASSIST_RANGE := Tuning.CORNER_ASSIST * ArenaGrid.CELL_SIZE
 const MAX_STEP := 8.0
 const TOLERANCE := 0.01

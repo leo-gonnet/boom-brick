@@ -264,8 +264,6 @@ var _heading := NO_CELL
 var _progress_cell := NO_CELL
 var _progress_best := INF
 var _noticed: Dictionary[int, float] = {}
-var _bomb_cells: Dictionary[int, Vector2i] = {}
-var _bomb_drift_age: Dictionary[int, float] = {}
 var _pending_cell := NO_CELL
 var _pending_time := 0.0
 var _pending_range := 0
@@ -303,11 +301,16 @@ func _init(bot_level := Level.NORMAL) -> void:
 	reaction_min = _profile.reaction_min
 	reaction_max = _profile.reaction_max
 	_rng.randomize()
-	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
+	_roll_think()
 
 
 func set_seed(value: int) -> void:
 	_rng.seed = value
+	_roll_think()
+
+
+func _roll_think() -> void:
+	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
 
 
 func goal() -> Goal:
@@ -418,8 +421,6 @@ func _perceive(delta: float) -> void:
 	for bomb: BombInfo in _snap.bombs:
 		alive_ids[bomb.id] = true
 		_solid_bombs[bomb.cell] = true
-		if bomb.drift_left < 0.0:
-			bomb.drift_left = _guess_drift_left(bomb, delta)
 		if not _noticed.has(bomb.id):
 			var delay := 0.0
 			if bomb.owner_id != _snap.me_id:
@@ -440,10 +441,6 @@ func _perceive(delta: float) -> void:
 	for id: int in _noticed.keys():
 		if not alive_ids.has(id):
 			_noticed.erase(id)
-	for id: int in _bomb_cells.keys():
-		if not alive_ids.has(id):
-			_bomb_cells.erase(id)
-			_bomb_drift_age.erase(id)
 	if _pending_cell != NO_CELL and not _bombs.has(_pending_cell):
 		var pending := BombInfo.new()
 		pending.cell = _pending_cell
@@ -452,18 +449,6 @@ func _perceive(delta: float) -> void:
 		pending.owner_id = _snap.me_id
 		_bombs[_pending_cell] = pending
 		_solid_bombs[_pending_cell] = true
-
-
-func _guess_drift_left(bomb: BombInfo, delta: float) -> float:
-	if not _bomb_cells.has(bomb.id):
-		_bomb_drift_age[bomb.id] = INF
-	elif _bomb_cells[bomb.id] != bomb.cell:
-		var old := _bomb_cells[bomb.id]
-		_bomb_drift_age[bomb.id] = 0.0 if _snap.grid.flow(old) == bomb.cell - old else INF
-	else:
-		_bomb_drift_age[bomb.id] += delta
-	_bomb_cells[bomb.id] = bomb.cell
-	return maxf(1.0 / Conveyor.SPEED - _bomb_drift_age[bomb.id], 0.0)
 
 
 static func pineapple_info(cell: Vector2i, pineapple_range: int, time_left: float) -> BombInfo:
@@ -868,7 +853,7 @@ func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:
 
 
 func _think(intent: Intent) -> void:
-	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
+	_roll_think()
 	if _snap.can_push and _try_push(intent):
 		return
 	if not _snap.confused and _use_item_now(intent):

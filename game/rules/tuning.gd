@@ -15,6 +15,7 @@ const BOMB_SLIDE_SPEED := 7.0
 const CONVEYOR_SPEED := 1.0
 
 const ROCK_COUNT := 20
+const RIVER_ROCK_COUNT := ROCK_COUNT - 6
 const BRICK_RATIO := 0.75
 const MAX_BANANA_TREES := 2
 const TREE_REGROW_TIME := 6.0
@@ -43,6 +44,7 @@ const THROW_TIME := 0.25
 const PINEAPPLE_DISTANCE := 3
 const PINEAPPLE_FLIGHT := 0.45
 
+const PLAYER_RADIUS := 0.4
 const CORNER_ASSIST := 0.45
 const TURN_BUFFER := 0.2
 

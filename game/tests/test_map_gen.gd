@@ -27,7 +27,7 @@ func test_every_map_follows_the_rules() -> void:
 
 func test_counts() -> void:
 	for kind: MapGen.Kind in MapGen.Kind.values():
-		var expected := MapGen.RIVER_ROCK_COUNT if kind == MapGen.Kind.RIVER else Tuning.ROCK_COUNT
+		var expected := Tuning.RIVER_ROCK_COUNT if kind == MapGen.Kind.RIVER else Tuning.ROCK_COUNT
 		var rocks := 0
 		var trees := 0
 		for seed_value: int in SEEDS:

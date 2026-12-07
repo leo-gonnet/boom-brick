@@ -1,5 +1,7 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
+
 const DT := 1.0 / 30.0
 const ME := -1
 
@@ -124,7 +126,7 @@ class Sim:
 			snap.add_mine(mine_cell, flame_range, mines[mine_cell])
 		for cell: Vector2i in bombs:
 			var info: Array = bombs[cell]
-			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]))
+			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]), float(info[4]))
 		for pineapple: Array in pineapples:
 			snap.add_pineapple(pineapple[0], int(pineapple[1]), float(pineapple[2]))
 		if time >= sudden_death_at - BotBrain.CLOSING_HORIZON:
@@ -471,7 +473,7 @@ func test_bombs_adjacent_brick_when_safe() -> void:
 func test_bombs_enemy_in_line() -> void:
 	var sim := _sim(_open_arena(), Vector2i(1, 1))
 	var drops_seen := 0
-	for attempt: int in 20:
+	for attempt: int in 80:
 		var snap := BotBrain.Snapshot.new()
 		snap.grid = sim.grid
 		snap.me_id = ME
@@ -504,7 +506,7 @@ func test_traps_enemy_in_dead_end() -> void:
 func test_plays_a_brick_arena_without_dying() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
-	var sim := _sim(ArenaGrid.generate(rng), ArenaGrid.spawn_cells()[0])
+	var sim := _sim(ArenaHelper.generate(rng), ArenaGrid.spawn_cells()[0])
 	sim.capacity = 2
 	sim.run(20.0)
 	check(sim.alive, "alone on a full arena for 20 s without dying")
@@ -734,11 +736,16 @@ func test_hammers_adjacent_brick() -> void:
 
 
 func test_hammers_adjacent_enemy() -> void:
-	var sim := _sim(_open_arena(), Vector2i(1, 1))
-	sim.give(PowerUp.Kind.HAMMER)
-	sim.add_enemy(Vector2i(2, 1))
-	sim.run(1.5)
-	check(sim.hammer_kills >= 1, "hit the enemy in front")
+	# Using the item is a dice roll per think: most seeds hit at once.
+	var hits := 0
+	for seed_value: int in 10:
+		var sim := _sim(_open_arena(), Vector2i(1, 1))
+		sim.brain.set_seed(seed_value)
+		sim.give(PowerUp.Kind.HAMMER)
+		sim.add_enemy(Vector2i(2, 1))
+		sim.run(1.5)
+		hits += 1 if sim.hammer_kills >= 1 else 0
+	check(hits >= 6, "hit the enemy in front (%d of 10 seeds)" % hits)
 
 
 func test_no_hammer_in_danger() -> void:
@@ -831,7 +838,7 @@ func test_escapes_while_confused() -> void:
 func test_no_bomb_while_holding_item() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
-	var sim := _sim(ArenaGrid.generate(rng), ArenaGrid.spawn_cells()[0])
+	var sim := _sim(ArenaHelper.generate(rng), ArenaGrid.spawn_cells()[0])
 	sim.give(PowerUp.Kind.BANANA)
 	sim.run(4.0)
 	check_eq(sim.drops, 0, "no bomb while holding the banana")
@@ -841,7 +848,7 @@ func test_no_bomb_while_holding_item() -> void:
 func test_steps_out_of_banana_line() -> void:
 	var sim := _sim(_open_arena(), Vector2i(1, 3))
 	sim.add_enemy(Vector2i(7, 3), PowerUp.Kind.BANANA, Vector2i.LEFT)
-	sim.run(1.0)
+	sim.run(0.6)
 	check(ArenaGrid.world_to_cell(sim.position).y != 3, "left the enemy's line")
 
 

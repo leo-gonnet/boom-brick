@@ -8,7 +8,6 @@ const FLOWS: Array[Vector2i] = [Vector2i.ZERO, Vector2i.UP, Vector2i.DOWN, Vecto
 const WIDTH := 13
 const HEIGHT := 11
 const CELL_SIZE := 64.0
-const DEFAULT_BRICK_RATIO := 0.7
 
 var _cells := PackedByteArray()
 var _flows := PackedByteArray()
@@ -19,34 +18,6 @@ func _init() -> void:
 	_cells.fill(Cell.FLOOR)
 	_flows.resize(WIDTH * HEIGHT)
 	_flows.fill(0)
-
-
-static func generate(rng: RandomNumberGenerator, brick_ratio := DEFAULT_BRICK_RATIO) -> ArenaGrid:
-	var grid := ArenaGrid.new()
-	var safe := {}
-	for cell: Vector2i in spawn_safe_cells():
-		safe[cell] = true
-
-	var candidates: Array[Vector2i] = []
-	for y: int in HEIGHT:
-		for x: int in WIDTH:
-			var cell := Vector2i(x, y)
-			if x == 0 or y == 0 or x == WIDTH - 1 or y == HEIGHT - 1:
-				grid.set_cell(cell, Cell.WALL)
-			elif x % 2 == 0 and y % 2 == 0:
-				grid.set_cell(cell, Cell.WALL)
-			elif not safe.has(cell):
-				candidates.append(cell)
-
-	for i: int in range(candidates.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var tmp := candidates[i]
-		candidates[i] = candidates[j]
-		candidates[j] = tmp
-	var brick_count := roundi(clampf(brick_ratio, 0.0, 1.0) * candidates.size())
-	for i: int in brick_count:
-		grid.set_cell(candidates[i], Cell.BRICK)
-	return grid
 
 
 func duplicate() -> ArenaGrid:
