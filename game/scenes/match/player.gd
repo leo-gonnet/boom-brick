@@ -76,6 +76,10 @@ func setup(id: int, color_index: int, spawn: Vector2, local: bool) -> void:
 	latest_position = spawn
 	_body.texture = SHEETS[clampi(color_index, 0, SHEETS.size() - 1)]
 	_make_item_nodes()
+	# Remote players are placed every frame (_interpolate); the others move in the physics step.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_INHERIT if local \
+			else PHYSICS_INTERPOLATION_MODE_OFF
+	reset_physics_interpolation()
 
 
 func set_skate(on: bool) -> void:

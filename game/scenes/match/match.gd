@@ -669,6 +669,7 @@ func _close_cell(cell: Vector2i) -> void:
 		if pushed != player.position:
 			pilot.ignored = Movement.still_overlapping(pushed, pilot.ignored)
 			player.set_local_state(pushed, player.facing)
+			player.reset_physics_interpolation()
 	if Net.is_host():
 		_host_clear_closed_cell(cell, victims)
 
