@@ -143,6 +143,8 @@ static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: Arena
 			if grid.get_cell(twin) != ArenaGrid.Cell.FLOOR or _open_neighbours(grid, twin) < 2:
 				continue
 			cells.append(twin)
+		if placed + cells.size() > count:
+			continue
 		for each: Vector2i in cells:
 			grid.set_cell(each, kind)
 		var ok := true
