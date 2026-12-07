@@ -956,3 +956,34 @@ func test_never_paths_under_a_falling_block() -> void:
 			visited[cell] = true
 	check(sim.alive, "survived the first 60 blocks")
 	check(visited.is_empty(), "never stood on a cell about to close (%s)" % [visited.keys()])
+
+
+func test_danger_map_is_kept_while_inputs_only_age() -> void:
+	var brain := _brain()
+	var snapshot := BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snapshot.add_bomb(1, Vector2i(5, 5), 3, 2.0, 9, 0.0)
+	snapshot.flames[Vector2i(7, 3)] = 0.4
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "first update builds the map")
+	var built := brain._danger
+	snapshot.bombs[0].time_left = 2.0 - DT
+	snapshot.flames[Vector2i(7, 3)] = 0.4 - DT
+	brain.update(snapshot, DT)
+	check(brain._danger == built and brain._shift > 0.0, "ageing inputs keep the map")
+	var fresh := BotBrain.danger_map(snapshot.grid, brain._bombs, snapshot.flames)
+	for cell: Vector2i in fresh:
+		var kept: PackedVector2Array = built[cell]
+		var now: PackedVector2Array = fresh[cell]
+		check(kept.size() == now.size() and absf(maxf(kept[0].x - brain._shift, 0.0) - now[0].x) < 0.001
+				and absf(kept[0].y - brain._shift - now[0].y) < 0.001,
+				"kept windows match a rebuild at %s" % [cell])
+	snapshot.bombs[0].time_left = 1.0
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "a bomb off its schedule rebuilds the map")
+	snapshot.bombs[0].time_left = 1.0 - DT
+	snapshot.flames.clear()
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "a flame going out rebuilds the map")
