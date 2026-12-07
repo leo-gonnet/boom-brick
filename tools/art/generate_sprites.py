@@ -2047,6 +2047,18 @@ def draw_app_icon():
     return down(img, (256, 256))
 
 
+def save_adaptive_icons(icon):
+    """Android adaptive icon layers (432x432): art inside the central 66%, plus a plain background."""
+    size = 432
+    inner = round(size * 0.66)
+    fg = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    art = icon.resize((inner, inner), Image.LANCZOS)
+    fg.alpha_composite(art, ((size - inner) // 2, (size - inner) // 2))
+    fg.save(ROOT / "game" / "icon_adaptive_fg.png", optimize=True)
+    Image.new("RGBA", (size, size), rgba(PAL["hill_near"])).save(
+        ROOT / "game" / "icon_adaptive_bg.png", optimize=True)
+
+
 def copy_assets():
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -2246,6 +2258,7 @@ def main():
     icon = draw_app_icon()
     save(icon, "app_icon.png")
     icon.save(ROOT / "game" / "icon.png", optimize=True)
+    save_adaptive_icons(icon)
     if "--no-preview" not in sys.argv:
         build_previews()
     print("done:", OUT)

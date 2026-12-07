@@ -13,3 +13,8 @@ builds/
 
 # Local Python envs
 tools/audio/.venv/
+
+# Signing secrets
+*.keystore
+*.jks
+export_credentials.cfg
