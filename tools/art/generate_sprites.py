@@ -10,7 +10,6 @@ Usage:
 """
 import math
 import random
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -21,8 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "game" / "assets" / "sprites"
 FONTS_OUT = ROOT / "game" / "assets" / "fonts"
 ART = ROOT / "tools" / "art"
-SRC_FONTS = ROOT / "Squib" / "fonts"
-LOGO_FONT = SRC_FONTS / "Luckiest_Guy" / "LuckiestGuy-Regular.ttf"
+LOGO_FONT = FONTS_OUT / "luckiest_guy" / "luckiest_guy_regular.ttf"
 
 CELL = 64
 S = 2               # supersampling factor
@@ -2051,15 +2049,6 @@ def draw_app_icon():
 
 def copy_assets():
     OUT.mkdir(parents=True, exist_ok=True)
-    lg = FONTS_OUT / "luckiest_guy"
-    po = FONTS_OUT / "passion_one"
-    lg.mkdir(parents=True, exist_ok=True)
-    po.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(SRC_FONTS / "Luckiest_Guy" / "LuckiestGuy-Regular.ttf", lg / "luckiest_guy_regular.ttf")
-    shutil.copyfile(SRC_FONTS / "Luckiest_Guy" / "LICENSE.txt", lg / "LICENSE.txt")
-    shutil.copyfile(SRC_FONTS / "Passion_One" / "PassionOne-Regular.ttf", po / "passion_one_regular.ttf")
-    shutil.copyfile(SRC_FONTS / "Passion_One" / "PassionOne-Bold.ttf", po / "passion_one_bold.ttf")
-    shutil.copyfile(SRC_FONTS / "Passion_One" / "OFL.txt", po / "OFL.txt")
 
 
 # Explosion pieces: rotating a piece CCW by 90 deg maps its open sides L->D->R->U->L.

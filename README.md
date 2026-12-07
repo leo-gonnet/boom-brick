@@ -45,4 +45,4 @@ Dev flags (after `--`) are listed in `docs/design-v1.md`. Rules and tuning are i
 - Follow the official GDScript style guide.
 
 ## Legacy
-`Squib/` is the old Godot 3 prototype (tag `v0-legacy`). Do not open it with Godot 4.
+The project started in 2021 as a Godot 3 prototype named Squib. It lives at tag `v0-legacy`, not on this branch.
