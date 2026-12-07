@@ -53,6 +53,8 @@ var _send_cooldown := 0.0
 var _brains: Dictionary[int, BotBrain] = {}
 var _bot_send_cooldown := 0.0
 var _round_time := 0.0
+var _go_ms := 0.0
+var _host_go_ms := 0.0
 
 var _pace := 1.0
 
@@ -127,7 +129,7 @@ func _physics_process(delta: float) -> void:
 		_tick_item_timers(delta)
 	_control_local_player(delta)
 	if _phase == Phase.PLAYING or _phase == Phase.ENDING:
-		_round_time += delta
+		_sync_round_clock()
 		_advance_sudden_death()
 		if Net.is_host():
 			_host_drive_bots(delta)
@@ -210,7 +212,9 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 	if round_number != _round:
 		return
 	_phase = Phase.PLAYING
-	_round_time = _time_since_host(host_time_ms)
+	_host_go_ms = float(host_time_ms)
+	_go_ms = float(Time.get_ticks_msec())
+	_sync_round_clock()
 	_hud.show_big_text("GO!", 140, 0.35)
 	if Net.is_host():
 		_host_give_dev_item()
@@ -548,12 +552,12 @@ func _host_go() -> void:
 	_rpc_go.rpc(_round, Time.get_ticks_msec())
 
 
-func _time_since_host(host_time_ms: int) -> float:
+# Wall clock, aligned to the host's: lost frames (a stall, the app paused) do not shift the closing.
+func _sync_round_clock() -> void:
 	var host: Player = _players.get(Net.HOST_ID)
-	if Net.is_host() or host == null or host.clock_offset() == INF:
-		return 0.0
-	var elapsed_ms := Time.get_ticks_msec() - host.clock_offset() - host_time_ms
-	return maxf(elapsed_ms / 1000.0 * Engine.time_scale, 0.0)
+	if not Net.is_host() and host != null and host.clock_offset() != INF:
+		_go_ms = minf(_go_ms, _host_go_ms + host.clock_offset())
+	_round_time = maxf((Time.get_ticks_msec() - _go_ms) / 1000.0 * Engine.time_scale, 0.0)
 
 
 func _advance_sudden_death() -> void:
@@ -803,7 +807,9 @@ func _host_try_use_item(peer_id: int, cell: Vector2i, direction: Vector2i) -> vo
 
 func _host_tick_item_actions(delta: float) -> void:
 	for peer_id: int in _item_actions.keys():
-		var action := _item_actions[peer_id]
+		var action: ItemAction = _item_actions.get(peer_id)
+		if action == null:
+			continue
 		action.time_left -= delta
 		if action.time_left > 0.0:
 			continue
