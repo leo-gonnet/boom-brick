@@ -7,6 +7,7 @@ var _state: MatchState
 var _brains: Dictionary[int, BotBrain] = {}
 var _send_cooldown := 0.0
 var _shared: BotBrain.Snapshot
+var _own: Dictionary[int, BotBrain.Snapshot] = {}  # each brain's snapshot, refilled every update
 var _shared_frame := -1
 
 
@@ -25,6 +26,7 @@ func has_brain(peer_id: int) -> bool:
 
 func clear() -> void:
 	_brains.clear()
+	_own.clear()
 	_shared = null
 
 
@@ -52,7 +54,13 @@ func drive(peer_id: int, delta: float) -> void:
 
 func _snapshot(peer_id: int) -> BotBrain.Snapshot:
 	var shared := _shared_snapshot()
-	var snap := BotBrain.Snapshot.new()
+	var snap: BotBrain.Snapshot = _own.get(peer_id)
+	if snap == null:
+		snap = BotBrain.Snapshot.new()
+		_own[peer_id] = snap
+	snap.enemies.clear()
+	snap.enemy_details.clear()
+	snap.mines.clear()
 	var stats := _state.stats_of(peer_id)
 	snap.grid = shared.grid
 	snap.bombs = shared.bombs
@@ -96,7 +104,7 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 	_shared_frame = frame
 	var snap := BotBrain.Snapshot.new()
 	snap.grid = _state.arena.grid
-	snap.flames = _state.flames.duplicate()
+	snap.flames = _state.flames  # read-only for the brains, and not touched while they run
 	for cell: Vector2i in _state.power_ups:
 		snap.power_ups[cell] = _state.power_ups[cell].kind
 	for bomb: Bomb in _state.bombs.values():
