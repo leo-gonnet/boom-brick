@@ -27,6 +27,7 @@ func setup(bomb_id: int, bomb_cell: Vector2i, bomb_owner: int, bomb_range: int) 
 	owner_id = bomb_owner
 	flame_range = bomb_range
 	position = ArenaGrid.cell_to_world(cell)
+	reset_physics_interpolation()
 
 
 func start_slide(direction: Vector2i, end: Vector2i) -> void:

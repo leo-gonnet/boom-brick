@@ -58,15 +58,19 @@ var _action_time := 0.0
 var _action_length := 0.0
 var _action_facing := Facing.DOWN
 var _stars_time := 0.0
-var _badge := Node2D.new()
-var _badge_icon := Sprite2D.new()
-var _badge_uses := Label.new()
-var _stars := Sprite2D.new()
-var _banana := Sprite2D.new()
-var _hammer := Sprite2D.new()
+var _badge: Node2D
+var _badge_icon: Sprite2D
+var _badge_uses: Label
+var _stars: Sprite2D
+var _banana: Sprite2D
+var _hammer: Sprite2D
 
 @onready var _body: Sprite2D = $Body
 @onready var _dead: Sprite2D = $Dead
+
+
+func _ready() -> void:
+	_make_item_nodes()
 
 
 func setup(id: int, color_index: int, spawn: Vector2, local: bool) -> void:
@@ -75,7 +79,10 @@ func setup(id: int, color_index: int, spawn: Vector2, local: bool) -> void:
 	position = spawn
 	latest_position = spawn
 	_body.texture = SHEETS[clampi(color_index, 0, SHEETS.size() - 1)]
-	_make_item_nodes()
+	# Remote players are placed every frame (_interpolate); the others move in the physics step.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_INHERIT if local \
+			else PHYSICS_INTERPOLATION_MODE_OFF
+	reset_physics_interpolation()
 
 
 func set_skate(on: bool) -> void:
@@ -275,6 +282,12 @@ func _place_hammer() -> void:
 
 
 func _make_item_nodes() -> void:
+	_badge = Node2D.new()
+	_badge_icon = Sprite2D.new()
+	_badge_uses = Label.new()
+	_stars = Sprite2D.new()
+	_banana = Sprite2D.new()
+	_hammer = Sprite2D.new()
 	_stars.texture = STARS_TEXTURE
 	_stars.hframes = STARS_FRAMES
 	_stars.position = STARS_OFFSET
@@ -321,6 +334,21 @@ func _apply_facing(value: int) -> void:
 	facing = (value & ~WALKING_FLAG) as Facing
 	if value & WALKING_FLAG:
 		mark_walking()
+
+
+static func facing_of(direction: Vector2i) -> Facing:
+	match direction:
+		Vector2i.UP:
+			return Facing.UP
+		Vector2i.LEFT:
+			return Facing.LEFT
+		Vector2i.RIGHT:
+			return Facing.RIGHT
+	return Facing.DOWN
+
+
+static func direction_of(facing_value: Facing) -> Vector2i:
+	return DIRECTIONS[facing_value]
 
 
 static func _make_skate() -> Node2D:

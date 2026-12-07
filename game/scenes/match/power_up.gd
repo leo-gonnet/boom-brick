@@ -26,6 +26,11 @@ var _leaving := false
 @onready var _icon: Sprite2D = $Icon
 
 
+func _ready() -> void:
+	# Drifts in _process.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+
+
 func setup(item_cell: Vector2i, item_kind: PowerUp.Kind) -> void:
 	kind = item_kind
 	cell = item_cell
