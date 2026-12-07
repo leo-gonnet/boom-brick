@@ -22,7 +22,7 @@ func host_tick(delta: float) -> void:
 		bomb.fuse_left -= delta
 		if bomb.fuse_left <= 0.0 and not bomb.is_moving():
 			expired.append(cell)
-	for cell: Vector2i in _match._host_triggered_mines():
+	for cell: Vector2i in _match.item_system.host_triggered_mines():
 		if not expired.has(cell):
 			expired.append(cell)
 	if not expired.is_empty():

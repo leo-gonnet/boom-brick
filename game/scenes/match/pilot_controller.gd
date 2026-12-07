@@ -79,7 +79,7 @@ func use_item(peer_id: int) -> void:
 	var cell := ArenaGrid.world_to_cell(player.position)
 	var direction := Player.direction_of(player.facing)
 	if Net.is_host():
-		_match._host_try_use_item(peer_id, cell, direction)
+		_match.item_system.host_try_use(peer_id, cell, direction)
 	elif peer_id == Net.my_id():
 		if kind != PowerUp.Kind.MINE:
 			pilot.busy = ITEM_REQUEST_WAIT
