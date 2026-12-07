@@ -56,7 +56,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Banana: eat 0.35 s, peel flies 9 cells/s; victim confused 3 s at 0.5 cells/s.
 - Mine: hidden, owner-only view; arms when owner leaves cell; any player's centre or a flame sets it off.
 - Hammer: wind-up 0.6 s, smashes the front cell (brick, rock; kills a player there). A ripe tree drops its item but stays. A bomb or buried mine in the cell explodes at once (also a sliding bomb).
-- Pineapple: owner sees a dotted arc and a target on the landing cell. Lands 3 cells ahead, over everything; a solid or outside cell moves it back toward the thrower (own cell if none; water is fine). Throw pose 0.25 s, flight 0.45 s, then a normal explosion with the thrower's flame range at throw time; not counted in bomb capacity. Still explodes if the thrower dies; cancelled at round end.
+- Pineapple: owner sees a dotted arc and a target on the landing cell. Lands 3 cells ahead, over everything; a solid or outside cell moves it back toward the thrower (own cell if none; water is fine). Throw pose 0.25 s (no bomb or item meanwhile), flight 0.45 s, then a normal explosion with the thrower's flame range at throw time; not counted in bomb capacity. Still explodes if the thrower dies; cancelled at round end. A landing cell closed by sudden death during the flight is resolved again the same way.
 - Bots use all items; every bot treats a flying pineapple's blast as danger.
 - Bots may wait up to 1.5 s on a safe cell for a flame ahead to burn out.
 - Sudden death: bots treat cells closing within 2 s as deadly, cross later ones only before they close, dig toward the centre and shelter in the cells that close last.
@@ -80,7 +80,7 @@ Menu (name 3-12 chars) -> Join (LAN list + manual IP) / Lobby (4 slots, host Sta
 - ENet, game port 24680; discovery UDP 24681 (`--port=N`: N and N+1) (`DISCOVER` every 1 s to 255.255.255.255 and 127.0.0.1).
 - Version (`application/config/version`) mismatch is refused; no joining during a match; Start waits until pending joins finish.
 - ENet peer timeout 3-6 s. If the discovery port is busy the host still hosts and the lobby shows "Not discoverable. Join by IP".
-- Each peer owns its player position (30 Hz, unreliable ordered); others interpolate.
+- Each peer owns its player position (30 Hz, unreliable ordered); others interpolate. The host ignores non-finite positions and clamps them to the arena.
 - Host owns everything else: arena, bombs, pushes, explosions, power-ups, items, mines, stats, deaths, scores, flow.
 - Sudden death: the timer comes with `_rpc_start_round`; `_rpc_go` carries the host clock, so each peer aligns its round clock (snapshot clock offset). Every peer closes cells on the same schedule (`rules/sudden_death.gd`) and pushes out its own players; the host kills, explodes bombs and removes power-ups and mines (`_rpc_player_died`, `_rpc_explosion`).
 - Host leaves: clients go to the menu. Client leaves: its player counts as dead.
@@ -91,7 +91,7 @@ RPCs, host to all (`call_local`, reliable):
 - Bombs: `_rpc_bomb_placed`, `_rpc_bomb_pushed`, `_rpc_bomb_drift`, `_rpc_explosion`; `_rpc_bomb_stopped` (remote only)
 - World: `_rpc_power_up_drift`, `_rpc_tree_regrown`, `_rpc_power_up_taken`
 - Items: `_rpc_item_used`, `_rpc_peel_thrown`, `_rpc_peel_ended`, `_rpc_hammer_smash`, `_rpc_pineapple_thrown` (thrower, from, landing, range, start time); `_rpc_mine_buried` (remote only, owner)
-- Bots: `_rpc_bot_states` (remote only, unreliable ordered)
+- Bots: `_rpc_bot_states` (remote only, unreliable ordered, only while a round is playing)
 
 RPCs, client to host (`any_peer`):
 - `_rpc_client_ready`, `_rpc_request_bomb`, `_rpc_request_push`, `_rpc_request_item`
@@ -112,7 +112,8 @@ RPCs, client to host (`any_peer`):
 - `game/scenes/`: `main` (screen routing), `menu`, `join`, `lobby`, `match`, `results`, `common`
 - `game/tests/`: headless tests, `run_tests.gd` (finds `test_*.gd`, fails on engine errors); `bench.gd` micro benchmarks
 - `tools/`: `build.sh`, `test.sh` (all tests, used by CI), `net_smoke_test.sh`, `match_smoke_test.sh`, `profile_match.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`
-- Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer.
+- Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer. `match.gd` keeps every RPC and the round flow; the logic sits in helpers beside it sharing one `MatchState`: `bomb_system`, `item_system`, `pilot_controller` (player movement), `bot_driver` (bot snapshots and states).
+- Physics interpolation is on; remote players, power-ups and flying pineapples are positioned in `_process` with it off.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
 `--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--profile` (prints the match physics frame cost at match end)
