@@ -38,16 +38,16 @@ func drive_bots(delta: float) -> void:
 func drive(peer_id: int, delta: float) -> void:
 	var intent := _brains[peer_id].update(_snapshot(peer_id), delta)
 	if intent.direction != Vector2i.ZERO:
-		_match._drive_player_straight(peer_id, intent.direction, intent.max_distance, delta)
+		_match.pilot_controller.drive_straight(peer_id, intent.direction, intent.max_distance, delta)
 	else:
 		_state.pilots[peer_id].push_cooldown -= delta
 	if intent.use_item:
-		_match._turn_player(peer_id, intent.face)
-		_match._use_item_for(peer_id)
+		_match.pilot_controller.turn(peer_id, intent.face)
+		_match.pilot_controller.use_item(peer_id)
 	elif intent.drop_bomb and not _state.stats_of(peer_id).has_item():
-		_match._request_bomb_for(peer_id)
+		_match.pilot_controller.request_bomb(peer_id)
 	if intent.push_direction != Vector2i.ZERO:
-		_match._request_push_for(peer_id, intent.push_direction)
+		_match.pilot_controller.request_push(peer_id, intent.push_direction)
 
 
 func _snapshot(peer_id: int) -> BotBrain.Snapshot:
