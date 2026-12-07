@@ -20,6 +20,8 @@ const SHELTER_SLACK := 1.5
 const CUT_OFF_TIME := 3.0
 const CLOSING_SOON := 6.0
 const MAX_WAIT := 1.5
+# How far a bomb, flame or block may stray from its predicted timer before the map is rebuilt.
+const KEEP_EPSILON := 0.004
 const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
@@ -164,6 +166,21 @@ var _delta := 0.0
 var _bombs: Dictionary[Vector2i, BombInfo] = {}
 var _solid_bombs: Dictionary[Vector2i, bool] = {}
 var _danger: Dictionary[Vector2i, PackedVector2Array] = {}
+# The danger map is kept between updates while its inputs only age: its windows are seconds
+# from `_built_age`, and `_shift` is how long ago that was (0 for a fresh map).
+var _shift := 0.0
+var _built_age := 0.0
+var _valid_for := 0.0
+var _kept_danger: Dictionary[Vector2i, PackedVector2Array] = {}
+var _kept_grid := PackedByteArray()
+var _kept_cells: Array[Vector2i] = []
+var _kept_ranges := PackedInt32Array()
+var _kept_times := PackedFloat64Array()
+var _kept_drifts := PackedFloat64Array()
+var _kept_dry := PackedByteArray()
+var _kept_flames: Dictionary[Vector2i, float] = {}
+var _kept_closing: Dictionary[Vector2i, float] = {}
+var _kept_mines: Dictionary[Vector2i, int] = {}
 var _cell := Vector2i.ZERO
 var _speed_px := 1.0
 var _margin := BotProfile.SAFETY_MARGIN
@@ -221,8 +238,7 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_mine_ranges.clear()
 	for mine: MineInfo in snapshot.mines:
 		_mine_ranges[mine.cell] = mine.flame_range
-	_danger = danger_map(snapshot.grid, _with_pineapples(_bombs), snapshot.flames, _mine_ranges,
-			snapshot.closing)
+	_refresh_danger()
 
 	var intent := Intent.new()
 	if snapshot.frozen_left > 0.0:
@@ -366,6 +382,70 @@ func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 	return result
 
 
+# Rebuilds the danger map unless it is still what a rebuild would give (shifted in time).
+func _refresh_danger() -> void:
+	var bombs := _with_pineapples(_bombs)
+	_shift = _age - _built_age
+	if _shift < _valid_for and _kept_matches(bombs):
+		_danger = _kept_danger
+		return
+	_shift = 0.0
+	_built_age = _age
+	_kept_danger = danger_map(_snap.grid, bombs, _snap.flames, _mine_ranges, _snap.closing)
+	_danger = _kept_danger
+	_keep_inputs(bombs)
+
+
+func _keep_inputs(bombs: Dictionary[Vector2i, BombInfo]) -> void:
+	_kept_grid = _snap.grid.to_array()
+	_kept_cells.clear()
+	_kept_ranges.clear()
+	_kept_times.clear()
+	_kept_drifts.clear()
+	_kept_dry.clear()
+	for cell: Vector2i in bombs:
+		var bomb := bombs[cell]
+		_kept_cells.append(cell)
+		_kept_ranges.append(bomb.flame_range)
+		_kept_times.append(bomb.time_left)
+		_kept_drifts.append(bomb.drift_left)
+		_kept_dry.append(0 if _snap.grid.is_water(cell) else 1)
+	_kept_flames = _snap.flames.duplicate()
+	_kept_closing = _snap.closing.duplicate()
+	_kept_mines = _mine_ranges.duplicate()
+	# A closing cell comes into view at some time: rebuild by then. (A bomb or flame that
+	# ends is gone from the snapshot, which the comparison notices.)
+	_valid_for = INF
+	for cell: Vector2i in _kept_closing:
+		if _kept_closing[cell] > BotDanger.CLOSING_HORIZON:
+			_valid_for = minf(_valid_for, _kept_closing[cell] - BotDanger.CLOSING_HORIZON)
+
+
+func _kept_matches(bombs: Dictionary[Vector2i, BombInfo]) -> bool:
+	if bombs.size() != _kept_cells.size() or _snap.flames.size() != _kept_flames.size() \
+			or _snap.closing.size() != _kept_closing.size() or _mine_ranges != _kept_mines \
+			or _snap.grid.to_array() != _kept_grid:
+		return false
+	var index := 0
+	for cell: Vector2i in bombs:
+		var bomb := bombs[cell]
+		if cell != _kept_cells[index] or bomb.flame_range != _kept_ranges[index] \
+				or absf(bomb.time_left - (_kept_times[index] - _shift)) > KEEP_EPSILON:
+			return false
+		var drift := _kept_drifts[index]
+		var resting := drift <= 0.0 and bomb.drift_left <= 0.0 and _kept_dry[index] == 1
+		if not resting and absf(bomb.drift_left - (drift - _shift)) > KEEP_EPSILON:
+			return false
+		index += 1
+	for cell: Vector2i in _kept_flames:
+		if absf(_snap.flames.get(cell, -INF) - (_kept_flames[cell] - _shift)) > KEEP_EPSILON:
+			return false
+	for cell: Vector2i in _kept_closing:
+		if absf(_snap.closing.get(cell, -INF) - (_kept_closing[cell] - _shift)) > KEEP_EPSILON:
+			return false
+	return true
+
+
 static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 		flames: Dictionary[Vector2i, float],
 		mines: Dictionary[Vector2i, int] = {},
@@ -376,13 +456,13 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 func _burn_start(cell: Vector2i) -> float:
 	var first := INF
 	for window: Vector2 in _danger.get(cell, _no_windows):
-		first = minf(first, window.x)
+		first = minf(first, maxf(window.x - _shift, 0.0))
 	return first
 
 
 func _burning_now(cell: Vector2i) -> bool:
 	for window: Vector2 in _danger.get(cell, _no_windows):
-		if window.x <= 0.0 and window.y > 0.0:
+		if window.x - _shift <= 0.0 and window.y - _shift > 0.0:
 			return true
 	return false
 
@@ -396,10 +476,12 @@ func _entry_wait(cell: Vector2i, enter: float) -> float:
 	while moved:
 		moved = false
 		for window: Vector2 in windows:
-			if time > window.x - _margin and time < window.y + _margin:
-				if window.y == INF:
+			var start := window.x - _shift
+			var end := window.y - _shift
+			if time > start - _margin and time < end + _margin:
+				if end == INF:
 					return INF
-				time = window.y + _margin
+				time = end + _margin
 				moved = true
 	if time - enter > MAX_WAIT:
 		return INF
@@ -480,11 +562,12 @@ func _lead_time(cell: Vector2i) -> float:
 func _cell_ok(cell: Vector2i, enter: float, leave: float, escaping: bool) -> bool:
 	var windows: PackedVector2Array = _danger.get(cell, _no_windows)
 	for window: Vector2 in windows:
-		if enter >= window.y + _margin:
+		var start := maxf(window.x - _shift, 0.0)
+		if enter >= window.y - _shift + _margin:
 			continue
 		# A cell that only closes later can be crossed before its block lands.
-		var crossable := escaping or window.x >= _closing_time(cell) - 0.001
-		if not crossable or leave == INF or leave > window.x - _margin:
+		var crossable := escaping or start >= _closing_time(cell) - 0.001
+		if not crossable or leave == INF or leave > start - _margin:
 			return false
 	return true
 
@@ -827,6 +910,7 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	mine.owner_id = _snap.me_id
 	mine.drift_left = 0.0
 	var saved := _danger
+	var saved_shift := _shift
 	# Asking again from the same cell in the same update (trap, then plain) reuses the map.
 	if _drop_cell != _cell:
 		var with_mine: Dictionary[Vector2i, BombInfo] = _bombs.duplicate()
@@ -835,6 +919,7 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 				_mine_ranges, _snap.closing)
 		_drop_cell = _cell
 	_danger = _drop_danger
+	_shift = 0.0
 	var had_solid := _solid_bombs.has(_cell)
 	_solid_bombs[_cell] = true
 	var reach := _search(true)
@@ -851,6 +936,7 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 		_bombs.erase(_cell)
 	if not dropped:
 		_danger = saved
+		_shift = saved_shift
 		if not had_solid:
 			_solid_bombs.erase(_cell)
 		return false

@@ -25,7 +25,7 @@ func _free_cells(grid: ArenaGrid) -> Array[Vector2i]:
 	var free: Array[Vector2i] = []
 	for y: int in ArenaGrid.HEIGHT:
 		for x: int in ArenaGrid.WIDTH:
-			if grid.get_cell(Vector2i(x, y)) == ArenaGrid.Cell.FLOOR:
+			if grid.get_cell(Vector2i(x, y)) == ArenaGrid.Cell.FLOOR and not grid.is_water(Vector2i(x, y)):
 				free.append(Vector2i(x, y))
 	return free
 
@@ -62,7 +62,7 @@ func _bench_bots() -> void:
 			snapshot.can_push = true
 			for k: int in 8:
 				var cell := free[(k * 13 + i) % free.size()]
-				snapshot.add_bomb(k, cell, 5, 4.0 - fmod(frame / 60.0 + k * 0.5, 4.0), -9, 0.0)
+				snapshot.add_bomb(k, cell, 5, fmod(8.0 - frame / 60.0 + k * 0.5, 4.0), -9, 0.0)
 			for j: int in BOTS:
 				if j != i:
 					snapshot.add_enemy(-(j + 1), ArenaGrid.cell_to_world(spawns[j]), Vector2i.DOWN)
