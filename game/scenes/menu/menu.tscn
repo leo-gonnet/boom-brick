@@ -80,6 +80,74 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Join game"
 
+[node name="Volumes" type="HBoxContainer" parent="Center/VBox/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="MusicRow" type="HBoxContainer" parent="Center/VBox/Panel/VBox/Volumes"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="MusicLabel" type="Label" parent="Center/VBox/Panel/VBox/Volumes/MusicRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SubtitleLabel"
+text = "Music"
+
+[node name="MusicDown" type="Button" parent="Center/VBox/Panel/VBox/Volumes/MusicRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "-"
+
+[node name="MusicValue" type="Label" parent="Center/VBox/Panel/VBox/Volumes/MusicRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+text = "100"
+horizontal_alignment = 1
+
+[node name="MusicUp" type="Button" parent="Center/VBox/Panel/VBox/Volumes/MusicRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "+"
+
+[node name="SfxRow" type="HBoxContainer" parent="Center/VBox/Panel/VBox/Volumes"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="SfxLabel" type="Label" parent="Center/VBox/Panel/VBox/Volumes/SfxRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SubtitleLabel"
+text = "Sounds"
+
+[node name="SfxDown" type="Button" parent="Center/VBox/Panel/VBox/Volumes/SfxRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "-"
+
+[node name="SfxValue" type="Label" parent="Center/VBox/Panel/VBox/Volumes/SfxRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+text = "100"
+horizontal_alignment = 1
+
+[node name="SfxUp" type="Button" parent="Center/VBox/Panel/VBox/Volumes/SfxRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "+"
+
 [node name="QuitButton" type="Button" parent="Center/VBox/Panel/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 0)

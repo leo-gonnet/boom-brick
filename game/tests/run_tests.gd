@@ -3,6 +3,7 @@ extends SceneTree
 const TestCase := preload("res://tests/test_case.gd")
 const SUITES: Array[String] = [
 	"res://tests/test_arena_grid.gd",
+	"res://tests/test_audio.gd",
 	"res://tests/test_bot_brain.gd",
 	"res://tests/test_bomb_slide.gd",
 	"res://tests/test_conveyor.gd",

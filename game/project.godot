@@ -22,6 +22,7 @@ config/icon="res://icon.svg"
 Settings="*res://autoload/settings.gd"
 Net="*res://autoload/net.gd"
 LanDiscovery="*res://autoload/lan_discovery.gd"
+Audio="*res://autoload/audio.gd"
 
 [debug]
 

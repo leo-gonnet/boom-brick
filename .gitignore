@@ -10,3 +10,6 @@ builds/
 # Design documents live outside the repo
 *.pptx
 *.URL
+
+# Local Python envs
+tools/audio/.venv/

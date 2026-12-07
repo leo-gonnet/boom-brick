@@ -23,6 +23,8 @@ func _ready() -> void:
 	_start_button.pressed.connect(Net.start_match)
 	_start_button.visible = Net.is_host()
 	Net.players_changed.connect(_refresh)
+	Net.player_joined.connect(_on_player_joined)
+	Net.player_left.connect(_on_player_left)
 	if Net.is_host():
 		_subtitle.text = "Your address: %s" % _local_address()
 		_start_button.grab_focus()
@@ -124,6 +126,17 @@ func _make_clickable(row: PanelContainer, slot: int) -> void:
 func _cycle_slot(slot: int) -> void:
 	_focus_slot = slot if get_viewport().gui_get_focus_owner() != null else -1
 	Net.cycle_bot_slot(slot)
+	Audio.play("ui_slot", 0.0)
+
+
+func _on_player_joined(peer_id: int) -> void:
+	if peer_id > 0 and peer_id != Net.my_id():
+		Audio.play("ui_join", 0.0)
+
+
+func _on_player_left(peer_id: int) -> void:
+	if peer_id > 0:
+		Audio.play("ui_leave", 0.0)
 
 
 func _try_auto_start() -> void:
