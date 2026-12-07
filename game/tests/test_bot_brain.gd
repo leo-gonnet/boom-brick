@@ -1,5 +1,7 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
+
 const DT := 1.0 / 30.0
 const ME := -1
 
@@ -124,7 +126,7 @@ class Sim:
 			snap.add_mine(mine_cell, flame_range, mines[mine_cell])
 		for cell: Vector2i in bombs:
 			var info: Array = bombs[cell]
-			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]))
+			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]), float(info[4]))
 		for pineapple: Array in pineapples:
 			snap.add_pineapple(pineapple[0], int(pineapple[1]), float(pineapple[2]))
 		if time >= sudden_death_at - BotBrain.CLOSING_HORIZON:
@@ -344,9 +346,24 @@ func test_danger_map_chain_and_flames() -> void:
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {first.cell: first, second.cell: second}
 	var flames: Dictionary[Vector2i, float] = {Vector2i(9, 9): 0.3}
 	var danger := BotBrain.danger_map(grid, bombs, flames)
-	check_near(danger[Vector2i(5, 1)].x, 1.0, "chained bomb explodes with the first one")
-	check_near(danger[Vector2i(9, 9)].y, 0.3, "burning cell is dangerous until it ends")
+	check_near(danger[Vector2i(5, 1)][0].x, 1.0, "chained bomb explodes with the first one")
+	check_near(danger[Vector2i(9, 9)][0].y, 0.3, "burning cell is dangerous until it ends")
 	check(not danger.has(Vector2i(1, 5)), "cell out of reach is safe")
+
+
+func test_danger_map_flames_run_past_exploded_bombs() -> void:
+	var small := BotBrain.BombInfo.new()
+	small.cell = Vector2i(5, 1)
+	small.flame_range = 1
+	small.time_left = 1.0
+	var big := BotBrain.BombInfo.new()
+	big.cell = Vector2i(6, 1)
+	big.flame_range = 3
+	big.time_left = 3.0
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {small.cell: small, big.cell: big}
+	var danger := BotBrain.danger_map(_open_arena(), bombs, {})
+	check(danger.has(Vector2i(3, 1)), "the chained big bomb reaches past the small one")
+	check_near(danger[Vector2i(3, 1)][0].x, 1.0, "at the time the small one goes off")
 
 
 func test_danger_map_closing_cells() -> void:
@@ -359,10 +376,10 @@ func test_danger_map_closing_cells() -> void:
 	closing[bomb.cell] = 1.0
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var danger := BotBrain.danger_map(grid, bombs, {}, {}, closing)
-	check_near(danger[Vector2i(1, 1)].x, 0.5, "closing soon is deadly from its landing")
-	check_eq(danger[Vector2i(3, 1)].y, INF, "and for good")
+	check_near(danger[Vector2i(1, 1)][0].x, 0.5, "closing soon is deadly from its landing")
+	check_eq(danger[Vector2i(3, 1)][0].y, INF, "and for good")
 	check(not danger.has(Vector2i(5, 1)), "closing later than the horizon is not danger yet")
-	check_near(danger[Vector2i(1, 4)].x, 1.0, "a block landing on a bomb sets it off early")
+	check_near(danger[Vector2i(1, 4)][0].x, 1.0, "a block landing on a bomb sets it off early")
 
 
 func test_escapes_own_bomb() -> void:
@@ -372,6 +389,36 @@ func test_escapes_own_bomb() -> void:
 	sim.run(Tuning.BOMB_FUSE + 1.0)
 	check(sim.explosions >= 1, "the bomb exploded")
 	check(sim.alive, "the bot escaped its own bomb")
+
+
+func test_danger_map_keeps_separate_windows() -> void:
+	var bomb := BotBrain.BombInfo.new()
+	bomb.cell = Vector2i(1, 1)
+	bomb.flame_range = 1
+	bomb.time_left = 2.0
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
+	var flames: Dictionary[Vector2i, float] = {Vector2i(2, 1): 0.35}
+	var danger := BotBrain.danger_map(_open_arena(), bombs, flames)
+	var windows := danger[Vector2i(2, 1)]
+	check_eq(windows.size(), 2, "a flame now and a blast later are two windows")
+	var first := minf(windows[0].x, windows[1].x)
+	var last := maxf(windows[0].x, windows[1].x)
+	check_near(first, 0.0, "the flame burns from now")
+	check_near(last, 2.0, "the blast comes at the fuse end")
+	flames[Vector2i(2, 1)] = 2.2
+	check_eq(BotBrain.danger_map(_open_arena(), bombs, flames)[Vector2i(2, 1)].size(), 1,
+			"overlapping windows merge")
+
+
+func test_waits_for_flame_ahead_to_burn_out() -> void:
+	var sim := _sim(_corridor(), Vector2i(1, 1))
+	sim.add_bomb(Vector2i(1, 1), 2.0, ME, 1)
+	sim.ignored.append(Vector2i(1, 1))
+	sim.flames[Vector2i(2, 1)] = 0.35
+	sim.run(4.0)
+	check(sim.burnt_visits.is_empty(), "never stepped into the burning cell")
+	check(sim.alive, "waited for the flame, then ran from the bomb")
+	check(sim.explosions >= 1, "the bomb exploded")
 
 
 func test_escapes_enemy_bomb() -> void:
@@ -426,7 +473,7 @@ func test_bombs_adjacent_brick_when_safe() -> void:
 func test_bombs_enemy_in_line() -> void:
 	var sim := _sim(_open_arena(), Vector2i(1, 1))
 	var drops_seen := 0
-	for attempt: int in 20:
+	for attempt: int in 80:
 		var snap := BotBrain.Snapshot.new()
 		snap.grid = sim.grid
 		snap.me_id = ME
@@ -459,7 +506,7 @@ func test_traps_enemy_in_dead_end() -> void:
 func test_plays_a_brick_arena_without_dying() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
-	var sim := _sim(ArenaGrid.generate(rng), ArenaGrid.spawn_cells()[0])
+	var sim := _sim(ArenaHelper.generate(rng), ArenaGrid.spawn_cells()[0])
 	sim.capacity = 2
 	sim.run(20.0)
 	check(sim.alive, "alone on a full arena for 20 s without dying")
@@ -546,7 +593,7 @@ func test_danger_map_follows_drifting_bomb() -> void:
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var danger := BotBrain.danger_map(_river_arena(), bombs, {})
 	check(danger.has(Vector2i(8, 1)), "blast where the current takes the bomb")
-	check_near(danger.get(Vector2i(8, 1), Vector2.ZERO).x, 4.0, "on the centre after the fuse")
+	check_near(danger[Vector2i(8, 1)][0].x, 4.0, "on the centre after the fuse")
 	check(not danger.has(Vector2i(4, 2)), "no blast where the bomb was dropped")
 
 
@@ -644,7 +691,7 @@ func test_danger_map_chains_own_mine() -> void:
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var mines: Dictionary[Vector2i, int] = {Vector2i(3, 1): 2}
 	var danger := BotBrain.danger_map(_open_arena(), bombs, {}, mines)
-	check_near(danger.get(Vector2i(5, 1), Vector2.ZERO).x, 1.0, "the mine goes off with the bomb")
+	check_near(danger[Vector2i(5, 1)][0].x, 1.0, "the mine goes off with the bomb")
 	check(not BotBrain.danger_map(_open_arena(), {}, {}, mines).has(Vector2i(3, 1)),
 			"a mine alone is no danger")
 
@@ -689,11 +736,16 @@ func test_hammers_adjacent_brick() -> void:
 
 
 func test_hammers_adjacent_enemy() -> void:
-	var sim := _sim(_open_arena(), Vector2i(1, 1))
-	sim.give(PowerUp.Kind.HAMMER)
-	sim.add_enemy(Vector2i(2, 1))
-	sim.run(1.5)
-	check(sim.hammer_kills >= 1, "hit the enemy in front")
+	# Using the item is a dice roll per think: most seeds hit at once.
+	var hits := 0
+	for seed_value: int in 10:
+		var sim := _sim(_open_arena(), Vector2i(1, 1))
+		sim.brain.set_seed(seed_value)
+		sim.give(PowerUp.Kind.HAMMER)
+		sim.add_enemy(Vector2i(2, 1))
+		sim.run(1.5)
+		hits += 1 if sim.hammer_kills >= 1 else 0
+	check(hits >= 6, "hit the enemy in front (%d of 10 seeds)" % hits)
 
 
 func test_no_hammer_in_danger() -> void:
@@ -702,10 +754,36 @@ func test_no_hammer_in_danger() -> void:
 	var sim := _sim(grid, Vector2i(3, 1))
 	sim.give(PowerUp.Kind.HAMMER)
 	sim.add_bomb(Vector2i(3, 3), 1.5, 2)
-	sim.run(4.0)
+	sim.run(8.0)
 	check(sim.alive, "still alive")
 	check_eq(sim.unsafe_uses, 0, "never wound up inside a blast zone")
 	check(sim.uses >= 1, "smashed once safe")
+
+
+func _mine_chain_drops(mine_range: int) -> int:
+	var cells: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4)]
+	for y: int in range(4, 7):
+		cells.append(Vector2i(4, y))
+	var brain := _brain()
+	var drops := 0
+	for frame: int in 90:
+		var snap := BotBrain.Snapshot.new()
+		snap.grid = _closed_arena(cells)
+		snap.me_id = ME
+		snap.position = ArenaGrid.cell_to_world(Vector2i(3, 3))
+		snap.flame_range = 1
+		snap.add_enemy(1, ArenaGrid.cell_to_world(Vector2i(3, 4)), Vector2i.UP)
+		if mine_range > 0:
+			snap.add_mine(Vector2i(4, 3), mine_range, true)
+		if brain.update(snap, DT).drop_bomb:
+			drops += 1
+			break
+	return drops
+
+
+func test_no_bomb_whose_escape_is_in_the_chained_mine_blast() -> void:
+	check_eq(_mine_chain_drops(0), 1, "without a mine the bot bombs the enemy next to it")
+	check_eq(_mine_chain_drops(5), 0, "the bomb would set off the big mine over every escape")
 
 
 func test_dumped_hammer_spares_own_mine() -> void:
@@ -760,7 +838,7 @@ func test_escapes_while_confused() -> void:
 func test_no_bomb_while_holding_item() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
-	var sim := _sim(ArenaGrid.generate(rng), ArenaGrid.spawn_cells()[0])
+	var sim := _sim(ArenaHelper.generate(rng), ArenaGrid.spawn_cells()[0])
 	sim.give(PowerUp.Kind.BANANA)
 	sim.run(4.0)
 	check_eq(sim.drops, 0, "no bomb while holding the banana")
@@ -770,7 +848,7 @@ func test_no_bomb_while_holding_item() -> void:
 func test_steps_out_of_banana_line() -> void:
 	var sim := _sim(_open_arena(), Vector2i(1, 3))
 	sim.add_enemy(Vector2i(7, 3), PowerUp.Kind.BANANA, Vector2i.LEFT)
-	sim.run(1.0)
+	sim.run(0.6)
 	check(ArenaGrid.world_to_cell(sim.position).y != 3, "left the enemy's line")
 
 

@@ -92,6 +92,18 @@ func test_chain_reaction() -> void:
 	check_eq(_piece(result, Vector2i(5, 7)), Explosion.Piece.END, "end of third bomb")
 
 
+func test_big_bomb_chained_by_small_bomb_reaches_full_range() -> void:
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 1, Vector2i(6, 5): 3}
+	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(5, 5)]))
+	check_eq(result.exploded_bombs.size(), 2, "the small bomb set off the big one")
+	check(result.has_flame(Vector2i(3, 5)), "the big bomb's arm runs on past the exploded small bomb")
+	check(result.has_flame(Vector2i(9, 5)), "and the other way")
+	var both := Explosion.compute(_border_only(), bombs, _cells([Vector2i(6, 5), Vector2i(5, 5)]))
+	check_eq(both.flames.keys().size(), result.flames.size(), "same flames whatever the trigger order")
+	for cell: Vector2i in result.flames:
+		check(both.has_flame(cell), "flame %s in both orders" % cell)
+
+
 func test_each_bomb_once() -> void:
 	var bombs: Dictionary[Vector2i, int] = {Vector2i(3, 5): 3, Vector2i(5, 5): 3}
 	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(3, 5), Vector2i(5, 5)]))

@@ -29,65 +29,75 @@ class Flame:
 class Result:
 	extends RefCounted
 	var flames: Dictionary[Vector2i, Explosion.Flame] = {}
+	## Link bits of every burning cell; always filled (flames only on request).
+	var links: Dictionary[Vector2i, int] = {}
 	var exploded_bombs: Array[Vector2i] = []
 	var destroyed_bricks: Array[Vector2i] = []
 	var hit_trees: Array[Vector2i] = []
 	var destroyed_power_ups: Array[Vector2i] = []
 
 	func has_flame(cell: Vector2i) -> bool:
-		return flames.has(cell)
+		return links.has(cell)
 
 
 static func compute(
 		grid: ArenaGrid,
 		bombs: Dictionary[Vector2i, int],
 		triggered: Array[Vector2i],
-		power_ups: Array[Vector2i] = []
+		power_ups: Array[Vector2i] = [],
+		with_flames := true
 ) -> Result:
 	var result := Result.new()
-	var links: Dictionary[Vector2i, int] = {}
+	var links := result.links
 	var exploded: Dictionary[Vector2i, bool] = {}
 	var blocks_hit: Dictionary[Vector2i, bool] = {}
-	var queue: Array[Vector2i] = []
-	queue.assign(triggered)
 
-	var head := 0
-	while head < queue.size():
-		var origin := queue[head]
-		head += 1
-		if exploded.has(origin) or not bombs.has(origin):
-			continue
-		exploded[origin] = true
-		result.exploded_bombs.append(origin)
-		if not links.has(origin):
-			links[origin] = 0
+	# The chain goes in waves, so that the result does not depend on the order of the
+	# bombs: an arm stops at a bomb that has not gone off yet (it joins the next wave)
+	# and runs on over bombs that already did, this wave included.
+	var wave: Array[Vector2i] = []
+	for origin: Vector2i in triggered:
+		if bombs.has(origin) and not exploded.has(origin):
+			exploded[origin] = true
+			wave.append(origin)
+	while not wave.is_empty():
+		var next_wave: Array[Vector2i] = []
+		var queued: Dictionary[Vector2i, bool] = {}
+		for origin: Vector2i in wave:
+			result.exploded_bombs.append(origin)
+			if not links.has(origin):
+				links[origin] = 0
+			var reach: int = bombs[origin]
+			for direction: Vector2i in DIRECTIONS:
+				var previous := origin
+				for step: int in range(1, reach + 1):
+					var cell := origin + direction * step
+					var kind := grid.get_cell(cell)
+					if kind != ArenaGrid.Cell.FLOOR:
+						if not blocks_hit.has(cell):
+							blocks_hit[cell] = true
+							if kind == ArenaGrid.Cell.BRICK:
+								result.destroyed_bricks.append(cell)
+							elif kind == ArenaGrid.Cell.TREE:
+								result.hit_trees.append(cell)
+						break
+					_add_link(links, previous, direction)
+					_add_link(links, cell, -direction)
+					previous = cell
+					if bombs.has(cell) and not exploded.has(cell):
+						if not queued.has(cell):
+							queued[cell] = true
+							next_wave.append(cell)
+						break
+		for cell: Vector2i in next_wave:
+			exploded[cell] = true
+		wave = next_wave
 
-		var reach: int = bombs[origin]
-		for direction: Vector2i in DIRECTIONS:
-			var previous := origin
-			for step: int in range(1, reach + 1):
-				var cell := origin + direction * step
-				var kind := grid.get_cell(cell)
-				if kind != ArenaGrid.Cell.FLOOR:
-					if not blocks_hit.has(cell):
-						blocks_hit[cell] = true
-						if kind == ArenaGrid.Cell.BRICK:
-							result.destroyed_bricks.append(cell)
-						elif kind == ArenaGrid.Cell.TREE:
-							result.hit_trees.append(cell)
-					break
-				_add_link(links, previous, direction)
-				_add_link(links, cell, -direction)
-				previous = cell
-				if bombs.has(cell):
-					if not exploded.has(cell):
-						queue.append(cell)
-					break
-
-	for cell: Vector2i in links:
-		var flame := Flame.new()
-		flame.links = links[cell]
-		result.flames[cell] = flame
+	if with_flames:
+		for cell: Vector2i in links:
+			var flame := Flame.new()
+			flame.links = links[cell]
+			result.flames[cell] = flame
 	for cell: Vector2i in power_ups:
 		if links.has(cell) and not result.destroyed_power_ups.has(cell):
 			result.destroyed_power_ups.append(cell)

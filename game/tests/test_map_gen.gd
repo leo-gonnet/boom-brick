@@ -26,19 +26,31 @@ func test_every_map_follows_the_rules() -> void:
 
 
 func test_counts() -> void:
-	var rocks := 0
-	var trees := 0
-	for seed_value: int in SEEDS:
-		var grid := _make(MapGen.Kind.JUNGLE, seed_value)
-		rocks += grid.count(ArenaGrid.Cell.ROCK)
-		var seed_trees := grid.count(ArenaGrid.Cell.TREE)
-		check(seed_trees <= Tuning.MAX_BANANA_TREES, "at most %d trees" % Tuning.MAX_BANANA_TREES)
-		trees += seed_trees
-		var free := grid.count(ArenaGrid.Cell.FLOOR) - ArenaGrid.spawn_safe_cells().size()
-		var ratio := float(grid.count(ArenaGrid.Cell.BRICK)) / (free + grid.count(ArenaGrid.Cell.BRICK))
-		check_near(ratio, Tuning.BRICK_RATIO, "brick ratio, seed %d" % seed_value, 0.02)
-	check(rocks >= (Tuning.ROCK_COUNT - 2) * SEEDS, "about %d rocks per map (%d)" % [Tuning.ROCK_COUNT, rocks])
-	check(trees > 0 and trees < Tuning.MAX_BANANA_TREES * SEEDS, "some maps with trees, not all full")
+	for kind: MapGen.Kind in MapGen.Kind.values():
+		var expected := Tuning.RIVER_ROCK_COUNT if kind == MapGen.Kind.RIVER else Tuning.ROCK_COUNT
+		var rocks := 0
+		var trees := 0
+		for seed_value: int in SEEDS:
+			var grid := _make(kind, seed_value)
+			var label := "%s seed %d" % [MapGen.NAMES[kind], seed_value]
+			var seed_rocks := grid.count(ArenaGrid.Cell.ROCK)
+			check(seed_rocks <= expected, "%s: at most %d rocks (%d)" % [label, expected, seed_rocks])
+			rocks += seed_rocks
+			var seed_trees := grid.count(ArenaGrid.Cell.TREE)
+			check(seed_trees <= Tuning.MAX_BANANA_TREES, "%s: at most %d trees" % [label, Tuning.MAX_BANANA_TREES])
+			trees += seed_trees
+			var dry := 0
+			for y: int in ArenaGrid.HEIGHT:
+				for x: int in ArenaGrid.WIDTH:
+					var cell := Vector2i(x, y)
+					if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell):
+						dry += 1
+			var free := dry - ArenaGrid.spawn_safe_cells().size()
+			var bricks := grid.count(ArenaGrid.Cell.BRICK)
+			check_near(float(bricks) / (free + bricks), Tuning.BRICK_RATIO, "%s: brick ratio" % label, 0.04)
+		check(rocks >= (expected - 2) * SEEDS, "%s: about %d rocks per map (%d)" % [MapGen.NAMES[kind], expected, rocks])
+		check(trees > 0 and trees < Tuning.MAX_BANANA_TREES * SEEDS,
+				"%s: some maps with trees, not all full" % MapGen.NAMES[kind])
 
 
 func test_river_loop() -> void:

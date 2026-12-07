@@ -1,10 +1,12 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
+
 
 func _make(seed_value: int) -> ArenaGrid:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	return ArenaGrid.generate(rng)
+	return ArenaHelper.generate(rng)
 
 
 func test_border_is_wall() -> void:
@@ -45,8 +47,8 @@ func test_brick_ratio() -> void:
 	for seed_value: int in 10:
 		check_eq(_make(seed_value).count(ArenaGrid.Cell.BRICK), 47, "brick count, seed %d" % seed_value)
 	var rng := RandomNumberGenerator.new()
-	check_eq(ArenaGrid.generate(rng, 0.0).count(ArenaGrid.Cell.BRICK), 0, "ratio 0")
-	check_eq(ArenaGrid.generate(rng, 1.0).count(ArenaGrid.Cell.BRICK), 67, "ratio 1")
+	check_eq(ArenaHelper.generate(rng, 0.0).count(ArenaGrid.Cell.BRICK), 0, "ratio 0")
+	check_eq(ArenaHelper.generate(rng, 1.0).count(ArenaGrid.Cell.BRICK), 67, "ratio 1")
 
 
 func test_same_seed_same_grid() -> void:

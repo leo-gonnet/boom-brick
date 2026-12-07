@@ -1,5 +1,7 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
+
 const CELL := ArenaGrid.CELL_SIZE
 
 var _grid: ArenaGrid
@@ -8,7 +10,7 @@ var _solid: Callable
 
 
 func _init() -> void:
-	_grid = ArenaGrid.generate(RandomNumberGenerator.new(), 0.0)
+	_grid = ArenaHelper.generate(RandomNumberGenerator.new(), 0.0)
 	_solid = Movement.solid_check(_grid, _bombs)
 
 
@@ -72,7 +74,7 @@ func test_no_tunnelling() -> void:
 	var start := ArenaGrid.cell_to_world(Vector2i(1, 1))
 	var end := Movement.move(start, Vector2i.RIGHT, 100000.0, _solid)
 	check_near(end.x, (ArenaGrid.WIDTH - 1) * CELL - Movement.RADIUS, "stops at the far border", 0.01)
-	var grid := ArenaGrid.generate(RandomNumberGenerator.new(), 0.0)
+	var grid := ArenaHelper.generate(RandomNumberGenerator.new(), 0.0)
 	grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.BRICK)
 	var solid := Movement.solid_check(grid, {})
 	end = Movement.move(start, Vector2i.RIGHT, 5000.0, solid)
