@@ -61,6 +61,8 @@ var _held: Array[StringName] = []
 var _send_cooldown := 0.0
 var _brains: Dictionary[int, BotBrain] = {}
 var _bot_send_cooldown := 0.0
+var _shared: BotBrain.Snapshot
+var _shared_frame := -1
 var _round_time := 0.0
 var _go_ms := 0.0
 var _host_go_ms := 0.0
@@ -1180,9 +1182,16 @@ func _turn_player(peer_id: int, direction: Vector2i) -> void:
 
 
 func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
+	var shared := _shared_snapshot()
 	var snap := BotBrain.Snapshot.new()
 	var stats := _stats_of(peer_id)
-	snap.grid = _arena.grid
+	snap.grid = shared.grid
+	snap.bombs = shared.bombs
+	snap.flames = shared.flames
+	snap.power_ups = shared.power_ups
+	snap.pineapples = shared.pineapples
+	snap.closing = shared.closing
+	snap.hurry = shared.hurry
 	snap.me_id = peer_id
 	snap.position = _players[peer_id].position
 	snap.speed = stats.speed()
@@ -1193,6 +1202,31 @@ func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
 	snap.item_uses = stats.item_uses
 	snap.confused = stats.is_confused()
 	snap.frozen_left = _pilots[peer_id].busy if _pilots.has(peer_id) else 0.0
+	for other_id: int in _players:
+		var other := _players[other_id]
+		if other_id != peer_id and other.alive:
+			snap.add_enemy(other_id, other.latest_position, _direction_of(other.facing),
+					_stats_of(other_id).item)
+	var my_cell := ArenaGrid.world_to_cell(snap.position)
+	if Net.is_host():
+		for mine: Items.Mine in _mines.values():
+			if mine.owner_id == peer_id:
+				snap.add_mine(mine.cell, mine.flame_range, mine.armed)
+	elif peer_id == Net.my_id():
+		for marker: Sprite2D in _mine_markers.values():
+			var cell := ArenaGrid.world_to_cell(marker.position)
+			snap.add_mine(cell, stats.flame_range, cell != my_cell)
+	return snap
+
+
+# The part of a snapshot every bot sees alike, built once per physics frame. The brain only reads it.
+func _shared_snapshot() -> BotBrain.Snapshot:
+	var frame := Engine.get_physics_frames()
+	if _shared != null and _shared_frame == frame:
+		return _shared
+	_shared_frame = frame
+	var snap := BotBrain.Snapshot.new()
+	snap.grid = _arena.grid
 	snap.flames = _flames.duplicate()
 	for cell: Vector2i in _power_ups:
 		snap.power_ups[cell] = _power_ups[cell].kind
@@ -1204,26 +1238,13 @@ func _brain_snapshot(peer_id: int) -> BotBrain.Snapshot:
 		if bomb.drifting:
 			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / Conveyor.SPEED_PIXELS
 		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id, drift_left)
-	for other_id: int in _players:
-		var other := _players[other_id]
-		if other_id != peer_id and other.alive:
-			snap.add_enemy(other_id, other.latest_position, _direction_of(other.facing),
-					_stats_of(other_id).item)
 	for pineapple: Items.Pineapple in _pineapples.values():
 		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left)
 	if _round_time >= _sudden_death_at - BotBrain.CLOSING_HORIZON:
 		snap.hurry = _round_time >= _sudden_death_at
 		for index: int in range(_closed, _closing_order.size()):
 			snap.closing[_closing_order[index]] = SuddenDeath.land_time(index, _sudden_death_at) - _round_time
-	var my_cell := ArenaGrid.world_to_cell(snap.position)
-	if Net.is_host():
-		for mine: Items.Mine in _mines.values():
-			if mine.owner_id == peer_id:
-				snap.add_mine(mine.cell, mine.flame_range, mine.armed)
-	elif peer_id == Net.my_id():
-		for marker: Sprite2D in _mine_markers.values():
-			var cell := ArenaGrid.world_to_cell(marker.position)
-			snap.add_mine(cell, stats.flame_range, cell != my_cell)
+	_shared = snap
 	return snap
 
 
@@ -1554,6 +1575,7 @@ func _clear_round() -> void:
 	_item_actions.clear()
 	_pilots.clear()
 	_brains.clear()
+	_shared = null
 	_held.clear()
 	_round_time = 0.0
 	_closed = 0
