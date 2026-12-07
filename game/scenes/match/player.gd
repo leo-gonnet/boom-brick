@@ -336,6 +336,21 @@ func _apply_facing(value: int) -> void:
 		mark_walking()
 
 
+static func facing_of(direction: Vector2i) -> Facing:
+	match direction:
+		Vector2i.UP:
+			return Facing.UP
+		Vector2i.LEFT:
+			return Facing.LEFT
+		Vector2i.RIGHT:
+			return Facing.RIGHT
+	return Facing.DOWN
+
+
+static func direction_of(facing_value: Facing) -> Vector2i:
+	return DIRECTIONS[facing_value]
+
+
 static func _make_skate() -> Node2D:
 	if ResourceLoader.exists(SKATE_PATH):
 		var sprite := Sprite2D.new()

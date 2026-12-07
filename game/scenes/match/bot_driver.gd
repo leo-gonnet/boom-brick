@@ -1,0 +1,135 @@
+class_name BotDriver
+extends RefCounted
+## Runs the bot brains: the host's bots, and the local player with --bot.
+
+var _match: Match
+var _state: MatchState
+var _brains: Dictionary[int, BotBrain] = {}
+var _send_cooldown := 0.0
+var _shared: BotBrain.Snapshot
+var _shared_frame := -1
+
+
+func _init(match_node: Match, state: MatchState) -> void:
+	_match = match_node
+	_state = state
+
+
+func add_brain(peer_id: int, brain: BotBrain) -> void:
+	_brains[peer_id] = brain
+
+
+func has_brain(peer_id: int) -> bool:
+	return _brains.has(peer_id)
+
+
+func clear() -> void:
+	_brains.clear()
+	_shared = null
+
+
+func drive_bots(delta: float) -> void:
+	for peer_id: int in _brains:
+		var player: Player = _state.players.get(peer_id)
+		if peer_id != Net.my_id() and player != null and player.alive:
+			drive(peer_id, delta)
+
+
+func drive(peer_id: int, delta: float) -> void:
+	var intent := _brains[peer_id].update(_snapshot(peer_id), delta)
+	if intent.direction != Vector2i.ZERO:
+		_match._drive_player_straight(peer_id, intent.direction, intent.max_distance, delta)
+	else:
+		_state.pilots[peer_id].push_cooldown -= delta
+	if intent.use_item:
+		_match._turn_player(peer_id, intent.face)
+		_match._use_item_for(peer_id)
+	elif intent.drop_bomb and not _state.stats_of(peer_id).has_item():
+		_match._request_bomb_for(peer_id)
+	if intent.push_direction != Vector2i.ZERO:
+		_match._request_push_for(peer_id, intent.push_direction)
+
+
+func _snapshot(peer_id: int) -> BotBrain.Snapshot:
+	var shared := _shared_snapshot()
+	var snap := BotBrain.Snapshot.new()
+	var stats := _state.stats_of(peer_id)
+	snap.grid = shared.grid
+	snap.bombs = shared.bombs
+	snap.flames = shared.flames
+	snap.power_ups = shared.power_ups
+	snap.pineapples = shared.pineapples
+	snap.closing = shared.closing
+	snap.hurry = shared.hurry
+	snap.me_id = peer_id
+	snap.position = _state.players[peer_id].position
+	snap.speed = stats.speed()
+	snap.bombs_left = stats.bomb_capacity - _state.count_bombs(peer_id)
+	snap.flame_range = stats.flame_range
+	snap.can_push = stats.glove
+	snap.item = stats.item
+	snap.item_uses = stats.item_uses
+	snap.confused = stats.is_confused()
+	snap.frozen_left = _state.pilots[peer_id].busy if _state.pilots.has(peer_id) else 0.0
+	for other_id: int in _state.players:
+		var other := _state.players[other_id]
+		if other_id != peer_id and other.alive:
+			snap.add_enemy(other_id, other.latest_position, Player.direction_of(other.facing),
+					_state.stats_of(other_id).item)
+	var my_cell := ArenaGrid.world_to_cell(snap.position)
+	if Net.is_host():
+		for mine: Items.Mine in _state.mines.values():
+			if mine.owner_id == peer_id:
+				snap.add_mine(mine.cell, mine.flame_range, mine.armed)
+	elif peer_id == Net.my_id():
+		for marker: Sprite2D in _state.mine_markers.values():
+			var cell := ArenaGrid.world_to_cell(marker.position)
+			snap.add_mine(cell, stats.flame_range, cell != my_cell)
+	return snap
+
+
+# The part of a snapshot every bot sees alike, built once per physics frame. The brain only reads it.
+func _shared_snapshot() -> BotBrain.Snapshot:
+	var frame := Engine.get_physics_frames()
+	if _shared != null and _shared_frame == frame:
+		return _shared
+	_shared_frame = frame
+	var snap := BotBrain.Snapshot.new()
+	snap.grid = _state.arena.grid
+	snap.flames = _state.flames.duplicate()
+	for cell: Vector2i in _state.power_ups:
+		snap.power_ups[cell] = _state.power_ups[cell].kind
+	for bomb: Bomb in _state.bombs.values():
+		# Clients do not count fuses; the bomb's age gives the same value.
+		var left := bomb.fuse_left if Net.is_host() else Bomb.FUSE_TIME - bomb.age()
+		var cell := bomb.slide_end if bomb.sliding else bomb.cell
+		var drift_left := 0.0
+		if bomb.drifting:
+			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / Conveyor.SPEED_PIXELS
+		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id, drift_left)
+	for pineapple: Items.Pineapple in _state.pineapples.values():
+		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left)
+	if _state.round_time >= _state.sudden_death_at - BotBrain.CLOSING_HORIZON:
+		snap.hurry = _state.round_time >= _state.sudden_death_at
+		for index: int in range(_state.closed, _state.closing_order.size()):
+			snap.closing[_state.closing_order[index]] = SuddenDeath.land_time(index, _state.sudden_death_at) - _state.round_time
+	_shared = snap
+	return snap
+
+
+func send_states(delta: float) -> void:
+	_send_cooldown -= delta
+	if _send_cooldown > 0.0:
+		return
+	_send_cooldown = maxf(_send_cooldown + 1.0 / Match.SEND_RATE, 0.0)
+	var ids := PackedInt32Array()
+	var positions := PackedVector2Array()
+	var facings := PackedInt32Array()
+	for peer_id: int in _state.players:
+		var player := _state.players[peer_id]
+		if Net.is_bot(peer_id) and player.alive:
+			ids.append(peer_id)
+			positions.append(player.position)
+			facings.append(player.sync_facing())
+	if not ids.is_empty():
+		_match._rpc_bot_states.rpc(_state.round_number, ids, positions, facings, Time.get_ticks_msec())
