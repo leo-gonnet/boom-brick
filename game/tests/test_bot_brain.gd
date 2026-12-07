@@ -513,6 +513,23 @@ func test_plays_a_brick_arena_without_dying() -> void:
 	check(sim.broken_bricks >= 4, "broke bricks (%d)" % sim.broken_bricks)
 
 
+func test_mine_holder_keeps_fighting() -> void:
+	# Holding a mine at the start must not make the bot bury it where it walls itself in.
+	var fighting := 0
+	for seed_value: int in 8:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value
+		var sim := _sim(MapGen.generate(seed_value % 3 as MapGen.Kind, rng), ArenaGrid.spawn_cells()[0])
+		sim.capacity = 2
+		sim.give(PowerUp.Kind.MINE)
+		sim.run(30.0)
+		check(sim.alive, "seed %d survived with its mine" % seed_value)
+		check(not sim.stepped_on_mine, "seed %d never stepped on its mine" % seed_value)
+		if sim.drops > 0:
+			fighting += 1
+	check(fighting >= 4, "most mine holders still bomb (%d of 8)" % fighting)
+
+
 func test_every_level_constructs() -> void:
 	for level: int in [BotBrain.Level.EASY, BotBrain.Level.NORMAL, BotBrain.Level.HARD]:
 		var brain := BotBrain.new(level)

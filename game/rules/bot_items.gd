@@ -232,23 +232,37 @@ func _can_bury(cell: Vector2i) -> bool:
 	return Items.can_bury(brain._snap.grid, cell, brain._solid_bombs, mines, brain._snap.flames)
 
 
+# After the burial the mine blocks its cell, so the bot is stuck on whichever side it steps
+# to. Some neighbour must lead to plenty of free cells, or to a pocket where a bomb still has
+# an escape that its flames and the chained mine do not reach.
 func _leaves_room(cell: Vector2i) -> bool:
-	var needed := mini(MINE_ROOM, _free_cells().size() - 1)
-	if needed <= 0:
-		return false
-	var seen: Dictionary[Vector2i, bool] = {cell: true}
-	var queue: Array[Vector2i] = [cell]
-	var head := 0
-	while head < queue.size():
-		var current := queue[head]
-		head += 1
-		for direction: Vector2i in BotBrain.DIRECTIONS:
-			var next := current + direction
-			if seen.has(next) or brain._is_blocked(next) or brain._mine_zone.has(next):
-				continue
-			seen[next] = true
-			queue.append(next)
-			if seen.size() > needed:
+	for direction: Vector2i in BotBrain.DIRECTIONS:
+		var first := cell + direction
+		if brain._is_blocked(first) or brain._mine_zone.has(first):
+			continue
+		var seen: Dictionary[Vector2i, bool] = {cell: true, first: true}
+		var queue: Array[Vector2i] = [first]
+		var head := 0
+		while head < queue.size() and queue.size() < MINE_ROOM:
+			var current := queue[head]
+			head += 1
+			for next_direction: Vector2i in BotBrain.DIRECTIONS:
+				var next := current + next_direction
+				if seen.has(next) or brain._is_blocked(next) or brain._mine_zone.has(next):
+					continue
+				seen[next] = true
+				queue.append(next)
+		if queue.size() >= MINE_ROOM or _pocket_has_escape(cell, queue):
+			return true
+	return false
+
+
+func _pocket_has_escape(mine: Vector2i, pocket: Array[Vector2i]) -> bool:
+	var flame_range := brain._snap.flame_range
+	for drop: Vector2i in pocket:
+		var blast := Explosion.compute(brain._snap.grid, {drop: flame_range, mine: flame_range}, [drop], [], false)
+		for safe: Vector2i in pocket:
+			if not blast.has_flame(safe):
 				return true
 	return false
 
