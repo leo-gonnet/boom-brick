@@ -26,6 +26,8 @@ tools/build.sh Linux            # -> builds/linux/boom-brick.x86_64
 tools/build.sh Android debug    # -> builds/android/boom-brick.apk
 ```
 
+Music: `uv run --with numpy python tools/audio/generate_music.py` regenerates `game/assets/music/*.ogg` (needs ffmpeg).
+
 Dev flags (after `--`) are listed in `docs/design-v1.md`. Rules and tuning are in the same file.
 
 ## Conventions
