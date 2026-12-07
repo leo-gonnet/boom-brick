@@ -21,11 +21,12 @@ const PICKUP_PITCH: Dictionary[PowerUp.Kind, float] = {
 	PowerUp.Kind.SKATE: 1.12,
 }
 
+var bot_driver: BotDriver
+var pilot_controller: PilotController
+var bomb_system: BombSystem
+var item_system: ItemSystem
+
 var _state := MatchState.new()
-var bot_driver := BotDriver.new(self, _state)
-var pilot_controller := PilotController.new(self, _state)
-var bomb_system := BombSystem.new(self, _state)
-var item_system := ItemSystem.new(self, _state)
 var _map_kind := MapGen.Kind.JUNGLE
 var _target_score := Tuning.DEFAULT_TARGET_SCORE
 var _scores: Dictionary[int, int] = {}
@@ -46,16 +47,16 @@ var _frame_us := PackedInt64Array()
 @onready var _view: Control = %View
 @onready var _world: Node2D = %World
 @onready var _arena: Arena = %Arena
-@onready var _power_up_layer: Node2D = %PowerUps
-@onready var _mine_layer: Node2D = %Mines
-@onready var _bomb_layer: Node2D = %Bombs
-@onready var _flame_layer: Node2D = %Flames
-@onready var _player_layer: Node2D = %Players
-@onready var _peel_layer: Node2D = %Peels
-@onready var _pineapple_layer: Node2D = %Pineapples
 @onready var _aim: PineappleAim = %Aim
 @onready var _closing: ClosingWalls = %ClosingWalls
 @onready var _hud: Hud = %Hud
+
+
+func _init() -> void:
+	bot_driver = BotDriver.new(self, _state)
+	pilot_controller = PilotController.new(self, _state)
+	bomb_system = BombSystem.new(self, _state)
+	item_system = ItemSystem.new(self, _state)
 
 
 func _ready() -> void:
@@ -65,13 +66,13 @@ func _ready() -> void:
 	Net.player_left.connect(_on_player_left)
 	_state.arena = _arena
 	_state.hud = _hud
-	_state.power_up_layer = _power_up_layer
-	_state.mine_layer = _mine_layer
-	_state.bomb_layer = _bomb_layer
-	_state.flame_layer = _flame_layer
-	_state.player_layer = _player_layer
-	_state.peel_layer = _peel_layer
-	_state.pineapple_layer = _pineapple_layer
+	_state.power_up_layer = %PowerUps
+	_state.mine_layer = %Mines
+	_state.bomb_layer = %Bombs
+	_state.flame_layer = %Flames
+	_state.player_layer = %Players
+	_state.peel_layer = %Peels
+	_state.pineapple_layer = %Pineapples
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
 	_closing.setup(_arena, _state.closing_order)
 	if DevFlags.has("fast-rounds"):
@@ -178,7 +179,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 		var color_index := Net.get_color_index(peer_id)
 		var driven_here := peer_id == Net.my_id() or (Net.is_host() and Net.is_bot(peer_id))
 		var player := PLAYER_SCENE.instantiate() as Player
-		_player_layer.add_child(player)
+		_state.player_layer.add_child(player)
 		player.setup(peer_id, color_index, ArenaGrid.cell_to_world(spawns[color_index % spawns.size()]),
 				driven_here)
 		_state.players[peer_id] = player
@@ -591,7 +592,7 @@ func _host_end_match(winner_id: int) -> void:
 
 func _update_aim() -> void:
 	var me := _state.local_player()
-	if me == null or not me.alive or (not _state.is_live()) \
+	if me == null or not me.alive or not _state.is_live() \
 			or _state.my_stats().item != PowerUp.Kind.PINEAPPLE:
 		_aim.hide()
 		return
@@ -655,8 +656,8 @@ func _on_player_left(peer_id: int) -> void:
 
 
 func _clear_round() -> void:
-	for layer: Node2D in [_power_up_layer, _mine_layer, _bomb_layer, _flame_layer, _player_layer, _peel_layer,
-			_pineapple_layer]:
+	for layer: Node2D in [_state.power_up_layer, _state.mine_layer, _state.bomb_layer, _state.flame_layer,
+			_state.player_layer, _state.peel_layer, _state.pineapple_layer]:
 		for child: Node in layer.get_children():
 			child.queue_free()
 	_state.clear_round()
