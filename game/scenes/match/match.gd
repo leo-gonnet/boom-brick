@@ -31,6 +31,15 @@ const PUSH_REQUEST_INTERVAL := 0.25
 const ITEM_REQUEST_WAIT := 0.3
 const MINE_MARKER_TEXTURE := preload("res://assets/sprites/mine_marker.png")
 const MINE_MARKER_ALPHA := 0.55
+const HURRY_MUSIC_SPEED := 1.12
+const STING_DUCK_TIME := 1.6
+const PICKUP_PITCH: Dictionary[PowerUp.Kind, float] = {
+	PowerUp.Kind.BOMB: 1.0,
+	PowerUp.Kind.FLAME: 1.06,
+	PowerUp.Kind.SPEED: 0.94,
+	PowerUp.Kind.GLOVE: 0.89,
+	PowerUp.Kind.SKATE: 1.12,
+}
 
 var _phase := Phase.WAITING
 var _round := 0
@@ -72,6 +81,7 @@ var _closing_order := SuddenDeath.spiral()
 var _sudden_death_at := INF
 var _closed := 0
 var _hurried := false
+var _last_tick := 0
 
 @onready var _view: Control = $View
 @onready var _world: Node2D = $View/World
@@ -169,6 +179,8 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_sudden_death_at = maxf(round_seconds, 0.0)
 	_closing.reset(_sudden_death_at)
 	_hud.set_timer(_sudden_death_at)
+	Audio.set_music_speed(1.0)
+	Audio.play_music(MapGen.NAMES[_map_kind].to_lower())
 	print("[Match] round %d grid hash=%s map=%s" % [_round, grid_data.hex_encode().md5_text().left(12),
 			MapGen.NAMES[_map_kind]])
 
@@ -212,6 +224,7 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 	_phase = Phase.PLAYING
 	_round_time = _time_since_host(host_time_ms)
 	_hud.show_big_text("GO!", 140, 0.35)
+	Audio.play("countdown_go", 0.0)
 	if Net.is_host():
 		_host_give_dev_item()
 		_host_check_round_end()
@@ -254,6 +267,7 @@ func _rpc_bomb_placed(bomb_id: int, cell: Vector2i, owner_id: int, flame_range: 
 	bomb.setup(bomb_id, cell, owner_id, flame_range)
 	_bombs[cell] = bomb
 	_let_pilots_off(cell)
+	Audio.play("bomb_place", 0.06, _pan_at(bomb.position))
 	if owner_id == Net.my_id() and OS.has_feature("mobile"):
 		Input.vibrate_handheld(BOMB_VIBRATION_MS)
 	if Net.is_host():
@@ -277,6 +291,7 @@ func _rpc_bomb_pushed(bomb_id: int, from: Vector2i, direction: Vector2i, end: Ve
 	for pilot: Pilot in _pilots.values():
 		pilot.ignored.erase(from)
 	bomb.start_slide(direction, end)
+	Audio.play("bomb_kick", 0.06, _pan_at(bomb.position))
 	if Net.is_host():
 		print("[Match] bomb pushed from=%s dir=%s end=%s" % [from, direction, end])
 
@@ -313,6 +328,7 @@ func _rpc_power_up_drift(from: Vector2i, to: Vector2i) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_tree_regrown(cell: Vector2i) -> void:
 	_arena.set_tree(cell, true)
+	Audio.play("tree_ripe", 0.03, _pan_at(ArenaGrid.cell_to_world(cell)))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -326,7 +342,7 @@ func _rpc_bomb_stopped(bomb_id: int, cell: Vector2i) -> void:
 		bomb.slide_end = cell
 	else:
 		_move_bomb_key(bomb, cell)
-		bomb.stop_slide()
+		_land_bomb(bomb)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -340,8 +356,10 @@ func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: P
 		elif _mine_markers.has(bomb_id):
 			_mine_markers[bomb_id].queue_free()
 			_mine_markers.erase(bomb_id)
+	var burned: Array[Vector2i] = []
 	for cell: Vector2i in _unpack_cells(lost_power_ups):
 		if _power_ups.has(cell):
+			burned.append(cell)
 			_power_ups[cell].queue_free()
 			_power_ups.erase(cell)
 	var brick_cells := _unpack_cells(bricks)
@@ -359,6 +377,7 @@ func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: P
 	for index: int in range(0, new_power_ups.size() - 2, 3):
 		_spawn_power_up(Vector2i(new_power_ups[index], new_power_ups[index + 1]),
 				new_power_ups[index + 2] as PowerUp.Kind)
+	_play_explosion(flames, brick_cells, burned, not trees.is_empty())
 	if Net.is_host():
 		print("[Match] explosion bombs=%d flames=%d bricks=%d trees=%d" % [bombs.size(),
 				floori(flames.size() / 3.0), brick_cells.size(), floori(trees.size() / 2.0)])
@@ -368,6 +387,12 @@ func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: P
 func _rpc_power_up_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame_range: int,
 		speed_bonuses: int, glove: bool, skate: bool, item: int, item_uses: int) -> void:
 	if _power_ups.has(cell):
+		var kind := _power_ups[cell].kind
+		var pan := _pan_at(ArenaGrid.cell_to_world(cell))
+		if PowerUp.is_item(kind):
+			Audio.play("item_pickup", 0.03, pan)
+		else:
+			Audio.play("powerup_pickup", 0.02, pan, PICKUP_PITCH.get(kind, 1.0))
 		_power_ups[cell].take()
 		_power_ups.erase(cell)
 	if _stats.has(peer_id):
@@ -386,6 +411,8 @@ func _rpc_power_up_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame
 func _rpc_player_died(peer_id: int) -> void:
 	if not _players.has(peer_id):
 		return
+	if _players[peer_id].alive:
+		Audio.play("player_death", 0.05, _pan_at(_players[peer_id].position))
 	_players[peer_id].die()
 	_stats_of(peer_id).confused_left = 0.0
 	_item_actions.erase(peer_id)
@@ -417,6 +444,8 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 	elif names.size() > 1:
 		text = "%s score!" % " & ".join(names)
 	_hud.show_big_text(text, 52, 0.0, true)
+	Audio.play("round_draw" if names.is_empty() else "match_win" if match_over else "round_win", 0.0)
+	Audio.duck_music(STING_DUCK_TIME)
 	var winner_id := winners[0] if winners.size() == 1 else 0
 	print("[Match] round %d over winner=%d winners=%s scores=%s after %.0f s" % [_round, winner_id,
 			winners, _scores, _round_time])
@@ -438,6 +467,11 @@ func _rpc_item_used(peer_id: int, kind: int, direction: Vector2i, item: int, use
 	if duration <= 0.0 or not _players.has(peer_id) or not _players[peer_id].alive:
 		return
 	_players[peer_id].start_item_action(kind as PowerUp.Kind, direction, duration)
+	var pan := _pan_at(_players[peer_id].position)
+	if kind == PowerUp.Kind.BANANA:
+		Audio.play("banana_eat", 0.06, pan)
+	elif kind == PowerUp.Kind.HAMMER:
+		Audio.play("hammer_windup", 0.04, pan)
 	if _pilots.has(peer_id):
 		_pilots[peer_id].busy = duration
 
@@ -452,6 +486,7 @@ func _rpc_mine_buried(mine_id: int, cell: Vector2i) -> void:
 	marker.modulate.a = MINE_MARKER_ALPHA
 	_mine_layer.add_child(marker)
 	_mine_markers[mine_id] = marker
+	Audio.play("mine_bury", 0.06, _pan_at(marker.position))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -462,6 +497,7 @@ func _rpc_peel_thrown(peel_id: int, owner_id: int, cell: Vector2i, direction: Ve
 	peel.setup(peel_id, owner_id, cell, direction)
 	_peel_layer.add_child(peel)
 	_peels[peel_id] = peel
+	Audio.play("peel_throw", 0.08, _pan_at(ArenaGrid.cell_to_world(cell)))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -474,6 +510,7 @@ func _rpc_peel_ended(peel_id: int, end: Vector2, victim_id: int) -> void:
 	if victim != null and victim.alive:
 		_stats[victim_id].confused_left = Tuning.CONFUSE_TIME
 		victim.set_confused(true)
+		Audio.play("peel_hit", 0.05, _pan_at(victim.position))
 	if Net.is_host():
 		print("[Match] peel ended victim=%d" % victim_id)
 
@@ -496,6 +533,7 @@ func _rpc_pineapple_thrown(pineapple_id: int, owner_id: int, from: Vector2i, lan
 	var flying := FlyingPineapple.new()
 	_pineapple_layer.add_child(flying)
 	flying.setup(start, landing, elapsed)
+	Audio.play("pineapple_throw", 0.06, _pan_at(start))
 	if Net.is_host():
 		print("[Match] pineapple thrown owner=%d from=%s landing=%s" % [owner_id, from, landing])
 
@@ -504,8 +542,11 @@ func _rpc_pineapple_thrown(pineapple_id: int, owner_id: int, from: Vector2i, lan
 func _rpc_hammer_smash(peer_id: int, cell: Vector2i, smash: int, drop: int) -> void:
 	if _players.has(peer_id):
 		_players[peer_id].smash()
+	var pan := _pan_at(ArenaGrid.cell_to_world(cell))
+	Audio.play("hammer_smash", 0.05, pan)
 	match smash:
 		Items.Smash.BREAK_BRICK:
+			Audio.play("brick_break", 0.06, pan)
 			_arena.destroy_brick(cell)
 			_spawn_power_up(cell, drop as PowerUp.Kind)
 		Items.Smash.CLEAR_BLOCK:
@@ -558,10 +599,13 @@ func _time_since_host(host_time_ms: int) -> float:
 
 func _advance_sudden_death() -> void:
 	_hud.set_timer(_sudden_death_at - _round_time)
+	_tick_timer(_sudden_death_at - _round_time)
 	if not _hurried and _round_time >= _sudden_death_at:
 		_hurried = true
 		if _phase == Phase.PLAYING:
 			_hud.show_hurry_up()
+			Audio.play("hurry_up", 0.0)
+			Audio.set_music_speed(HURRY_MUSIC_SPEED)
 		print("[Match] hurry up at %.0f s" % _round_time)
 	while _closed < _closing_order.size() \
 			and _round_time >= SuddenDeath.land_time(_closed, _sudden_death_at):
@@ -581,6 +625,7 @@ func _close_cell(cell: Vector2i) -> void:
 				victims.append(peer_id)
 	_arena.close_cell(cell)
 	_tree_timers.erase(cell)
+	Audio.play("block_land", 0.08, _pan_at(ArenaGrid.cell_to_world(cell)))
 	for peer_id: int in _pilots:
 		var player: Player = _players.get(peer_id)
 		if player == null or not player.alive or victims.has(peer_id):
@@ -1201,12 +1246,12 @@ func _on_bomb_centre(bomb: Bomb, to_explode: Array[Vector2i]) -> bool:
 		to_explode.append(bomb.cell)
 		return false
 	if bomb.cell == bomb.slide_end:
-		bomb.stop_slide()
+		_land_bomb(bomb)
 		return false
 	var next := bomb.cell + bomb.slide_direction
 	if Net.is_host():
 		if _host_slide_blocked(next):
-			bomb.stop_slide()
+			_land_bomb(bomb)
 			_rpc_bomb_stopped.rpc(bomb.id, bomb.cell)
 			return false
 	elif _bombs.has(next) or _arena.grid.is_solid(next):
@@ -1365,10 +1410,43 @@ func _find_bomb(bomb_id: int) -> Bomb:
 func _show_count(value: int) -> void:
 	if _phase == Phase.COUNTDOWN:
 		_hud.show_big_text(str(value), 140)
+		Audio.play("countdown_beep", 0.0)
 
 
 func _show_scoreboard() -> void:
 	_hud.show_scoreboard(Net.get_player_ids(), _scores)
+
+
+func _land_bomb(bomb: Bomb) -> void:
+	bomb.stop_slide()
+	Audio.play("bomb_stop", 0.06, _pan_at(bomb.position))
+
+
+func _play_explosion(flames: PackedInt32Array, bricks: Array[Vector2i], burned: Array[Vector2i],
+		shaken: bool) -> void:
+	if flames.size() >= 3:
+		var total := 0.0
+		for index: int in range(0, flames.size() - 2, 3):
+			total += flames[index]
+		var centre_x := total / floorf(flames.size() / 3.0) + 0.5
+		Audio.play("explosion", 0.07, Audio.pan_for(centre_x / ArenaGrid.WIDTH))
+		if not burned.is_empty():
+			Audio.play("powerup_burn", 0.06, _pan_at(ArenaGrid.cell_to_world(burned[0])))
+	if not bricks.is_empty():
+		Audio.play("brick_break", 0.06, _pan_at(ArenaGrid.cell_to_world(bricks[0])))
+	if shaken:
+		Audio.play("tree_shake", 0.05)
+
+
+func _tick_timer(seconds_left: float) -> void:
+	var whole := ceili(seconds_left)
+	if _phase == Phase.PLAYING and whole > 0 and whole <= Tuning.TIMER_ALERT and whole != _last_tick:
+		Audio.play("timer_tick", 0.0, 0.0, 1.08 if whole <= 3 else 1.0)
+	_last_tick = whole
+
+
+func _pan_at(world_position: Vector2) -> float:
+	return Audio.pan_for(world_position.x / Arena.PIXEL_SIZE.x)
 
 
 func _spawn_power_up(cell: Vector2i, kind: PowerUp.Kind) -> void:
@@ -1440,6 +1518,7 @@ func _clear_round() -> void:
 	_round_time = 0.0
 	_closed = 0
 	_hurried = false
+	_last_tick = 0
 
 
 func _after(seconds: float, callback: Callable) -> void:

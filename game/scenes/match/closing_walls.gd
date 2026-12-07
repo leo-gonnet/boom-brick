@@ -21,6 +21,7 @@ var _order := SuddenDeath.spiral()
 var _start := INF
 var _time := 0.0
 var _settled := 0
+var _whistled := 0
 var _limit := -1
 var _shadow := StyleBoxFlat.new()
 
@@ -45,6 +46,7 @@ func reset(start: float) -> void:
 	_start = start
 	_time = 0.0
 	_settled = 0
+	_whistled = 0
 	_limit = -1
 	set_process(false)
 	queue_redraw()
@@ -60,6 +62,11 @@ func advance(time: float) -> void:
 	_time = time
 	if _time < _start - Tuning.CLOSE_WARNING:
 		return
+	var falling := SuddenDeath.landed_by(_time + FALL_TIME, _start, _count())
+	if _whistled < falling:
+		_whistled = falling
+		var cell := _order[falling - 1]
+		Audio.play("block_whistle", 0.08, Audio.pan_for((cell.x + 0.5) / ArenaGrid.WIDTH))
 	var settled := SuddenDeath.landed_by(_time - SQUASH_TIME, _start, _count())
 	while _settled < settled:
 		_arena.show_stone(_order[_settled])

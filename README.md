@@ -20,6 +20,13 @@ tools/match_smoke_test.sh [clients=2] [target=2]    # full match with bots
 Both smoke tests accept `PORT=N` (game port N, discovery N+1; default 24680).
 The match test also accepts `ITEM=kind` (item given at round start; default banana).
 
+## Assets
+```sh
+python3 tools/art/generate_sprites.py                               # sprites (Pillow)
+uv run --with numpy --with pillow tools/audio/generate_sounds.py    # sound effects + waveform preview
+```
+The sound script needs numpy (Pillow only for `tools/audio/preview_contact.png`). It checks every WAV (peak, RMS, DC, clicks) and exits 1 on a problem. Run `godot --headless --path game --import` afterwards.
+
 ## Build
 ```sh
 tools/build.sh Linux            # -> builds/linux/boom-brick.x86_64

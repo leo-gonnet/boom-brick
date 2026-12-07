@@ -94,16 +94,25 @@ RPCs, client to host (`any_peer`):
 - `_rpc_client_ready`, `_rpc_request_bomb`, `_rpc_request_push`, `_rpc_request_item`
 - `_rpc_position` (unreliable ordered)
 
+## Audio
+- Buses: `Master` (compressor + hard limiter at -1 dB), `Music`, `SFX`; `SFX -0.30` .. `SFX +0.30` panner buses send to `SFX`.
+- `autoload/audio.gd` (`Audio`): `play(name, pitch_jitter, pan, pitch)`; 20 pooled players; per-sound max voices and min interval (`autoload/voice_limiter.gd`), so a chain explosion is one sound. Pan +-0.3 from the arena x. Variants `name_1..4.wav` are picked at random, never twice in a row.
+- Music: `play_music(name)` crossfades 0.6 s; `stop_music()`; `set_music_speed(1.12)` at hurry-up; `duck_music()` halves it under round-end stings. Files `assets/music/{menu,jungle,river,christmas,results}.ogg` (looping); a missing file is skipped silently.
+- Screens: menu, join, lobby play `menu`; each round plays its map track; results play `results`.
+- Volumes: music 70, SFX 85 (0-100, `-`/`+` on the menu, saved in `settings.gd`). Android: muted while the app is paused.
+- Sounds play on every peer in the RPC handlers; the mine bury only for its owner. No fuse loop (the place sound has a short fizz).
+- Sound effects are synthesized by `tools/audio/generate_sounds.py` (WAV, imported as QOA).
+
 ## Code layout
-- `game/autoload/`: `net.gd` (host/join, players), `lan_discovery.gd`, `settings.gd`
+- `game/autoload/`: `net.gd` (host/join, players), `lan_discovery.gd`, `settings.gd`, `audio.gd`, `voice_limiter.gd`
 - `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `bot_brain`)
 - `game/scenes/`: `main` (screen routing), `menu`, `join`, `lobby`, `match`, `results`, `common`
 - `game/tests/`: headless tests, `run_tests.gd`
-- `tools/`: `build.sh`, `net_smoke_test.sh`, `match_smoke_test.sh`, `art/generate_sprites.py`
+- `tools/`: `build.sh`, `net_smoke_test.sh`, `match_smoke_test.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`
 - Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
 `--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=banana|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`
 
 ## Later
-Sounds and music, more weapons, online play, settings screen.
+More weapons, online play, settings screen.

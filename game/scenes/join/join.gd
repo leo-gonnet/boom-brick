@@ -97,6 +97,7 @@ func _join(address: String) -> void:
 	var error := Net.join_game(address, Settings.player_name)
 	if error != OK:
 		_status.text = "Invalid address: %s" % address
+		Audio.play("ui_error", 0.0)
 		return
 	_joining = true
 	_status.text = "Connecting to %s..." % address

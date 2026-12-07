@@ -62,12 +62,18 @@ func show_screen(scene_path: String) -> void:
 	_screen_slot.add_child(_current_screen)
 	_background.visible = scene_path != MATCH
 	DisplayServer.screen_set_keep_on(scene_path == MATCH)
+	Audio.set_music_speed(1.0)
+	if scene_path == RESULTS:
+		Audio.play_music("results")
+	elif scene_path != MATCH:
+		Audio.play_music("menu")
 	print("[Main] screen: %s" % scene_path.get_file().get_basename())
 
 
 func show_message(text: String) -> void:
 	print("[Main] message: %s" % text)
 	_message_label.text = text
+	Audio.play("ui_error", 0.0)
 	_message_layer.show()
 	_message_ok.grab_focus()
 
