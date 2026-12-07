@@ -49,6 +49,13 @@ static func generate(rng: RandomNumberGenerator, brick_ratio := DEFAULT_BRICK_RA
 	return grid
 
 
+func duplicate() -> ArenaGrid:
+	var copy := ArenaGrid.new()
+	copy._cells = _cells.duplicate()
+	copy._flows = _flows.duplicate()
+	return copy
+
+
 static func from_array(data: PackedByteArray) -> ArenaGrid:
 	var size := WIDTH * HEIGHT
 	if data.size() != 2 * size:

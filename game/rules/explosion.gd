@@ -29,23 +29,26 @@ class Flame:
 class Result:
 	extends RefCounted
 	var flames: Dictionary[Vector2i, Explosion.Flame] = {}
+	## Link bits of every burning cell; always filled (flames only on request).
+	var links: Dictionary[Vector2i, int] = {}
 	var exploded_bombs: Array[Vector2i] = []
 	var destroyed_bricks: Array[Vector2i] = []
 	var hit_trees: Array[Vector2i] = []
 	var destroyed_power_ups: Array[Vector2i] = []
 
 	func has_flame(cell: Vector2i) -> bool:
-		return flames.has(cell)
+		return links.has(cell)
 
 
 static func compute(
 		grid: ArenaGrid,
 		bombs: Dictionary[Vector2i, int],
 		triggered: Array[Vector2i],
-		power_ups: Array[Vector2i] = []
+		power_ups: Array[Vector2i] = [],
+		with_flames := true
 ) -> Result:
 	var result := Result.new()
-	var links: Dictionary[Vector2i, int] = {}
+	var links := result.links
 	var exploded: Dictionary[Vector2i, bool] = {}
 	var blocks_hit: Dictionary[Vector2i, bool] = {}
 
@@ -90,10 +93,11 @@ static func compute(
 			exploded[cell] = true
 		wave = next_wave
 
-	for cell: Vector2i in links:
-		var flame := Flame.new()
-		flame.links = links[cell]
-		result.flames[cell] = flame
+	if with_flames:
+		for cell: Vector2i in links:
+			var flame := Flame.new()
+			flame.links = links[cell]
+			result.flames[cell] = flame
 	for cell: Vector2i in power_ups:
 		if links.has(cell) and not result.destroyed_power_ups.has(cell):
 			result.destroyed_power_ups.append(cell)

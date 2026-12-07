@@ -233,6 +233,12 @@ class Intent:
 	var face := Vector2i.ZERO
 
 
+class Route:
+	extends RefCounted
+	var cells: Array[Vector2i] = []
+	var arrivals := PackedFloat32Array()
+
+
 class Reach:
 	extends RefCounted
 	var parents: Dictionary[Vector2i, Vector2i] = {}
@@ -273,6 +279,8 @@ var _item_held := 0.0
 var _dodge_wait := 0.0
 var _goal_follows_enemy := false
 var _holding := false
+var _drop_cell := NO_CELL
+var _drop_danger: Dictionary[Vector2i, PackedVector2Array] = {}
 var _no_windows := PackedVector2Array()
 
 var _snap: Snapshot
@@ -309,6 +317,7 @@ func goal() -> Goal:
 func update(snapshot: Snapshot, delta: float) -> Intent:
 	_snap = snapshot
 	_delta = delta
+	_drop_cell = NO_CELL
 	_margin = _profile.safety_margin
 	_cell = ArenaGrid.world_to_cell(snapshot.position)
 	_speed_px = maxf(snapshot.speed, 0.1) * ArenaGrid.CELL_SIZE
@@ -468,19 +477,30 @@ static func pineapple_info(cell: Vector2i, pineapple_range: int, time_left: floa
 
 func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 		extra: BombInfo = null) -> Dictionary[Vector2i, BombInfo]:
+	if _snap.pineapples.is_empty() and extra == null:
+		return bombs
 	var result := bombs.duplicate()
 	var flying := _snap.pineapples.duplicate()
 	if extra != null:
 		flying.append(extra)
 	for pineapple: BombInfo in flying:
 		var old: BombInfo = result.get(pineapple.cell)
-		if old == null or pineapple.time_left < old.time_left:
-			var merged := pineapple_info(pineapple.cell, pineapple.flame_range, pineapple.time_left)
-			if old != null:
-				merged.flame_range = maxi(merged.flame_range, old.flame_range)
+		var merged := pineapple_info(pineapple.cell, pineapple.flame_range, pineapple.time_left)
+		if old == null:
 			result[pineapple.cell] = merged
-		else:
-			old.flame_range = maxi(old.flame_range, pineapple.flame_range)
+		elif pineapple.time_left < old.time_left:
+			merged.flame_range = maxi(merged.flame_range, old.flame_range)
+			result[pineapple.cell] = merged
+		elif pineapple.flame_range > old.flame_range:
+			# Never write to the shared BombInfo.
+			var wider := BombInfo.new()
+			wider.id = old.id
+			wider.cell = old.cell
+			wider.flame_range = pineapple.flame_range
+			wider.time_left = old.time_left
+			wider.owner_id = old.owner_id
+			wider.drift_left = old.drift_left
+			result[pineapple.cell] = wider
 	return result
 
 
@@ -496,27 +516,36 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 			_add_window(danger, cell, maxf(closing[cell], 0.0), INF)
 	if bombs.is_empty():
 		return danger
-	var field := ArenaGrid.from_array(grid.to_array())
-	var routes: Dictionary[Vector2i, Array] = {}
-	var times: Dictionary[Vector2i, PackedFloat32Array] = {}
+	# The arena is copied only when a blast breaks a brick.
+	var field := grid
+	var routes: Dictionary[Vector2i, Route] = {}
 	var blow_at: Dictionary[Vector2i, float] = {}
-	var live_mines := mines.duplicate()
+	var live_mines := mines.duplicate() if not mines.is_empty() else mines
+	var current: Array[Vector2i] = [NO_CELL]
+	var is_taken := func(cell: Vector2i) -> bool: return cell != current[0] and bombs.has(cell)
 	for key: Vector2i in bombs:
 		var bomb := bombs[key]
-		var cells: Array[Vector2i] = [key]
-		var arrivals := PackedFloat32Array([maxf(bomb.drift_left, 0.0)])
-		var is_taken := func(cell: Vector2i) -> bool: return cell != key and bombs.has(cell)
-		while arrivals[arrivals.size() - 1] < bomb.time_left and cells.size() < 64:
-			var next := Conveyor.next_cell(grid, cells.back(), is_taken)
-			if next == cells.back():
-				break
-			cells.append(next)
-			arrivals.append(arrivals[arrivals.size() - 1] + 1.0 / Conveyor.SPEED)
-		routes[key] = cells
-		times[key] = arrivals
-		blow_at[key] = maxf(arrivals[arrivals.size() - 1], maxf(bomb.time_left, 0.0))
+		var arrival := maxf(bomb.drift_left, 0.0)
+		var at := key
+		# Only a bomb on water travels.
+		if grid.flow(key) != Vector2i.ZERO:
+			var route := Route.new()
+			route.cells.append(key)
+			route.arrivals.append(arrival)
+			current[0] = key
+			while arrival < bomb.time_left and route.cells.size() < 64:
+				var next := Conveyor.next_cell(grid, route.cells.back(), is_taken)
+				if next == route.cells.back():
+					break
+				route.cells.append(next)
+				arrival += 1.0 / Conveyor.SPEED
+				route.arrivals.append(arrival)
+			routes[key] = route
+			at = route.cells.back()
+		blow_at[key] = maxf(arrival, maxf(bomb.time_left, 0.0))
 		# A block landing on a bomb sets it off.
-		blow_at[key] = minf(blow_at[key], maxf(closing.get(cells.back(), INF), 0.0))
+		if not closing.is_empty():
+			blow_at[key] = minf(blow_at[key], maxf(closing.get(at, INF), 0.0))
 	while not blow_at.is_empty():
 		var first := NO_CELL
 		for key: Vector2i in blow_at:
@@ -526,32 +555,38 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 		var ranges: Dictionary[Vector2i, int] = {}
 		var keys: Dictionary[Vector2i, Vector2i] = {}
 		for key: Vector2i in blow_at:
-			var at := _route_cell(routes[key], times[key], start)
+			var at := _route_cell(routes, key, start)
 			if key == first or not ranges.has(at):
 				ranges[at] = bombs[key].flame_range
 				keys[at] = key
 		for cell: Vector2i in live_mines:
 			if not ranges.has(cell):
 				ranges[cell] = live_mines[cell]
-		var origin := _route_cell(routes[first], times[first], start)
-		var blast := Explosion.compute(field, ranges, [origin])
+		var origin := _route_cell(routes, first, start)
+		var blast := Explosion.compute(field, ranges, [origin], [], false)
 		blow_at.erase(first)
 		for cell: Vector2i in blast.exploded_bombs:
 			if keys.has(cell):
 				blow_at.erase(keys[cell])
 			live_mines.erase(cell)
-		for cell: Vector2i in blast.flames:
+		for cell: Vector2i in blast.links:
 			_add_window(danger, cell, start, start + Tuning.FLAME_LIFETIME)
-		for cell: Vector2i in blast.destroyed_bricks:
-			field.set_cell(cell, ArenaGrid.Cell.FLOOR)
+		if not blast.destroyed_bricks.is_empty():
+			if field == grid:
+				field = grid.duplicate()
+			for cell: Vector2i in blast.destroyed_bricks:
+				field.set_cell(cell, ArenaGrid.Cell.FLOOR)
 	return danger
 
 
-static func _route_cell(cells: Array, arrivals: PackedFloat32Array, time: float) -> Vector2i:
-	for index: int in arrivals.size():
-		if arrivals[index] >= time:
-			return cells[index]
-	return cells.back()
+static func _route_cell(routes: Dictionary[Vector2i, Route], key: Vector2i, time: float) -> Vector2i:
+	var route: Route = routes.get(key)
+	if route == null:
+		return key
+	for index: int in route.arrivals.size():
+		if route.arrivals[index] >= time:
+			return route.cells[index]
+	return route.cells.back()
 
 
 # A cell can burn more than once: windows (start, end) are kept apart unless they overlap.
@@ -1026,10 +1061,14 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	mine.owner_id = _snap.me_id
 	mine.drift_left = 0.0
 	var saved := _danger
-	var with_mine: Dictionary[Vector2i, BombInfo] = _bombs.duplicate()
-	with_mine[_cell] = mine
-	_danger = danger_map(_snap.grid, _with_pineapples(with_mine), _snap.flames, _mine_ranges,
-			_snap.closing)
+	# Asking again from the same cell in the same update (trap, then plain) reuses the map.
+	if _drop_cell != _cell:
+		var with_mine: Dictionary[Vector2i, BombInfo] = _bombs.duplicate()
+		with_mine[_cell] = mine
+		_drop_danger = danger_map(_snap.grid, _with_pineapples(with_mine), _snap.flames,
+				_mine_ranges, _snap.closing)
+		_drop_cell = _cell
+	_danger = _drop_danger
 	var had_solid := _solid_bombs.has(_cell)
 	_solid_bombs[_cell] = true
 	var reach := _search(true)
@@ -1152,7 +1191,7 @@ func _read_mines() -> void:
 		cells.append(mine.cell)
 		if mine.cell != _cell or mine.armed:
 			_mine_cells[mine.cell] = true
-	for cell: Vector2i in Explosion.compute(_snap.grid, ranges, cells).flames:
+	for cell: Vector2i in Explosion.compute(_snap.grid, ranges, cells, [], false).links:
 		_mine_zone[cell] = true
 
 
@@ -1483,7 +1522,7 @@ func _pineapple_safe(landing: Vector2i) -> bool:
 
 func _pineapple_value(landing: Vector2i, enemies: Array[Vector2i]) -> float:
 	var ranges: Dictionary[Vector2i, int] = {landing: _snap.flame_range}
-	var blast := Explosion.compute(_snap.grid, ranges, [landing])
+	var blast := Explosion.compute(_snap.grid, ranges, [landing], [], false)
 	var value := BRICK_VALUE * blast.destroyed_bricks.size() + _profile.tree_value * blast.hit_trees.size()
 	for enemy: Vector2i in enemies:
 		if blast.has_flame(enemy):
@@ -1508,7 +1547,7 @@ func _pineapple_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, in
 		for direction: Vector2i in DIRECTIONS:
 			var landing := Items.pineapple_landing(_snap.grid, cell, direction)
 			var ranges: Dictionary[Vector2i, int] = {landing: _snap.flame_range}
-			if Explosion.compute(_snap.grid, ranges, [landing]).has_flame(cell):
+			if Explosion.compute(_snap.grid, ranges, [landing], [], false).has_flame(cell):
 				continue
 			var with_enemies := _pineapple_value(landing, enemies)
 			if with_enemies > value:

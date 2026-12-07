@@ -19,12 +19,20 @@ static func move(
 	if distance <= 0.0 or absi(direction.x) + absi(direction.y) != 1:
 		return position
 
-	var skip: Array[Vector2i] = []
-	skip.assign(ignored)
 	# Anything already overlapped (a bomb dropped on you) is passable until you leave it.
-	for cell: Vector2i in overlapping_cells(position):
-		if not skip.has(cell) and _is_blocking(cell, is_solid, skip):
-			skip.append(cell)
+	# `ignored` is only copied when something has to be added.
+	var skip := ignored
+	var copied := false
+	var first := ArenaGrid.world_to_cell(position - Vector2(RADIUS, RADIUS))
+	var last := ArenaGrid.world_to_cell(position + Vector2(RADIUS, RADIUS))
+	for y: int in range(first.y, last.y + 1):
+		for x: int in range(first.x, last.x + 1):
+			var cell := Vector2i(x, y)
+			if _overlaps_cell(position, cell) and not skip.has(cell) and _is_blocking(cell, is_solid, skip):
+				if not copied:
+					skip = ignored.duplicate()
+					copied = true
+				skip.append(cell)
 	var axis := 0 if direction.x != 0 else 1
 	var side := 1 - axis
 	var forward := Vector2(direction)
@@ -64,9 +72,13 @@ static func move(
 
 
 static func collides(position: Vector2, is_solid: Callable, ignored: Array[Vector2i] = []) -> bool:
-	for cell: Vector2i in overlapping_cells(position):
-		if _is_blocking(cell, is_solid, ignored):
-			return true
+	var first := ArenaGrid.world_to_cell(position - Vector2(RADIUS, RADIUS))
+	var last := ArenaGrid.world_to_cell(position + Vector2(RADIUS, RADIUS))
+	for y: int in range(first.y, last.y + 1):
+		for x: int in range(first.x, last.x + 1):
+			var cell := Vector2i(x, y)
+			if _overlaps_cell(position, cell) and _is_blocking(cell, is_solid, ignored):
+				return true
 	return false
 
 
