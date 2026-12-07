@@ -84,6 +84,8 @@ var _sudden_death_at := INF
 var _closed := 0
 var _hurried := false
 var _last_tick := 0
+var _profiling := DevFlags.has("profile")
+var _frame_us := PackedInt64Array()
 
 @onready var _view: Control = $View
 @onready var _world: Node2D = $View/World
@@ -131,6 +133,24 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var start_us := Time.get_ticks_usec()
+	_tick(delta)
+	if _profiling and (_phase == Phase.PLAYING or _phase == Phase.ENDING):
+		_frame_us.append(Time.get_ticks_usec() - start_us)
+
+
+func _exit_tree() -> void:
+	if _profiling and not _frame_us.is_empty():
+		_frame_us.sort()
+		var total := 0
+		for value: int in _frame_us:
+			total += value
+		print("[Profile] physics frame avg %.1f us, p99 %d us, max %d us over %d frames" % [
+				float(total) / _frame_us.size(), _frame_us[int(_frame_us.size() * 0.99)],
+				_frame_us[-1], _frame_us.size()])
+
+
+func _tick(delta: float) -> void:
 	for cell: Vector2i in _flames.keys():
 		_flames[cell] -= delta
 		if _flames[cell] <= 0.0:
