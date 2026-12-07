@@ -17,7 +17,7 @@ const DUST_PUFFS: Array[Vector2] = [Vector2(-0.5, 0.45), Vector2(-0.25, 0.5), Ve
 		Vector2(0.25, 0.5), Vector2(0.5, 0.45), Vector2(-0.5, 0.1), Vector2(0.5, 0.1)]
 
 var _arena: Arena
-var _order := SuddenDeath.spiral()
+var _order: Array[Vector2i] = []
 var _start := INF
 var _time := 0.0
 var _settled := 0
@@ -38,8 +38,9 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
-func setup(arena: Arena) -> void:
+func setup(arena: Arena, order: Array[Vector2i]) -> void:
 	_arena = arena
+	_order = order
 
 
 func reset(start: float) -> void:

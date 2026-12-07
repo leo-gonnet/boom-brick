@@ -7,14 +7,8 @@ const BOMB_SCENE := preload("res://scenes/match/bomb.tscn")
 const FLAME_SCENE := preload("res://scenes/match/flame.tscn")
 const POWER_UP_SCENE := preload("res://scenes/match/power_up.tscn")
 
-const DEFAULT_TARGET_SCORE := 3
 const READY_TIMEOUT := 3.0
-const COUNTDOWN_TIME := 3.0
-const END_DELAY := 1.0
-const BANNER_TIME := 1.6
-const SCOREBOARD_TIME := 3.0
 const SEND_RATE := 30.0
-const MAX_BOMB_DISTANCE := 1
 const MOVE_ACTIONS: Dictionary[StringName, Vector2i] = {
 	&"move_up": Vector2i.UP,
 	&"move_down": Vector2i.DOWN,
@@ -27,7 +21,6 @@ const SIDE_GUTTER := 172.0
 const TOP_GUTTER := 96.0
 const MARGIN := 8.0
 const BOMB_VIBRATION_MS := 30
-const PUSH_REQUEST_INTERVAL := 0.25
 const ITEM_REQUEST_WAIT := 0.3
 const MINE_MARKER_TEXTURE := preload("res://assets/sprites/mine_marker.png")
 const MINE_MARKER_ALPHA := 0.55
@@ -44,7 +37,7 @@ const PICKUP_PITCH: Dictionary[PowerUp.Kind, float] = {
 var _phase := Phase.WAITING
 var _round := 0
 var _map_kind := MapGen.Kind.JUNGLE
-var _target_score := DEFAULT_TARGET_SCORE
+var _target_score := Tuning.DEFAULT_TARGET_SCORE
 var _scores: Dictionary[int, int] = {}
 var _players: Dictionary[int, Player] = {}
 var _stats: Dictionary[int, PlayerStats] = {}
@@ -91,19 +84,19 @@ var _last_tick := 0
 var _profiling := DevFlags.has("profile")
 var _frame_us := PackedInt64Array()
 
-@onready var _view: Control = $View
-@onready var _world: Node2D = $View/World
-@onready var _arena: Arena = $View/World/Arena
-@onready var _power_up_layer: Node2D = $View/World/PowerUps
-@onready var _mine_layer: Node2D = $View/World/Mines
-@onready var _bomb_layer: Node2D = $View/World/Bombs
-@onready var _flame_layer: Node2D = $View/World/Flames
-@onready var _player_layer: Node2D = $View/World/Players
-@onready var _peel_layer: Node2D = $View/World/Peels
-@onready var _pineapple_layer: Node2D = $View/World/Pineapples
-@onready var _aim: PineappleAim = $View/World/Aim
-@onready var _closing: ClosingWalls = $View/World/ClosingWalls
-@onready var _hud: Hud = $Hud
+@onready var _view: Control = %View
+@onready var _world: Node2D = %World
+@onready var _arena: Arena = %Arena
+@onready var _power_up_layer: Node2D = %PowerUps
+@onready var _mine_layer: Node2D = %Mines
+@onready var _bomb_layer: Node2D = %Bombs
+@onready var _flame_layer: Node2D = %Flames
+@onready var _player_layer: Node2D = %Players
+@onready var _peel_layer: Node2D = %Peels
+@onready var _pineapple_layer: Node2D = %Pineapples
+@onready var _aim: PineappleAim = %Aim
+@onready var _closing: ClosingWalls = %ClosingWalls
+@onready var _hud: Hud = %Hud
 
 
 func _ready() -> void:
@@ -112,13 +105,13 @@ func _ready() -> void:
 	_hud.leave_confirmed.connect(Net.leave)
 	Net.player_left.connect(_on_player_left)
 	_is_solid = Movement.solid_check(_arena.grid, _bombs)
-	_closing.setup(_arena)
+	_closing.setup(_arena, _closing_order)
 	if DevFlags.has("fast-rounds"):
-		_pace = 0.3
+		_pace = Tuning.FAST_ROUNDS_PACE
 	print("[Match] ready with %d players" % Net.players.size())
 	if Net.is_host():
 		_rng.randomize()
-		_target_score = maxi(1, int(DevFlags.get_value("target-score", str(DEFAULT_TARGET_SCORE))))
+		_target_score = maxi(1, int(DevFlags.get_value("target-score", str(Tuning.DEFAULT_TARGET_SCORE))))
 		_started_with_several = Net.players.size() > 1
 		_ready_peers[Net.HOST_ID] = true
 		get_tree().create_timer(READY_TIMEOUT).timeout.connect(_host_start_first_round)
@@ -238,10 +231,10 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_hud.set_controls_active(true)
 	_phase = Phase.COUNTDOWN
 	_show_count(3)
-	_after(COUNTDOWN_TIME * _pace / 3.0, _show_count.bind(2))
-	_after(COUNTDOWN_TIME * _pace * 2.0 / 3.0, _show_count.bind(1))
+	_after(Tuning.COUNTDOWN_TIME * _pace / 3.0, _show_count.bind(2))
+	_after(Tuning.COUNTDOWN_TIME * _pace * 2.0 / 3.0, _show_count.bind(1))
 	if Net.is_host():
-		_after(COUNTDOWN_TIME * _pace, _host_go)
+		_after(Tuning.COUNTDOWN_TIME * _pace, _host_go)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -482,7 +475,7 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 	print("[Match] round %d over winner=%d winners=%s scores=%s after %.0f s" % [_round, winner_id,
 			winners, _scores, _round_time])
 	if not match_over:
-		_after(BANNER_TIME * _pace, _show_scoreboard)
+		_after(Tuning.BANNER_TIME * _pace, _show_scoreboard)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -743,7 +736,7 @@ func _host_try_place_bomb(peer_id: int, cell: Vector2i) -> void:
 	if _count_bombs(peer_id) >= _stats[peer_id].bomb_capacity:
 		return
 	var known := ArenaGrid.world_to_cell(player.latest_position)
-	if absi(known.x - cell.x) + absi(known.y - cell.y) > MAX_BOMB_DISTANCE:
+	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE:
 		return
 	_rpc_bomb_placed.rpc(_next_bomb_id, cell, peer_id, _stats[peer_id].flame_range)
 	_next_bomb_id += 1
@@ -848,7 +841,7 @@ func _host_try_use_item(peer_id: int, cell: Vector2i, direction: Vector2i) -> vo
 	if _item_actions.has(peer_id) or absi(direction.x) + absi(direction.y) != 1:
 		return
 	var known := ArenaGrid.world_to_cell(player.latest_position)
-	if absi(known.x - cell.x) + absi(known.y - cell.y) > MAX_BOMB_DISTANCE:
+	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE:
 		return
 	var kind := stats.item
 	if kind == PowerUp.Kind.MINE:
@@ -980,7 +973,7 @@ func _host_check_round_end() -> void:
 			humans.append(peer_id)
 	if Scoring.round_over(_alive_ids(), humans, _round_player_count):
 		_phase = Phase.ENDING
-		_end_timer = END_DELAY * _pace
+		_end_timer = Tuning.END_DELAY * _pace
 
 
 func _host_finish_round() -> void:
@@ -998,9 +991,9 @@ func _host_finish_round() -> void:
 			winners.append(winner)
 	_rpc_round_over.rpc(_round, PackedInt32Array(winners), _scores.duplicate(), match_over)
 	if match_over:
-		_after((BANNER_TIME + 1.0) * _pace, _host_end_match.bind(winner))
+		_after((Tuning.BANNER_TIME + 1.0) * _pace, _host_end_match.bind(winner))
 	else:
-		_after((BANNER_TIME + SCOREBOARD_TIME) * _pace, _host_start_round)
+		_after((Tuning.BANNER_TIME + Tuning.SCOREBOARD_TIME) * _pace, _host_start_round)
 
 
 func _host_end_match(winner_id: int) -> void:
@@ -1090,7 +1083,7 @@ func _request_push_for(peer_id: int, direction: Vector2i) -> void:
 	if player == null or pilot == null or not player.alive or pilot.push_cooldown > 0.0:
 		return
 	var cell := ArenaGrid.world_to_cell(player.position) + direction
-	pilot.push_cooldown = PUSH_REQUEST_INTERVAL
+	pilot.push_cooldown = Tuning.PUSH_REQUEST_INTERVAL
 	if Net.is_host():
 		_host_try_push(peer_id, cell, direction)
 	elif peer_id == Net.my_id():

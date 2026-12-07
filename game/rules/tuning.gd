@@ -51,3 +51,13 @@ const FAST_ROUND_TIME := 20.0
 const TIMER_ALERT := 10.0
 const CLOSE_INTERVAL := 0.3
 const CLOSE_WARNING := 0.75
+
+# Match flow
+const DEFAULT_TARGET_SCORE := 3
+const COUNTDOWN_TIME := 3.0
+const END_DELAY := 1.0
+const BANNER_TIME := 1.6
+const SCOREBOARD_TIME := 3.0
+const FAST_ROUNDS_PACE := 0.3
+const MAX_BOMB_DISTANCE := 1
+const PUSH_REQUEST_INTERVAL := 0.25

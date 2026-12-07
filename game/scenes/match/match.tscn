@@ -31,36 +31,49 @@ expand_mode = 1
 stretch_mode = 6
 
 [node name="View" type="Control" parent="."]
+unique_name_in_owner = true
 clip_contents = true
 layout_mode = 0
 mouse_filter = 2
 
 [node name="World" type="Node2D" parent="View"]
+unique_name_in_owner = true
 
 [node name="Arena" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 script = ExtResource("3_arena")
 
 [node name="PowerUps" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 
 [node name="Mines" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 
 [node name="Bombs" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 
 [node name="Flames" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 
 [node name="Players" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 y_sort_enabled = true
 
 [node name="Peels" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 
 [node name="Aim" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 visible = false
 script = ExtResource("5_aim")
 
 [node name="Pineapples" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 
 [node name="ClosingWalls" type="Node2D" parent="View/World"]
+unique_name_in_owner = true
 script = ExtResource("6_closing")
 
 [node name="Hud" parent="." instance=ExtResource("4_hud")]
+unique_name_in_owner = true
 layout_mode = 1
