@@ -349,6 +349,21 @@ func test_danger_map_chain_and_flames() -> void:
 	check(not danger.has(Vector2i(1, 5)), "cell out of reach is safe")
 
 
+func test_danger_map_flames_run_past_exploded_bombs() -> void:
+	var small := BotBrain.BombInfo.new()
+	small.cell = Vector2i(5, 1)
+	small.flame_range = 1
+	small.time_left = 1.0
+	var big := BotBrain.BombInfo.new()
+	big.cell = Vector2i(6, 1)
+	big.flame_range = 3
+	big.time_left = 3.0
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {small.cell: small, big.cell: big}
+	var danger := BotBrain.danger_map(_open_arena(), bombs, {})
+	check(danger.has(Vector2i(3, 1)), "the chained big bomb reaches past the small one")
+	check_near(danger[Vector2i(3, 1)][0].x, 1.0, "at the time the small one goes off")
+
+
 func test_danger_map_closing_cells() -> void:
 	var grid := _open_arena()
 	var closing: Dictionary[Vector2i, float] = {Vector2i(1, 1): 0.5, Vector2i(3, 1): 1.9, Vector2i(5, 1): 2.5}
