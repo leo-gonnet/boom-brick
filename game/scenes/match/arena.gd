@@ -82,6 +82,8 @@ var _trees := Node2D.new()
 var _tree_fruit: Dictionary[Vector2i, Sprite2D] = {}
 var _tree_emptied: Dictionary[Vector2i, float] = {}
 var _water_cells: Dictionary[Vector2i, Node2D] = {}
+var _water_sprites: Array[Sprite2D] = []
+var _water_frame := -1
 var _water_time := 0.0
 var _christmas := false
 
@@ -103,9 +105,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_water_time += delta
 	var frame := int(_water_time * WATER_FPS) % WATER_FRAMES
-	for child: Node in _water.get_children():
-		if child is Sprite2D:
-			(child as Sprite2D).frame = frame
+	if frame != _water_frame:
+		_water_frame = frame
+		for sprite: Sprite2D in _water_sprites:
+			sprite.frame = frame
 	_animate_trees()
 
 
@@ -118,6 +121,8 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 	_tree_fruit.clear()
 	_tree_emptied.clear()
 	_water_cells.clear()
+	_water_sprites.clear()
+	_water_frame = -1
 	for layer: Node2D in [_effects, _water, _trees]:
 		for child: Node in layer.get_children():
 			child.queue_free()
@@ -135,6 +140,8 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 			if grid.is_water(cell):
 				_water_cells[cell] = _make_water(cell)
 				_water.add_child(_water_cells[cell])
+				if _water_cells[cell] is Sprite2D:
+					_water_sprites.append(_water_cells[cell] as Sprite2D)
 
 
 func _apply_theme(christmas: bool) -> void:
@@ -232,6 +239,7 @@ func close_cell(cell: Vector2i) -> void:
 		_tree_fruit.erase(cell)
 		_tree_emptied.erase(cell)
 	if _water_cells.has(cell):
+		_water_sprites.erase(_water_cells[cell])
 		_water_cells[cell].queue_free()
 		_water_cells.erase(cell)
 
@@ -243,6 +251,10 @@ func show_stone(cell: Vector2i) -> void:
 
 func stone_texture() -> Texture2D:
 	return (XMAS_TEXTURES if _christmas else TEXTURES)[Tile.STONE]
+
+
+func has_water() -> bool:
+	return not _water_cells.is_empty()
 
 
 func is_christmas() -> bool:

@@ -85,6 +85,7 @@ var _next_pineapple_id := 1
 var _closing_order := SuddenDeath.spiral()
 var _sudden_death_at := INF
 var _closed := 0
+var _has_water := false
 var _hurried := false
 var _last_tick := 0
 var _profiling := DevFlags.has("profile")
@@ -154,10 +155,11 @@ func _exit_tree() -> void:
 
 
 func _tick(delta: float) -> void:
-	for cell: Vector2i in _flames.keys():
-		_flames[cell] -= delta
-		if _flames[cell] <= 0.0:
-			_flames.erase(cell)
+	if not _flames.is_empty():
+		for cell: Vector2i in _flames.keys():
+			_flames[cell] -= delta
+			if _flames[cell] <= 0.0:
+				_flames.erase(cell)
 	if _phase == Phase.PLAYING or _phase == Phase.ENDING:
 		_tick_item_timers(delta)
 	_control_local_player(delta)
@@ -199,6 +201,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_scores.assign(scores)
 	_clear_round()
 	_arena.build(grid, _map_kind)
+	_has_water = _arena.has_water()
 	_is_solid = Movement.solid_check(grid, _bombs)
 	_sudden_death_at = maxf(round_seconds, 0.0)
 	_closing.reset(_sudden_death_at)
@@ -704,13 +707,14 @@ func _host_tick(delta: float) -> void:
 		_host_explode(expired)
 	_host_tick_item_actions(delta)
 
-	for cell: Vector2i in _tree_timers.keys():
-		_tree_timers[cell] -= delta
-		if _tree_timers[cell] <= 0.0:
-			_tree_timers.erase(cell)
-			_rpc_tree_regrown.rpc(cell)
+	if not _tree_timers.is_empty():
+		for cell: Vector2i in _tree_timers.keys():
+			_tree_timers[cell] -= delta
+			if _tree_timers[cell] <= 0.0:
+				_tree_timers.erase(cell)
+				_rpc_tree_regrown.rpc(cell)
 
-	for peer_id: int in _players.keys():
+	for peer_id: int in _players:
 		var player := _players[peer_id]
 		if not player.alive:
 			continue
@@ -878,6 +882,8 @@ func _host_try_use_item(peer_id: int, cell: Vector2i, direction: Vector2i) -> vo
 
 
 func _host_tick_item_actions(delta: float) -> void:
+	if _item_actions.is_empty():
+		return
 	for peer_id: int in _item_actions.keys():
 		var action: ItemAction = _item_actions.get(peer_id)
 		if action == null:
@@ -1335,6 +1341,8 @@ func _let_pilots_off(cell: Vector2i) -> void:
 
 
 func _drift_pilots(delta: float) -> void:
+	if not _has_water:
+		return
 	for peer_id: int in _pilots:
 		var player: Player = _players.get(peer_id)
 		if player == null or not player.alive:
@@ -1347,15 +1355,17 @@ func _drift_pilots(delta: float) -> void:
 
 
 func _host_drift_items() -> void:
-	var is_bomb := func(cell: Vector2i) -> bool: return _bombs.has(cell)
-	for bomb: Bomb in _bombs.values().duplicate():
+	if not _has_water:
+		return
+	var is_bomb := _bombs.has
+	for bomb: Bomb in _bombs.values():
 		if bomb.is_moving() or bomb.fuse_left <= 0.0 or not _arena.grid.is_water(bomb.cell):
 			continue
 		var next := Conveyor.next_cell(_arena.grid, bomb.cell, is_bomb)
 		if next != bomb.cell:
 			_rpc_bomb_drift.rpc(bomb.id, bomb.cell, next)
-	var is_item := func(cell: Vector2i) -> bool: return _power_ups.has(cell)
-	for item: PowerUpItem in _power_ups.values().duplicate():
+	var is_item := _power_ups.has
+	for item: PowerUpItem in _power_ups.values():
 		if item.is_drifting() or not _arena.grid.is_water(item.cell):
 			continue
 		var next := Conveyor.next_cell(_arena.grid, item.cell, is_item)
