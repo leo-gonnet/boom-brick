@@ -738,6 +738,32 @@ func test_no_hammer_in_danger() -> void:
 	check(sim.uses >= 1, "smashed once safe")
 
 
+func _mine_chain_drops(mine_range: int) -> int:
+	var cells: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4)]
+	for y: int in range(4, 7):
+		cells.append(Vector2i(4, y))
+	var brain := _brain()
+	var drops := 0
+	for frame: int in 90:
+		var snap := BotBrain.Snapshot.new()
+		snap.grid = _closed_arena(cells)
+		snap.me_id = ME
+		snap.position = ArenaGrid.cell_to_world(Vector2i(3, 3))
+		snap.flame_range = 1
+		snap.add_enemy(1, ArenaGrid.cell_to_world(Vector2i(3, 4)), Vector2i.UP)
+		if mine_range > 0:
+			snap.add_mine(Vector2i(4, 3), mine_range, true)
+		if brain.update(snap, DT).drop_bomb:
+			drops += 1
+			break
+	return drops
+
+
+func test_no_bomb_whose_escape_is_in_the_chained_mine_blast() -> void:
+	check_eq(_mine_chain_drops(0), 1, "without a mine the bot bombs the enemy next to it")
+	check_eq(_mine_chain_drops(5), 0, "the bomb would set off the big mine over every escape")
+
+
 func test_dumped_hammer_spares_own_mine() -> void:
 	var sim := _sim(_closed_arena([Vector2i(1, 1), Vector2i(1, 2)] as Array[Vector2i]), Vector2i(1, 2))
 	sim.give(PowerUp.Kind.HAMMER)

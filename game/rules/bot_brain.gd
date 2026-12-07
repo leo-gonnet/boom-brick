@@ -1028,7 +1028,8 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	var saved := _danger
 	var with_mine: Dictionary[Vector2i, BombInfo] = _bombs.duplicate()
 	with_mine[_cell] = mine
-	_danger = danger_map(_snap.grid, _with_pineapples(with_mine), _snap.flames, {}, _snap.closing)
+	_danger = danger_map(_snap.grid, _with_pineapples(with_mine), _snap.flames, _mine_ranges,
+			_snap.closing)
 	var had_solid := _solid_bombs.has(_cell)
 	_solid_bombs[_cell] = true
 	var reach := _search(true)
