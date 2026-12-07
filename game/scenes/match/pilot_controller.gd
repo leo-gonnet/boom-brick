@@ -65,7 +65,7 @@ func request_bomb(peer_id: int) -> void:
 	if _state.bombs.has(cell) or _state.count_bombs(peer_id) >= _state.stats_of(peer_id).bomb_capacity:
 		return
 	if Net.is_host():
-		_match._host_try_place_bomb(peer_id, cell)
+		_match.bomb_system.host_try_place(peer_id, cell)
 	elif peer_id == Net.my_id():
 		_match._rpc_request_bomb.rpc_id(Net.HOST_ID, _state.round_number, cell)
 
@@ -94,7 +94,7 @@ func request_push(peer_id: int, direction: Vector2i) -> void:
 	var cell := ArenaGrid.world_to_cell(player.position) + direction
 	pilot.push_cooldown = Tuning.PUSH_REQUEST_INTERVAL
 	if Net.is_host():
-		_match._host_try_push(peer_id, cell, direction)
+		_match.bomb_system.host_try_push(peer_id, cell, direction)
 	elif peer_id == Net.my_id():
 		_match._rpc_request_push.rpc_id(Net.HOST_ID, _state.round_number, cell, direction)
 

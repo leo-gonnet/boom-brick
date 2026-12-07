@@ -3,8 +3,6 @@ extends Control
 
 const Phase := MatchState.Phase
 const PLAYER_SCENE := preload("res://scenes/match/player.tscn")
-const BOMB_SCENE := preload("res://scenes/match/bomb.tscn")
-const FLAME_SCENE := preload("res://scenes/match/flame.tscn")
 
 const READY_TIMEOUT := 3.0
 const SEND_RATE := 30.0
@@ -13,7 +11,6 @@ const VIEW_RECT := Rect2(Vector2(0.0, ArenaGrid.CELL_SIZE / 2.0),
 const SIDE_GUTTER := 172.0
 const TOP_GUTTER := 96.0
 const MARGIN := 8.0
-const BOMB_VIBRATION_MS := 30
 const MINE_MARKER_TEXTURE := preload("res://assets/sprites/mine_marker.png")
 const MINE_MARKER_ALPHA := 0.55
 const HURRY_MUSIC_SPEED := 1.12
@@ -29,6 +26,7 @@ const PICKUP_PITCH: Dictionary[PowerUp.Kind, float] = {
 var _state := MatchState.new()
 var bot_driver := BotDriver.new(self, _state)
 var pilot_controller := PilotController.new(self, _state)
+var bomb_system := BombSystem.new(self, _state)
 var _map_kind := MapGen.Kind.JUNGLE
 var _target_score := Tuning.DEFAULT_TARGET_SCORE
 var _scores: Dictionary[int, int] = {}
@@ -133,11 +131,11 @@ func _tick(delta: float) -> void:
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
-		_advance_moving_bombs(delta)
+		bomb_system.advance(delta)
 		_advance_peels(delta)
 		_advance_pineapples(delta)
 		if Net.is_host():
-			_host_drift_items()
+			bomb_system.host_drift_items()
 			_host_tick(delta)
 			bot_driver.send_states(delta)
 	_update_aim()
@@ -249,65 +247,14 @@ func _rpc_bot_states(round_number: int, ids: PackedInt32Array, positions: Packed
 func _rpc_request_bomb(round_number: int, cell: Vector2i) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if Net.is_host() and round_number == _state.round_number and _sender_is_player(sender):
-		_host_try_place_bomb(sender, cell)
-
-
-@rpc("authority", "call_local", "reliable")
-func _rpc_bomb_placed(bomb_id: int, cell: Vector2i, owner_id: int, flame_range: int) -> void:
-	if _state.bombs.has(cell):
-		return
-	var bomb := BOMB_SCENE.instantiate() as Bomb
-	_bomb_layer.add_child(bomb)
-	bomb.setup(bomb_id, cell, owner_id, flame_range)
-	_state.bombs[cell] = bomb
-	_state.bomb_ids[bomb_id] = bomb
-	pilot_controller.let_off(cell)
-	Audio.play("bomb_place", 0.06, _state.pan_at(bomb.position))
-	if owner_id == Net.my_id() and OS.has_feature("mobile"):
-		Input.vibrate_handheld(BOMB_VIBRATION_MS)
-	if Net.is_host():
-		print("[Match] bomb placed cell=%s owner=%d" % [cell, owner_id])
+		bomb_system.host_try_place(sender, cell)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_push(round_number: int, cell: Vector2i, direction: Vector2i) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if Net.is_host() and round_number == _state.round_number and _sender_is_player(sender):
-		_host_try_push(sender, cell, direction)
-
-
-@rpc("authority", "call_local", "reliable")
-func _rpc_bomb_pushed(bomb_id: int, from: Vector2i, direction: Vector2i, end: Vector2i) -> void:
-	var bomb := _state.find_bomb(bomb_id)
-	if bomb == null:
-		return
-	if bomb.cell != from:
-		_move_bomb_key(bomb, from)
-	for pilot: PilotController.Pilot in _state.pilots.values():
-		pilot.ignored.erase(from)
-	bomb.start_slide(direction, end)
-	Audio.play("bomb_kick", 0.06, _state.pan_at(bomb.position))
-	if Net.is_host():
-		print("[Match] bomb pushed from=%s dir=%s end=%s" % [from, direction, end])
-
-
-@rpc("authority", "call_local", "reliable")
-func _rpc_bomb_drift(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
-	var bomb := _state.find_bomb(bomb_id)
-	if bomb == null:
-		return
-	var other: Bomb = _state.bombs.get(to)
-	if other != null and other != bomb:
-		# Client only: a glove slide shown late still holds the cell; it is further on.
-		var ahead := other.cell + other.slide_direction
-		if not other.sliding or _state.bombs.has(ahead) or _arena.grid.is_solid(ahead):
-			return
-		_move_bomb_key(other, ahead)
-	if bomb.cell != from or bomb.sliding:
-		_move_bomb_key(bomb, from)
-		bomb.stop_slide()
-	bomb.drifting = true
-	_move_bomb_key(bomb, to)
+		bomb_system.host_try_push(sender, cell, direction)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -324,59 +271,6 @@ func _rpc_power_up_drift(from: Vector2i, to: Vector2i) -> void:
 func _rpc_tree_regrown(cell: Vector2i) -> void:
 	_arena.set_tree(cell, true)
 	Audio.play("tree_ripe", 0.03, _state.pan_at(ArenaGrid.cell_to_world(cell)))
-
-
-@rpc("authority", "call_remote", "reliable")
-func _rpc_bomb_stopped(bomb_id: int, cell: Vector2i) -> void:
-	var bomb := _state.find_bomb(bomb_id)
-	if bomb == null or not bomb.sliding:
-		return
-	var offset := cell - bomb.cell
-	if offset.x * bomb.slide_direction.x + offset.y * bomb.slide_direction.y >= 0:
-		# Not reached yet (the usual case: clients run slightly behind the host).
-		bomb.slide_end = cell
-	else:
-		_move_bomb_key(bomb, cell)
-		_land_bomb(bomb)
-
-
-@rpc("authority", "call_local", "reliable")
-func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: PackedInt32Array,
-		trees: PackedInt32Array, lost_power_ups: PackedInt32Array, new_power_ups: PackedInt32Array) -> void:
-	for bomb_id: int in bombs:
-		var bomb := _state.find_bomb(bomb_id)
-		if bomb != null:
-			_state.bombs.erase(bomb.cell)
-			_state.bomb_ids.erase(bomb_id)
-			bomb.queue_free()
-		elif _state.mine_markers.has(bomb_id):
-			_state.mine_markers[bomb_id].queue_free()
-			_state.mine_markers.erase(bomb_id)
-	var burned: Array[Vector2i] = []
-	for cell: Vector2i in MatchState.unpack_cells(lost_power_ups):
-		if _state.power_ups.has(cell):
-			burned.append(cell)
-			_state.power_ups[cell].queue_free()
-			_state.power_ups.erase(cell)
-	var brick_cells := MatchState.unpack_cells(bricks)
-	for cell: Vector2i in brick_cells:
-		_arena.destroy_brick(cell)
-	for cell: Vector2i in MatchState.unpack_cells(trees):
-		_arena.set_tree(cell, false)
-	for index: int in range(0, flames.size() - 2, 3):
-		var cell := Vector2i(flames[index], flames[index + 1])
-		var flame := FLAME_SCENE.instantiate() as FlameCell
-		flame.position = ArenaGrid.cell_to_world(cell)
-		_flame_layer.add_child(flame)
-		flame.setup(flames[index + 2])
-		_state.flames[cell] = FlameCell.LIFETIME
-	for index: int in range(0, new_power_ups.size() - 2, 3):
-		_state.spawn_power_up(Vector2i(new_power_ups[index], new_power_ups[index + 1]),
-				new_power_ups[index + 2] as PowerUp.Kind)
-	_play_explosion(flames, brick_cells, burned, not trees.is_empty())
-	if Net.is_host():
-		print("[Match] explosion bombs=%d flames=%d bricks=%d trees=%d" % [bombs.size(),
-				floori(flames.size() / 3.0), brick_cells.size(), floori(trees.size() / 2.0)])
 
 
 @rpc("authority", "call_local", "reliable")
@@ -555,6 +449,32 @@ func _rpc_hammer_smash(peer_id: int, cell: Vector2i, smash: int, drop: int) -> v
 		print("[Match] hammer smash cell=%s smash=%d" % [cell, smash])
 
 
+@rpc("authority", "call_local", "reliable")
+func _rpc_bomb_placed(bomb_id: int, cell: Vector2i, owner_id: int, flame_range: int) -> void:
+	bomb_system.place(bomb_id, cell, owner_id, flame_range)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_bomb_pushed(bomb_id: int, from: Vector2i, direction: Vector2i, end: Vector2i) -> void:
+	bomb_system.apply_push(bomb_id, from, direction, end)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_bomb_drift(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
+	bomb_system.apply_drift(bomb_id, from, to)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bomb_stopped(bomb_id: int, cell: Vector2i) -> void:
+	bomb_system.apply_stop(bomb_id, cell)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: PackedInt32Array,
+		trees: PackedInt32Array, lost_power_ups: PackedInt32Array, new_power_ups: PackedInt32Array) -> void:
+	bomb_system.apply_explosion(flames, bombs, bricks, trees, lost_power_ups, new_power_ups)
+
+
 func _host_check_ready() -> void:
 	for peer_id: int in Net.players:
 		if not _ready_peers.has(peer_id) and not Net.is_bot(peer_id):
@@ -645,23 +565,13 @@ func _host_clear_closed_cell(cell: Vector2i, victims: Array[int]) -> void:
 	if bomb != null:
 		bomb.stop_slide()
 		bomb.drifting = false
-		_host_explode([cell] as Array[Vector2i])
+		bomb_system.host_explode([cell] as Array[Vector2i])
 	for victim: int in victims:
 		_rpc_player_died.rpc(victim)
 
 
 func _host_tick(delta: float) -> void:
-	var expired: Array[Vector2i] = []
-	for cell: Vector2i in _state.bombs:
-		var bomb := _state.bombs[cell]
-		bomb.fuse_left -= delta
-		if bomb.fuse_left <= 0.0 and not bomb.is_moving():
-			expired.append(cell)
-	for cell: Vector2i in _host_triggered_mines():
-		if not expired.has(cell):
-			expired.append(cell)
-	if not expired.is_empty():
-		_host_explode(expired)
+	bomb_system.host_tick(delta)
 	_host_tick_item_actions(delta)
 
 	if not _state.tree_timers.is_empty():
@@ -686,93 +596,6 @@ func _host_tick(delta: float) -> void:
 		_end_timer -= delta
 		if _end_timer <= 0.0:
 			_host_finish_round()
-
-
-func _host_try_place_bomb(peer_id: int, cell: Vector2i) -> void:
-	if not _state.is_live():
-		return
-	var player: Player = _state.players.get(peer_id)
-	if player == null or not player.alive:
-		return
-	if _state.bombs.has(cell) or _arena.grid.is_solid(cell) or _state.flames.has(cell) or _state.item_actions.has(peer_id):
-		return
-	if _state.count_bombs(peer_id) >= _state.stats[peer_id].bomb_capacity:
-		return
-	var known := ArenaGrid.world_to_cell(player.latest_position)
-	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE:
-		return
-	_rpc_bomb_placed.rpc(_state.next_bomb_id, cell, peer_id, _state.stats[peer_id].flame_range)
-	_state.next_bomb_id += 1
-
-
-func _host_try_push(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
-	if not _state.is_live():
-		return
-	var player: Player = _state.players.get(peer_id)
-	if player == null or not player.alive or not _state.stats[peer_id].glove:
-		return
-	var bomb: Bomb = _state.bombs.get(cell)
-	if bomb == null or bomb.is_moving():
-		return
-	if not BombSlide.is_valid_push(ArenaGrid.world_to_cell(player.latest_position), cell, direction):
-		return
-	var end := BombSlide.end_cell(cell, direction, _host_slide_blocked)
-	if end != cell:
-		_rpc_bomb_pushed.rpc(bomb.id, cell, direction, end)
-
-
-func _host_slide_blocked(cell: Vector2i) -> bool:
-	return _arena.grid.is_solid(cell) or _state.bombs.has(cell)
-
-
-func _host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] = {}) -> void:
-	# Moving bombs stay out of the chain: a flame on their cell (or the one they just
-	# left) burns their fuse out, so they explode on their next cell centre.
-	var ranges: Dictionary[Vector2i, int] = {}
-	for cell: Vector2i in _state.bombs:
-		if not _state.bombs[cell].is_moving():
-			ranges[cell] = _state.bombs[cell].flame_range
-	# A bomb resting on a mine goes off with it, with the larger range.
-	for cell: Vector2i in _state.mines:
-		ranges[cell] = maxi(ranges.get(cell, 0), _state.mines[cell].flame_range)
-	for cell: Vector2i in extra:
-		ranges[cell] = maxi(ranges.get(cell, 0), extra[cell])
-	var power_up_cells: Array[Vector2i] = []
-	power_up_cells.assign(_state.power_ups.keys())
-	var result := Explosion.compute(_arena.grid, ranges, triggered, power_up_cells)
-
-	for bomb: Bomb in _state.bombs.values():
-		if bomb.is_moving() and (result.has_flame(bomb.cell) or result.has_flame(bomb.previous_cell)):
-			bomb.fuse_left = 0.0
-
-	var flames := PackedInt32Array()
-	for cell: Vector2i in result.flames:
-		flames.append_array([cell.x, cell.y, result.flames[cell].links])
-	var drops := PackedInt32Array()
-	for cell: Vector2i in result.destroyed_bricks:
-		var kind := PowerUp.roll(_state.rng)
-		if kind != PowerUp.Kind.NONE:
-			drops.append_array([cell.x, cell.y, kind])
-	var shaken: Array[Vector2i] = []
-	var taken: Dictionary[Vector2i, bool] = {}
-	for cell: Vector2i in result.hit_trees:
-		var spot := _host_banana_spot(cell, result, taken)
-		if spot == cell:
-			continue
-		taken[spot] = true
-		shaken.append(cell)
-		drops.append_array([spot.x, spot.y, PowerUp.roll(_state.rng, 1.0)])
-		_state.tree_timers[cell] = Tuning.TREE_REGROW_TIME
-	var bomb_ids := PackedInt32Array()
-	for cell: Vector2i in result.exploded_bombs:
-		var bomb: Bomb = _state.bombs.get(cell)
-		if bomb != null and not bomb.is_moving():
-			bomb_ids.append(bomb.id)
-		if _state.mines.has(cell):
-			bomb_ids.append(_state.mines[cell].id)
-			_state.mines.erase(cell)
-	_rpc_explosion.rpc(flames, bomb_ids, MatchState.pack_cells(result.destroyed_bricks), MatchState.pack_cells(shaken),
-			MatchState.pack_cells(result.destroyed_power_ups), drops)
 
 
 func _host_triggered_mines() -> Array[Vector2i]:
@@ -871,13 +694,13 @@ func _host_smash(peer_id: int, target: Vector2i) -> void:
 		if bomb != null:
 			bomb.stop_slide()
 			bomb.drifting = false
-		_host_explode([target] as Array[Vector2i])
+		bomb_system.host_explode([target] as Array[Vector2i])
 	for victim: int in Items.hammer_victims(target, _state.alive_positions(peer_id)):
 		_rpc_player_died.rpc(victim)
 
 
 func _host_shake_tree(tree: Vector2i) -> void:
-	var spot := _host_banana_spot(tree, Explosion.Result.new(), {})
+	var spot := bomb_system.host_banana_spot(tree, Explosion.Result.new(), {})
 	if spot == tree:
 		return
 	_state.tree_timers[tree] = Tuning.TREE_REGROW_TIME
@@ -904,27 +727,6 @@ func _host_give_dev_item() -> void:
 	for peer_id: int in _state.stats:
 		_state.stats[peer_id].apply(kind)
 		_host_send_stats(peer_id, Vector2i(-1, -1))
-
-
-func _host_banana_spot(tree: Vector2i, result: Explosion.Result, taken: Dictionary[Vector2i, bool]) -> Vector2i:
-	var calm: Array[Vector2i] = []
-	var burning: Array[Vector2i] = []
-	for direction: Vector2i in Explosion.DIRECTIONS:
-		var cell := tree + direction
-		if _arena.grid.is_solid(cell) or taken.has(cell):
-			continue
-		if _state.bombs.has(cell) and not result.exploded_bombs.has(cell):
-			continue
-		if _state.power_ups.has(cell) and not result.destroyed_power_ups.has(cell):
-			continue
-		if result.has_flame(cell):
-			burning.append(cell)
-		else:
-			calm.append(cell)
-	var spots := calm if not calm.is_empty() else burning
-	if spots.is_empty():
-		return tree
-	return spots[_state.rng.randi_range(0, spots.size() - 1)]
 
 
 func _host_check_round_end() -> void:
@@ -964,92 +766,6 @@ func _host_end_match(winner_id: int) -> void:
 	Net.end_match(_scores, winner_id)
 
 
-func _advance_moving_bombs(delta: float) -> void:
-	var to_explode: Array[Vector2i] = []
-	for bomb: Bomb in _state.bombs.values():
-		if bomb.drifting:
-			var centre := ArenaGrid.cell_to_world(bomb.cell)
-			bomb.position = bomb.position.move_toward(centre, Conveyor.SPEED_PIXELS * delta)
-			if bomb.position == centre:
-				bomb.drifting = false
-				if Net.is_host() and _state.flames.has(bomb.cell):
-					bomb.fuse_left = 0.0
-			continue
-		var budget := BombSlide.SPEED_PIXELS * delta
-		while bomb.sliding and budget > 0.0:
-			var target := ArenaGrid.cell_to_world(bomb.cell)
-			var gap := bomb.position.distance_to(target)
-			if gap > budget:
-				bomb.position = bomb.position.move_toward(target, budget)
-				break
-			bomb.position = target
-			budget -= gap
-			if not _on_bomb_centre(bomb, to_explode):
-				break
-	if not to_explode.is_empty():
-		_host_explode(to_explode)
-
-
-func _on_bomb_centre(bomb: Bomb, to_explode: Array[Vector2i]) -> bool:
-	if Net.is_host() and (bomb.fuse_left <= 0.0 or _state.flames.has(bomb.cell)):
-		bomb.stop_slide()
-		to_explode.append(bomb.cell)
-		return false
-	if bomb.cell == bomb.slide_end:
-		_land_bomb(bomb)
-		return false
-	var next := bomb.cell + bomb.slide_direction
-	if Net.is_host():
-		if _host_slide_blocked(next):
-			_land_bomb(bomb)
-			_rpc_bomb_stopped.rpc(bomb.id, bomb.cell)
-			return false
-	elif _state.bombs.has(next) or _arena.grid.is_solid(next):
-		return false
-	_move_bomb_key(bomb, next)
-	return true
-
-
-func _move_bomb_key(bomb: Bomb, cell: Vector2i) -> void:
-	if bomb.cell == cell:
-		return
-	if _state.bombs.get(bomb.cell) == bomb:
-		_state.bombs.erase(bomb.cell)
-	for pilot: PilotController.Pilot in _state.pilots.values():
-		pilot.ignored.erase(bomb.cell)
-	bomb.previous_cell = bomb.cell
-	bomb.cell = cell
-	_state.bombs[cell] = bomb
-	pilot_controller.let_off(cell)
-
-
-func _host_drift_items() -> void:
-	if not _state.has_water:
-		return
-	var is_bomb := _has_bomb
-	for bomb: Bomb in _state.bombs.values():
-		if bomb.is_moving() or bomb.fuse_left <= 0.0 or not _arena.grid.is_water(bomb.cell):
-			continue
-		var next := Conveyor.next_cell(_arena.grid, bomb.cell, is_bomb)
-		if next != bomb.cell:
-			_rpc_bomb_drift.rpc(bomb.id, bomb.cell, next)
-	var is_item := _has_power_up
-	for item: PowerUpItem in _state.power_ups.values():
-		if item.is_drifting() or not _arena.grid.is_water(item.cell):
-			continue
-		var next := Conveyor.next_cell(_arena.grid, item.cell, is_item)
-		if next != item.cell:
-			_rpc_power_up_drift.rpc(item.cell, next)
-
-
-func _has_bomb(cell: Vector2i) -> bool:
-	return _state.bombs.has(cell)
-
-
-func _has_power_up(cell: Vector2i) -> bool:
-	return _state.power_ups.has(cell)
-
-
 func _advance_peels(delta: float) -> void:
 	for peel: BananaPeel in _state.peels.values():
 		if not peel.flying:
@@ -1084,7 +800,7 @@ func _advance_pineapples(delta: float) -> void:
 				var direction := Vector2i(signi(landing.x - origin.x), signi(landing.y - origin.y))
 				landing = Items.pineapple_landing(_arena.grid, origin, direction)
 			print("[Match] pineapple exploded owner=%d landing=%s" % [pineapple.owner_id, landing])
-			_host_explode([landing] as Array[Vector2i], {landing: pineapple.flame_range})
+			bomb_system.host_explode([landing] as Array[Vector2i], {landing: pineapple.flame_range})
 
 
 func _update_aim() -> void:
@@ -1155,27 +871,6 @@ func _show_count(value: int) -> void:
 
 func _show_scoreboard() -> void:
 	_hud.show_scoreboard(Net.get_player_ids(), _scores)
-
-
-func _land_bomb(bomb: Bomb) -> void:
-	bomb.stop_slide()
-	Audio.play("bomb_stop", 0.06, _state.pan_at(bomb.position))
-
-
-func _play_explosion(flames: PackedInt32Array, bricks: Array[Vector2i], burned: Array[Vector2i],
-		shaken: bool) -> void:
-	if flames.size() >= 3:
-		var total := 0.0
-		for index: int in range(0, flames.size() - 2, 3):
-			total += flames[index]
-		var centre_x := total / floorf(flames.size() / 3.0) + 0.5
-		Audio.play("explosion", 0.07, Audio.pan_for(centre_x / ArenaGrid.WIDTH))
-		if not burned.is_empty():
-			Audio.play("powerup_burn", 0.06, _state.pan_at(ArenaGrid.cell_to_world(burned[0])))
-	if not bricks.is_empty():
-		Audio.play("brick_break", 0.06, _state.pan_at(ArenaGrid.cell_to_world(bricks[0])))
-	if shaken:
-		Audio.play("tree_shake", 0.05)
 
 
 func _tick_timer(seconds_left: float) -> void:
