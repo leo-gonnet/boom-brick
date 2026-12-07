@@ -1351,20 +1351,28 @@ func _drift_pilots(delta: float) -> void:
 func _host_drift_items() -> void:
 	if not _has_water:
 		return
-	var is_bomb := _bombs.has
+	var is_bomb := _has_bomb
 	for bomb: Bomb in _bombs.values():
 		if bomb.is_moving() or bomb.fuse_left <= 0.0 or not _arena.grid.is_water(bomb.cell):
 			continue
 		var next := Conveyor.next_cell(_arena.grid, bomb.cell, is_bomb)
 		if next != bomb.cell:
 			_rpc_bomb_drift.rpc(bomb.id, bomb.cell, next)
-	var is_item := _power_ups.has
+	var is_item := _has_power_up
 	for item: PowerUpItem in _power_ups.values():
 		if item.is_drifting() or not _arena.grid.is_water(item.cell):
 			continue
 		var next := Conveyor.next_cell(_arena.grid, item.cell, is_item)
 		if next != item.cell:
 			_rpc_power_up_drift.rpc(item.cell, next)
+
+
+func _has_bomb(cell: Vector2i) -> bool:
+	return _bombs.has(cell)
+
+
+func _has_power_up(cell: Vector2i) -> bool:
+	return _power_ups.has(cell)
 
 
 func _advance_peels(delta: float) -> void:
