@@ -31,6 +31,7 @@ func land(end: Vector2) -> void:
 		return
 	flying = false
 	position = end
+	reset_physics_interpolation()
 	var tween := create_tween().set_parallel()
 	tween.tween_property(self, "scale", Vector2.ONE * 1.4, FADE_TIME)
 	tween.tween_property(self, "modulate:a", 0.0, FADE_TIME)
