@@ -32,12 +32,15 @@ const PLAYER_COLORS: Array[Color] = [
 	Color(0.98, 0.82, 0.18),
 ]
 const COLOR_NAMES: Array[String] = ["Red", "Blue", "Green", "Yellow"]
+## Written by tools/build.sh from git; absent when running from the editor or tests.
+const VERSION_PATH := "res://version.txt"
+const DEV_VERSION := "dev"
 
 var players: Dictionary[int, Dictionary] = {}
 var match_running: bool = false
 var discoverable: bool = false
 var last_results: Dictionary = {}
-var game_version: String = str(ProjectSettings.get_setting("application/config/version", "0"))
+var game_version: String = _read_version()
 
 var _state: State = State.OFFLINE
 var _refusal := ""
@@ -156,6 +159,14 @@ func get_color_index(peer_id: int) -> int:
 
 func is_bot(peer_id: int) -> bool:
 	return players.has(peer_id) and bool(players[peer_id].get("is_bot", false))
+
+
+## The build version (see tools/version.sh); joining needs the exact same string.
+static func _read_version() -> String:
+	if not FileAccess.file_exists(VERSION_PATH):
+		return DEV_VERSION
+	var text := FileAccess.get_file_as_string(VERSION_PATH).strip_edges()
+	return text if not text.is_empty() else DEV_VERSION
 
 
 static func bot_id(slot: int) -> int:

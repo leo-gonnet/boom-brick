@@ -15,6 +15,26 @@ if [[ "$preset" == Android && "$mode" == release && -z "${GODOT_ANDROID_KEYSTORE
   echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER and GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD (or use 'debug')." >&2
   exit 1
 fi
+if [[ "$mode" == release && -n "$(git -C "$root" status --porcelain)" ]]; then
+  echo "Release builds need a clean work tree (commit or discard changes first, or use 'debug')." >&2
+  exit 1
+fi
+
+# The version comes from git (tools/version.sh). It ships as res://version.txt, which Net compares
+# on join; the Android version name and code are stamped into the presets for this export only.
+version="$("$root/tools/version.sh")"
+code="$("$root/tools/version.sh" code)"
+presets="$root/game/export_presets.cfg"
+backup="$(mktemp)"
+cp "$presets" "$backup"
+restore() {
+  cp "$backup" "$presets"
+  rm -f "$backup" "$root/game/version.txt"
+}
+trap restore EXIT
+printf '%s' "$version" >"$root/game/version.txt"
+sed -i -e "s/^version\/code=.*/version\/code=$code/" -e "s/^version\/name=.*/version\/name=\"$version\"/" "$presets"
+
 mkdir -p "$(dirname "$root/game/$path")"
 godot --headless --path "$root/game" --export-"$mode" "$preset"
-echo "Built: $(realpath "$root/game/$path")"
+echo "Built $version (code $code): $(realpath "$root/game/$path")"

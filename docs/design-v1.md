@@ -78,7 +78,7 @@ Menu (name 3-12 chars) -> Join (LAN list + manual IP) / Lobby (4 slots, host Sta
 
 ## Network
 - ENet, game port 24680; discovery UDP 24681 (`--port=N`: N and N+1) (`DISCOVER` every 1 s to 255.255.255.255 and 127.0.0.1).
-- Version (`application/config/version`) mismatch is refused; no joining during a match; Start waits until pending joins finish.
+- Version mismatch is refused: the exact build version must match. It comes from git (`tools/version.sh`: `0.2.0` on tag `v0.2.0`, `0.2.0-5-g630c9d4` after it, `-dirty` with uncommitted changes), is written to `res://version.txt` by `tools/build.sh`, and is `dev` when run from the editor or tests. Never edited by hand; no joining during a match; Start waits until pending joins finish.
 - ENet peer timeout 3-6 s. If the discovery port is busy the host still hosts and the lobby shows "Not discoverable. Join by IP".
 - Each peer owns its player position (30 Hz, unreliable ordered); others interpolate. The host ignores non-finite positions and clamps them to the arena.
 - Host owns everything else: arena, bombs, pushes, explosions, power-ups, items, mines, stats, deaths, scores, flow.
@@ -111,7 +111,7 @@ RPCs, client to host (`any_peer`):
 - `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `bot_brain` with `bot_profile`, `bot_danger`, `bot_items`)
 - `game/scenes/`: `main` (screen routing), `menu`, `join`, `lobby`, `match`, `results`, `common`
 - `game/tests/`: headless tests, `run_tests.gd` (finds `test_*.gd`, fails on engine errors); `bench.gd` micro benchmarks
-- `tools/`: `build.sh`, `test.sh` (all tests, used by CI), `net_smoke_test.sh`, `match_smoke_test.sh`, `profile_match.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`
+- `tools/`: `build.sh` (stamps the version), `version.sh`, `test.sh` (all tests, used by CI), `net_smoke_test.sh`, `match_smoke_test.sh`, `profile_match.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`
 - Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer. `match.gd` keeps every RPC and the round flow; the logic sits in helpers beside it sharing one `MatchState`: `bomb_system`, `item_system`, `pilot_controller` (player movement), `bot_driver` (bot snapshots and states).
 - Physics interpolation is on; remote players, power-ups and flying pineapples are positioned in `_process` with it off.
 

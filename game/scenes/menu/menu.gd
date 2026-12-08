@@ -22,7 +22,7 @@ func _ready() -> void:
 	_logo.texture = logo
 	_logo.visible = logo != null
 	_fallback_title.visible = logo == null
-	_version.text = "v%s" % Net.game_version
+	_version.text = Net.game_version if Net.game_version == Net.DEV_VERSION else "v%s" % Net.game_version
 	_name_edit.max_length = Settings.NAME_MAX_LENGTH
 	_name_edit.text = Settings.player_name
 	_name_edit.text_changed.connect(_on_name_changed)

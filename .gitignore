@@ -18,3 +18,6 @@ tools/audio/.venv/
 *.keystore
 *.jks
 export_credentials.cfg
+
+# Version stamp written by tools/build.sh during an export
+game/version.txt
