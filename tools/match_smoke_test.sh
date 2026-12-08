@@ -46,7 +46,10 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 
 echo "Logs: $LOGS ($CLIENTS clients, target score $TARGET)"
 PEERS=(host)
-run_godot host --auto-host --name=Hosty --auto-start=$((CLIENTS + 1)) --bot --fast-rounds \
+# With no clients the host plays alone: a multiplayer match needs 2 humans, so host solo.
+SOLO=()
+[[ "$CLIENTS" -gt 0 ]] || SOLO=(--solo)
+run_godot host --auto-host "${SOLO[@]}" --name=Hosty --auto-start=$((CLIENTS + 1)) --bot --fast-rounds \
 	--target-score="$TARGET" --give-item="$ITEM" --quit-after-results
 check "host is hosting" host "[Net] hosting on port $PORT"
 for index in $(seq 1 "$CLIENTS"); do

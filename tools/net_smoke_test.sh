@@ -47,7 +47,7 @@ SCALE=3 LIMIT=360 run_godot host --auto-host --name=Hosty --no-bots --auto-start
 check "host is hosting" host "[Net] hosting on port $PORT" 15
 
 run_godot badver --auto-join=127.0.0.1 --name=Badver --fake-version=9.9.9
-check "version mismatch refused" badver "[Main] message: Version mismatch"
+check "version mismatch refused" badver "[Main] message: Can't join: different game version"
 check "refused client back on menu" badver "[Main] screen: menu"
 
 SCALE=3 LIMIT=360 run_godot client --auto-discover --name=Clienty --bot

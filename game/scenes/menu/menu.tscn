@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scenes/menu/menu.gd" id="1_menu"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui_gear.png" id="2_gear"]
 
 [node name="Menu" type="Control"]
 layout_mode = 3
@@ -64,95 +65,70 @@ layout_mode = 2
 theme_type_variation = &"HintLabel"
 autowrap_mode = 3
 
-[node name="Buttons" type="HBoxContainer" parent="Center/VBox/Panel/VBox"]
+[node name="ModeButtons" type="HBoxContainer" parent="Center/VBox/Panel/VBox"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="HostButton" type="Button" parent="Center/VBox/Panel/VBox/Buttons"]
+[node name="SoloButton" type="Button" parent="Center/VBox/Panel/VBox/ModeButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Single player"
+
+[node name="MultiButton" type="Button" parent="Center/VBox/Panel/VBox/ModeButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Multiplayer"
+
+[node name="MultiButtons" type="HBoxContainer" parent="Center/VBox/Panel/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HostButton" type="Button" parent="Center/VBox/Panel/VBox/MultiButtons"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Host game"
 
-[node name="JoinButton" type="Button" parent="Center/VBox/Panel/VBox/Buttons"]
+[node name="JoinButton" type="Button" parent="Center/VBox/Panel/VBox/MultiButtons"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Join game"
 
-[node name="Volumes" type="HBoxContainer" parent="Center/VBox/Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 24
-
-[node name="MusicRow" type="HBoxContainer" parent="Center/VBox/Panel/VBox/Volumes"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="MusicLabel" type="Label" parent="Center/VBox/Panel/VBox/Volumes/MusicRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"SubtitleLabel"
-text = "Music"
-
-[node name="MusicDown" type="Button" parent="Center/VBox/Panel/VBox/Volumes/MusicRow"]
+[node name="SettingsButton" type="Button" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 48)
-layout_mode = 2
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 0
+offset_right = 72.0
+offset_bottom = 72.0
+tooltip_text = "Settings"
 theme_type_variation = &"SecondaryButton"
-text = "-"
 
-[node name="MusicValue" type="Label" parent="Center/VBox/Panel/VBox/Volumes/MusicRow"]
+[node name="Gear" type="TextureRect" parent="SettingsButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = 10.0
+offset_right = -12.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_gear")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="QuitButton" type="Button" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 0)
-layout_mode = 2
-text = "100"
-horizontal_alignment = 1
-
-[node name="MusicUp" type="Button" parent="Center/VBox/Panel/VBox/Volumes/MusicRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 48)
-layout_mode = 2
-theme_type_variation = &"SecondaryButton"
-text = "+"
-
-[node name="SfxRow" type="HBoxContainer" parent="Center/VBox/Panel/VBox/Volumes"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="SfxLabel" type="Label" parent="Center/VBox/Panel/VBox/Volumes/SfxRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"SubtitleLabel"
-text = "Sounds"
-
-[node name="SfxDown" type="Button" parent="Center/VBox/Panel/VBox/Volumes/SfxRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 48)
-layout_mode = 2
-theme_type_variation = &"SecondaryButton"
-text = "-"
-
-[node name="SfxValue" type="Label" parent="Center/VBox/Panel/VBox/Volumes/SfxRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 0)
-layout_mode = 2
-text = "100"
-horizontal_alignment = 1
-
-[node name="SfxUp" type="Button" parent="Center/VBox/Panel/VBox/Volumes/SfxRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 48)
-layout_mode = 2
-theme_type_variation = &"SecondaryButton"
-text = "+"
-
-[node name="QuitButton" type="Button" parent="Center/VBox/Panel/VBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 0)
-layout_mode = 2
-size_flags_horizontal = 4
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 0
 theme_type_variation = &"SecondaryButton"
 text = "Quit"
 
@@ -174,3 +150,11 @@ theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 20
 text = "v0.0.0"
 horizontal_alignment = 1
+
+[node name="BackButton" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 0
+theme_type_variation = &"SecondaryButton"
+text = "‹ Back"

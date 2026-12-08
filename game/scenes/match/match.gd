@@ -304,6 +304,8 @@ func _rpc_player_died(peer_id: int) -> void:
 		return
 	if _state.players[peer_id].alive:
 		Audio.play("player_death", 0.05, _state.pan_at(_state.players[peer_id].position))
+		if peer_id == Net.my_id():
+			Settings.vibrate(Settings.VIBRATION_DEATH_MS)
 	_state.players[peer_id].die()
 	_state.stats_of(peer_id).confused_left = 0.0
 	_state.item_actions.erase(peer_id)
@@ -339,6 +341,8 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 	_hud.show_big_text(text, 52, 0.0, true)
 	Audio.play("round_draw" if names.is_empty() else "match_win" if match_over else "round_win", 0.0)
 	Audio.duck_music(STING_DUCK_TIME)
+	if Net.my_id() in winners:
+		Settings.vibrate(Settings.VIBRATION_WIN_MS)
 	var winner_id := winners[0] if winners.size() == 1 else 0
 	print("[Match] round %d over winner=%d winners=%s scores=%s after %.0f s" % [_state.round_number, winner_id,
 			winners, _scores, _state.round_time])

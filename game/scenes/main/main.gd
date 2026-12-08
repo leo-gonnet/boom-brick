@@ -3,6 +3,7 @@ extends Control
 
 const MENU := "res://scenes/menu/menu.tscn"
 const JOIN := "res://scenes/join/join.tscn"
+const SETTINGS := "res://scenes/settings/settings_screen.tscn"
 const LOBBY := "res://scenes/lobby/lobby.tscn"
 const RESULTS := "res://scenes/results/results.tscn"
 const MATCH := "res://scenes/match/match.tscn"
@@ -84,7 +85,8 @@ func _hide_message() -> void:
 
 func _on_go_back() -> void:
 	if _current_path == MENU and not _message_layer.visible:
-		get_tree().quit()
+		if not _current_screen.call("go_back"):
+			get_tree().quit()
 		return
 	for pressed: bool in [true, false]:
 		var event := InputEventAction.new()
@@ -126,7 +128,7 @@ func _apply_dev_flags() -> void:
 		return
 	show_screen(MENU)
 	if DevFlags.has("auto-host"):
-		var error := Net.host_game(Settings.player_name)
+		var error := Net.host_game(Settings.player_name, DevFlags.has("solo"))
 		if error != OK:
 			show_message("Could not host a game (error %d)." % error)
 	elif DevFlags.has("auto-join"):

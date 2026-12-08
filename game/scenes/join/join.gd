@@ -2,6 +2,8 @@ extends Control
 
 signal navigate_requested(scene_path: String)
 
+const BLOCKED_COLOR := Color(1.0, 0.62, 0.35)
+
 var _joining: bool = false
 
 @onready var _game_list: VBoxContainer = %GameList
@@ -16,6 +18,8 @@ func _ready() -> void:
 	_ip_edit.text_submitted.connect(func(_text: String) -> void: _on_connect_pressed())
 	_ip_edit.text_changed.connect(func(_text: String) -> void: _update_buttons())
 	_back_button.pressed.connect(_go_back)
+	resized.connect(ScreenSafe.place_in_corner.bind(_back_button, false, false))
+	ScreenSafe.place_in_corner.call_deferred(_back_button, false, false)
 	LanDiscovery.games_changed.connect(_refresh_games)
 	LanDiscovery.start_searching()
 	_refresh_games()
@@ -59,7 +63,8 @@ func _make_game_button(game: Dictionary) -> Button:
 	var text := "%s   %d/%d" % [str(game["name"]), players, max_players]
 	var blocked_reason := _blocked_reason(game)
 	if not blocked_reason.is_empty():
-		text += "   (%s)" % blocked_reason
+		text += "\nCan't join: %s" % blocked_reason
+		button.add_theme_color_override("font_disabled_color", BLOCKED_COLOR)
 	button.text = text
 	button.disabled = _joining or not blocked_reason.is_empty()
 	button.pressed.connect(_join.bind(str(game["ip"])))
@@ -68,11 +73,11 @@ func _make_game_button(game: Dictionary) -> Button:
 
 func _blocked_reason(game: Dictionary) -> String:
 	if str(game["version"]) != Net.game_version:
-		return "version %s" % str(game["version"])
+		return "different version (host %s, you %s)" % [str(game["version"]), Net.game_version]
 	if bool(game["in_match"]):
-		return "in a match"
+		return "a match is in progress"
 	if int(game["players"]) >= int(game["max_players"]):
-		return "full"
+		return "the game is full"
 	return ""
 
 

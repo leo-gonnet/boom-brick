@@ -4,7 +4,6 @@ extends RefCounted
 
 const BOMB_SCENE := preload("res://scenes/match/bomb.tscn")
 const FLAME_SCENE := preload("res://scenes/match/flame.tscn")
-const BOMB_VIBRATION_MS := 30
 
 var _match: Match
 var _state: MatchState
@@ -187,8 +186,8 @@ func place(bomb_id: int, cell: Vector2i, owner_id: int, flame_range: int) -> voi
 	_state.bomb_ids[bomb_id] = bomb
 	_match.pilot_controller.let_off(cell)
 	Audio.play("bomb_place", 0.06, _state.pan_at(bomb.position))
-	if owner_id == Net.my_id() and OS.has_feature("mobile"):
-		Input.vibrate_handheld(BOMB_VIBRATION_MS)
+	if owner_id == Net.my_id():
+		Settings.vibrate(Settings.VIBRATION_BOMB_MS)
 	if Net.is_host():
 		print("[Match] bomb placed cell=%s owner=%d" % [cell, owner_id])
 

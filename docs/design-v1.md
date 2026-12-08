@@ -63,26 +63,32 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 
 ## Bots
 - 4 slots, one per colour; free slots hold bots (ids -1..-4); a joining human takes the lowest non-human slot.
+- Single player: you and up to 3 bots. Multiplayer: Start needs at least 2 humans; bots fill the free slots.
 - Lobby host cycles a slot: Easy, Normal, Hard, none. A slot set to none stays none after a human leaves it.
 - Run on the host (`rules/bot_brain.gd`); positions streamed to clients at 30 Hz.
 
 ## Controls
 - Keyboard: arrows or WASD move; Space or Enter bomb/item; Esc leave (confirm).
 - Gamepad: D-pad or left stick move; A or B bomb/item.
-- Touch (or `--touch`): D-pad bottom left (left 45 % of screen, 30 degree diagonal wedge); bomb button bottom right; Pause button; Android back = Esc.
+- Touch (when the Touch controls setting is on, or `--touch`): D-pad bottom left (left 45 % of screen, 30 degree diagonal wedge); bomb button bottom right; Pause button; Android back = Esc (on the menu it closes the Host / Join choice, then quits). The setting starts on when the device has a touchscreen.
+- Vibration (phones, Vibration setting, on by default): 30 ms when you drop a bomb, 250 ms when you die, 120 ms when you win a round.
 - Nothing within 40 px of a screen corner; HUD stays in the safe area.
 - InputMap: `move_up`, `move_down`, `move_left`, `move_right`, `drop_bomb`.
 
 ## Screens
-Menu (name 3-12 chars) -> Join (LAN list + manual IP) / Lobby (4 slots, host Start) -> Match -> Results -> Lobby.
+Menu (name 3-12 chars; Single player, Multiplayer) -> Single player: private Lobby with bots. Multiplayer: the panel swaps to Host game / Join game -> Join (LAN list + manual IP) / Lobby (4 slots, host Start) -> Match -> Results -> Lobby.
+Corner buttons, inside the safe area, 40 px from the edges: every way back is top left (`‹ Back`; `‹ Leave` in the lobby, away from Start), so panels hold only forward actions. Menu gear (Settings) top right, Quit bottom left (PC only: phones quit with back).
+Join list: a game you cannot join is greyed out with a second line in orange: `Can't join: different version (host X, you Y)`, `a match is in progress` or `the game is full`.
+Menu gear -> Settings: music and sound volume, touch controls on/off, vibration on/off (phones only). Saved at once in `user://settings.cfg` by `autoload/settings.gd`.
 
 ## Network
 - ENet, game port 24680; discovery UDP 24681 (`--port=N`: N and N+1) (`DISCOVER` every 1 s to 255.255.255.255 and 127.0.0.1).
-- Version mismatch is refused: the exact build version must match. It comes from git (`tools/version.sh`: `0.2.0` on tag `v0.2.0`, `0.2.0-5-g630c9d4` after it, `-dirty` with uncommitted changes), is written to `res://version.txt` by `tools/build.sh`, and is `dev` when run from the editor or tests. Never edited by hand; no joining during a match; Start waits until pending joins finish.
+- Version mismatch is refused: the exact build version must match. It comes from git (`tools/version.sh`: `0.2.0` on tag `v0.2.0`, `0.2.0-5-g630c9d4` after it, `-dirty` with uncommitted changes), is written to `res://version.txt` by `tools/build.sh`, and is `dev` when run from the editor or tests, and in every debug build (`tools/build.sh <preset> debug`), so all test copies can play together; only release builds carry the git version. A refused join shows the host's and your version. Never edited by hand; no joining during a match; Start waits until pending joins finish.
 - ENet peer timeout 3-6 s. If the discovery port is busy the host still hosts and the lobby shows "Not discoverable. Join by IP".
 - Each peer owns its player position (30 Hz, unreliable ordered); others interpolate. The host ignores non-finite positions and clamps them to the arena.
 - Host owns everything else: arena, bombs, pushes, explosions, power-ups, items, mines, stats, deaths, scores, flow.
 - Sudden death: the timer comes with `_rpc_start_round`; `_rpc_go` carries the host clock, so each peer aligns its round clock (snapshot clock offset). Every peer closes cells on the same schedule (`rules/sudden_death.gd`) and pushes out its own players; the host kills, explodes bombs and removes power-ups and mines (`_rpc_player_died`, `_rpc_explosion`).
+- Single player hosts on 127.0.0.1 only, is not discoverable, and refuses every join (`Net.solo`).
 - Host leaves: clients go to the menu. Client leaves: its player counts as dead.
 
 RPCs, host to all (`call_local`, reliable):
@@ -102,21 +108,21 @@ RPCs, client to host (`any_peer`):
 - `autoload/audio.gd` (`Audio`): `play(name, pitch_jitter, pan, pitch)`; 20 pooled players; per-sound max voices and min interval (`autoload/voice_limiter.gd`), so a chain explosion is one sound. Pan +-0.3 from the arena x. Variants `name_1..4.wav` are picked at random, never twice in a row.
 - Music: `play_music(name)` crossfades 0.6 s; `stop_music()`; `set_music_speed(1.12)` at hurry-up; `duck_music()` halves it under round-end stings. Files `assets/music/{menu,jungle,river,christmas,results}.ogg` (looping); a missing file is skipped silently.
 - Screens: menu, join, lobby play `menu`; each round plays its map track; results play `results`.
-- Volumes: music 70, SFX 85 (0-100, `-`/`+` on the menu, saved in `settings.gd`). Android: muted while the app is paused.
+- Volumes: music 70, SFX 85 (0-100, `-`/`+` on the Settings screen, saved in `settings.gd`). Android: muted while the app is paused.
 - Sounds play on every peer in the RPC handlers; the mine bury only for its owner. No fuse loop (the place sound has a short fizz).
 - Sound effects are synthesized by `tools/audio/generate_sounds.py` (WAV, imported as QOA).
 
 ## Code layout
 - `game/autoload/`: `net.gd` (host/join, players), `lan_discovery.gd`, `settings.gd`, `audio.gd`, `voice_limiter.gd`
 - `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `bot_brain` with `bot_profile`, `bot_danger`, `bot_items`)
-- `game/scenes/`: `main` (screen routing), `menu`, `join`, `lobby`, `match`, `results`, `common`
+- `game/scenes/`: `main` (screen routing), `menu`, `settings`, `join`, `lobby`, `match`, `results`, `common`
 - `game/tests/`: headless tests, `run_tests.gd` (finds `test_*.gd`, fails on engine errors); `bench.gd` micro benchmarks
 - `tools/`: `build.sh` (stamps the version), `version.sh`, `test.sh` (all tests, used by CI), `net_smoke_test.sh`, `match_smoke_test.sh`, `profile_match.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`
 - Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer. `match.gd` keeps every RPC and the round flow; the logic sits in helpers beside it sharing one `MatchState`: `bomb_system`, `item_system`, `pilot_controller` (player movement), `bot_driver` (bot snapshots and states).
 - Physics interpolation is on; remote players, power-ups and flying pineapples are positioned in `_process` with it off.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host`, `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=blowgun|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--profile` (prints the match physics frame cost at match end)
+`--auto-host` (with `--solo`: single player), `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=blowgun|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--profile` (prints the match physics frame cost at match end)
 
 ## Later
-More weapons, online play, settings screen.
+More weapons, online play.

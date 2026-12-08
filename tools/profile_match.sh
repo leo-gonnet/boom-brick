@@ -8,7 +8,7 @@ PORT="${PORT:-24700}"
 LOGS="$(mktemp -d)"
 for index in $(seq 1 "${1:-4}"); do
 	timeout 600 godot --headless --time-scale 3 --path "$ROOT/game" -- --port=$((PORT + 2 * index)) \
-		--auto-host --auto-start=1 --bot --target-score=2 --quit-after-results --profile \
+		--auto-host --solo --auto-start=1 --bot --target-score=2 --quit-after-results --profile \
 		>"$LOGS/$index.log" 2>&1 &
 done
 wait

@@ -76,10 +76,9 @@ theme_type_variation = &"HintLabel"
 text = " "
 horizontal_alignment = 1
 
-[node name="BackButton" type="Button" parent="Center/Panel/VBox"]
+[node name="BackButton" type="Button" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 0)
-layout_mode = 2
-size_flags_horizontal = 4
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 0
 theme_type_variation = &"SecondaryButton"
-text = "Back"
+text = "‹ Back"

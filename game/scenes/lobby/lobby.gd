@@ -11,6 +11,7 @@ static var _auto_started: bool = false
 
 var _focus_slot := -1
 
+@onready var _title: Label = %Title
 @onready var _subtitle: Label = %Subtitle
 @onready var _player_list: VBoxContainer = %PlayerList
 @onready var _hint: Label = %Hint
@@ -22,10 +23,16 @@ func _ready() -> void:
 	_leave_button.pressed.connect(Net.leave)
 	_start_button.pressed.connect(Net.start_match)
 	_start_button.visible = Net.is_host()
+	resized.connect(_place_leave_button)
+	_place_leave_button.call_deferred()
 	Net.players_changed.connect(_refresh)
 	Net.player_joined.connect(_on_player_joined)
 	Net.player_left.connect(_on_player_left)
-	if Net.is_host():
+	if Net.solo:
+		_title.text = "Single player"
+		_subtitle.text = "Choose your opponents"
+		_start_button.grab_focus()
+	elif Net.is_host():
 		var address := _local_address()
 		_subtitle.text = "Your address: %s" % address if Net.discoverable \
 				else "Not discoverable. Join by IP: %s" % address
@@ -60,11 +67,19 @@ func _refresh() -> void:
 	var bots := Net.players.size() - humans
 	var count_text := "%d %s + %d %s" % [humans, "player" if humans == 1 else "players",
 			bots, "bot" if bots == 1 else "bots"]
-	if Net.is_host():
+	if Net.solo:
+		_hint.text = "Tap a bot or free slot to change its difficulty."
+	elif Net.is_host() and not Net.has_enough_humans(false, humans):
+		_hint.text = "Waiting for at least one more player to join."
+	elif Net.is_host():
 		_hint.text = "%s. Tap a bot or free slot to change its difficulty." % count_text
 	else:
 		_hint.text = count_text
 	_try_auto_start()
+
+
+func _place_leave_button() -> void:
+	ScreenSafe.place_in_corner(_leave_button, false, false)
 
 
 func _make_row(color_index: int, peer_id: int) -> Control:

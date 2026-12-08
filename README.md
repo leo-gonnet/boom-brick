@@ -18,7 +18,8 @@ The idea was to take the classic Bomberman-style arena and make it:
 The prototype was never finished. In 2026 the game was rebuilt from scratch in Godot 4, with the same spirit.
 
 ## What's inside
-- **Local multiplayer:** one player hosts, the others find the game on the Wi-Fi. Bots (Easy, Normal, Hard) fill empty seats.
+- **Single player:** play against up to 3 bots (Easy, Normal, Hard).
+- **Local multiplayer:** one player hosts, the others find the game on the Wi-Fi. Bots fill empty seats.
 - **Three maps:** Jungle, River (the current carries players and bombs) and Christmas.
 - **Power-ups:** extra bombs, bigger flames, boots, skateboard, and a glove to push bombs.
 - **Items:** a blowgun, hidden mines, a hammer, and throwable pineapples.
@@ -59,7 +60,7 @@ tools/build.sh Android debug    # -> builds/android/boom-brick.apk
 ```
 Release builds need a clean work tree.
 
-**Versions come from git, never from a file.** `tools/version.sh` prints `0.2.0` on the commit tagged `v0.2.0`, `0.2.0-5-g630c9d4` five commits later, and adds `-dirty` for uncommitted changes. The Android version code is the commit count. Players can join only with the exact same version; editor runs are `dev`.
+**Versions come from git, never from a file.** `tools/version.sh` prints `0.2.0` on the commit tagged `v0.2.0`, `0.2.0-5-g630c9d4` five commits later, and adds `-dirty` for uncommitted changes. The Android version code is the commit count. Players can join only with the exact same version. Editor runs and debug builds are all `dev`, so test copies on your phone and laptop can play together.
 
 **Releasing:** tag a commit and push the tag. CI builds Linux and a signed Android APK and publishes them on the Releases page.
 ```sh

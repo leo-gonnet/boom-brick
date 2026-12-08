@@ -684,6 +684,28 @@ def icon_layer(img, m, fill):
     paint(img, m, fill)
 
 
+def draw_ui_gear():
+    """Settings button icon: a cream gear with eight teeth and a hole."""
+    img = new()
+    c = HI / 2
+    body, d = mask((HI, HI))
+    d.ellipse((c - 38, c - 38, c + 38, c + 38), fill=255)
+    for i in range(8):
+        a = i * math.pi / 4
+        pts = []
+        for da, r in ((-0.22, 34), (-0.15, 52), (0.15, 52), (0.22, 34)):
+            pts.append((c + r * math.cos(a + da), c + r * math.sin(a + da)))
+        d.polygon(pts, fill=255)
+    body = rounded(body, 3)
+    hole, hd = mask((HI, HI))
+    hd.ellipse((c - 16, c - 16, c + 16, c + 16), fill=255)
+    gear = minus(body, hole)
+    paint(img, dilate(gear, OUTLINE), PAL["ink"])
+    paint(img, gear, PAL["cream"])
+    bottom_shade(img, gear, shade(PAL["cream"], 0.8), 8)
+    return down(img)
+
+
 def draw_powerup_bomb():
     img = badge(PAL["badge_bomb"])
     m, md = mask((HI, HI))
@@ -2270,6 +2292,7 @@ def main():
     save(draw_water("v"), "water_v.png")
     save(draw_water("c"), "water_corner.png")
     save(draw_logo(), "logo.png")
+    save(draw_ui_gear(), "ui_gear.png")
     save(draw_menu_background(), "menu_background.png")
     icon = draw_app_icon()
     save(icon, "app_icon.png")

@@ -25,6 +25,10 @@ const PEER_TIMEOUT_MAX_MS := 6000
 const AUTH_OK := "OK"
 const AUTH_REFUSED_PREFIX := "REFUSED:"
 const MATCH_STARTED_REFUSAL := "A match is in progress. Try again when it ends."
+const SOLO_REFUSAL := "This is a single player game."
+## A multiplayer match needs this many humans; bots fill the other slots.
+const MIN_MULTIPLAYER_HUMANS := 2
+const LOOPBACK := "127.0.0.1"
 const PLAYER_COLORS: Array[Color] = [
 	Color(0.91, 0.26, 0.22),
 	Color(0.22, 0.52, 0.93),
@@ -39,6 +43,8 @@ const DEV_VERSION := "dev"
 var players: Dictionary[int, Dictionary] = {}
 var match_running: bool = false
 var discoverable: bool = false
+## Single player: hidden from the network, refuses joins, starts with one human.
+var solo: bool = false
 var last_results: Dictionary = {}
 var game_version: String = _read_version()
 
@@ -77,20 +83,23 @@ func game_port() -> int:
 	return int(DevFlags.get_value("port", str(PORT)))
 
 
-func host_game(player_name: String) -> Error:
+func host_game(player_name: String, as_solo: bool = false) -> Error:
 	_close()
 	var peer := ENetMultiplayerPeer.new()
+	if as_solo:
+		peer.set_bind_ip(LOOPBACK)
 	var error := peer.create_server(game_port(), ENET_MAX_CLIENTS)
 	if error != OK:
 		_log("cannot host on port %d (error %d)" % [game_port(), error])
 		return error
 	multiplayer.multiplayer_peer = peer
 	_state = State.ONLINE
+	solo = as_solo
 	_local_name = Settings.clean_name(player_name)
 	players = {HOST_ID: {"name": _local_name, "color": 0, "is_bot": false}}
 	_slot_mode.fill(SLOT_NONE if DevFlags.has("no-bots") else BotBrain.Level.NORMAL)
-	discoverable = LanDiscovery.start_responding() == OK
-	_log("hosting on port %d as '%s'" % [game_port(), _local_name])
+	discoverable = not solo and LanDiscovery.start_responding() == OK
+	_log("hosting on port %d as '%s'%s" % [game_port(), _local_name, " (solo)" if solo else ""])
 	_sync_bots()
 	joined.emit()
 	player_joined.emit(HOST_ID)
@@ -232,12 +241,17 @@ func get_color(peer_id: int) -> Color:
 
 func can_start_match() -> bool:
 	return is_host() and not match_running and players.size() >= 1 \
-			and _pending_joins.is_empty()
+			and _pending_joins.is_empty() and has_enough_humans(solo, human_count())
+
+
+## Single player starts alone; multiplayer needs MIN_MULTIPLAYER_HUMANS (bots fill the rest).
+static func has_enough_humans(is_solo: bool, humans: int) -> bool:
+	return humans >= (1 if is_solo else MIN_MULTIPLAYER_HUMANS)
 
 
 func start_match() -> void:
 	if not can_start_match():
-		push_warning("Net.start_match: only the host can start, outside a match.")
+		push_warning("Net.start_match: only the host can start, outside a match, with enough players.")
 		return
 	_rpc_start_match.rpc()
 
@@ -349,7 +363,10 @@ func _check_join_request(peer_id: int, text: String) -> void:
 	var version := str(hello.get("version", "?"))
 	var reason := ""
 	if version != game_version:
-		reason = "Version mismatch: the host runs %s, you run %s." % [game_version, version]
+		reason = "Can't join: different game version.\nHost: %s. You: %s.\nEveryone needs the same version." \
+				% [game_version, version]
+	elif solo:
+		reason = SOLO_REFUSAL
 	elif match_running:
 		reason = MATCH_STARTED_REFUSAL
 	elif human_count() + _pending_joins.size() >= MAX_PLAYERS:
@@ -474,6 +491,7 @@ func _close() -> void:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_state = State.OFFLINE
+	solo = false
 	_refusal = ""
 	_pending_joins.clear()
 	players.clear()

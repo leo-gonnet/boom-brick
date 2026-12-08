@@ -1,0 +1,140 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/settings/settings_screen.gd" id="1_settings"]
+
+[node name="Settings" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_settings")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+text = "Settings"
+horizontal_alignment = 1
+
+[node name="MusicRow" type="HBoxContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="MusicLabel" type="Label" parent="Center/Panel/VBox/MusicRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SubtitleLabel"
+text = "Music"
+
+[node name="MusicDown" type="Button" parent="Center/Panel/VBox/MusicRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "-"
+
+[node name="MusicValue" type="Label" parent="Center/Panel/VBox/MusicRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+text = "100"
+horizontal_alignment = 1
+
+[node name="MusicUp" type="Button" parent="Center/Panel/VBox/MusicRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "+"
+
+[node name="SfxRow" type="HBoxContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SfxLabel" type="Label" parent="Center/Panel/VBox/SfxRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SubtitleLabel"
+text = "Sounds"
+
+[node name="SfxDown" type="Button" parent="Center/Panel/VBox/SfxRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "-"
+
+[node name="SfxValue" type="Label" parent="Center/Panel/VBox/SfxRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+text = "100"
+horizontal_alignment = 1
+
+[node name="SfxUp" type="Button" parent="Center/Panel/VBox/SfxRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "+"
+
+[node name="TouchRow" type="HBoxContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TouchLabel" type="Label" parent="Center/Panel/VBox/TouchRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SubtitleLabel"
+text = "Touch controls"
+
+[node name="TouchButton" type="Button" parent="Center/Panel/VBox/TouchRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(152, 64)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+toggle_mode = true
+text = "On"
+
+[node name="VibrationRow" type="HBoxContainer" parent="Center/Panel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="VibrationLabel" type="Label" parent="Center/Panel/VBox/VibrationRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SubtitleLabel"
+text = "Vibration"
+
+[node name="VibrationButton" type="Button" parent="Center/Panel/VBox/VibrationRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(152, 64)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+toggle_mode = true
+text = "On"
+
+[node name="BackButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 0
+theme_type_variation = &"SecondaryButton"
+text = "‹ Back"

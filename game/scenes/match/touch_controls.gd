@@ -39,7 +39,7 @@ var _item_uses := 0
 
 
 static func is_wanted() -> bool:
-	return DisplayServer.is_touchscreen_available() or DevFlags.has("touch")
+	return Settings.touch_controls or DevFlags.has("touch")
 
 
 static func dpad_direction(offset: Vector2) -> Vector2i:

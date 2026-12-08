@@ -22,8 +22,11 @@ fi
 
 # The version comes from git (tools/version.sh). It ships as res://version.txt, which Net compares
 # on join; the Android version name and code are stamped into the presets for this export only.
+# Debug builds join as "dev", like editor runs, so every test copy can play together.
 version="$("$root/tools/version.sh")"
 code="$("$root/tools/version.sh" code)"
+net_version="$version"
+[[ "$mode" == release ]] || net_version="dev"
 presets="$root/game/export_presets.cfg"
 backup="$(mktemp)"
 cp "$presets" "$backup"
@@ -32,9 +35,9 @@ restore() {
   rm -f "$backup" "$root/game/version.txt"
 }
 trap restore EXIT
-printf '%s' "$version" >"$root/game/version.txt"
+printf '%s' "$net_version" >"$root/game/version.txt"
 sed -i -e "s/^version\/code=.*/version\/code=$code/" -e "s/^version\/name=.*/version\/name=\"$version\"/" "$presets"
 
 mkdir -p "$(dirname "$root/game/$path")"
 godot --headless --path "$root/game" --export-"$mode" "$preset"
-echo "Built $version (code $code): $(realpath "$root/game/$path")"
+echo "Built $version (code $code, joins as $net_version): $(realpath "$root/game/$path")"
