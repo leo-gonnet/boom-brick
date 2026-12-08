@@ -8,6 +8,10 @@ on:
   pull_request:
     paths: [".github/workflows/release.yml", "tools/build.sh", "tools/version.sh", "game/export_presets.cfg"]
 
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   GODOT_VERSION: 4.7.2
 
