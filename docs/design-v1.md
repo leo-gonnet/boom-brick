@@ -17,7 +17,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Glove push | Bomb slides 7 cells/s; explodes only centred on a cell |
 | River current | 1 cell/s on water (players, bombs, power-ups) |
 | Bricks | 75 % of free cells, never on water or in spawn L-shapes |
-| Rocks | 20 (Jungle), 14 (River) |
+| Rocks | 24 (Jungle), 20 (Christmas), 14 (River) |
 | Banana trees | 0-2; indestructible; flame or hammer on a ripe tree pops a random power-up on a free neighbour, then it regrows in 6 s (bananas grow green to yellow, ripe ones sway and shine) |
 | Power-up drop | 30 % per brick |
 | Round | Ends at <= 1 alive; the survivor +1; all dead = draw |
@@ -34,7 +34,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 
 ## Maps (`rules/map_gen.gd`)
 - New map each round, random, never the same kind twice in a row.
-- Jungle: rocks at random, 0-2 trees.
+- Jungle: rocks at random, 0-2 trees; at least 1 row and 1 column stay free of rocks and trees, so a flame can run a whole lane.
 - River: 5 x 5 clockwise water loop around a 3 x 3 island, 0-2 trees.
 - Christmas: snowy arena, gift boxes for bricks, firs and snowmen for rocks, a decorated tree for banana trees (same rules). Layout is mirrored by a half turn, so trees come as a pair (or one in the centre cell when it fits).
 - Shared: no rock/tree within 2 steps of a spawn; no 2 x 2 block; no line of 3 solid cells.

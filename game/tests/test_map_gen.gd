@@ -39,7 +39,11 @@ func test_every_map_follows_the_rules() -> void:
 
 func test_counts() -> void:
 	for kind: MapGen.Kind in MapGen.Kind.values():
-		var expected := Tuning.RIVER_ROCK_COUNT if kind == MapGen.Kind.RIVER else Tuning.ROCK_COUNT
+		var expected := Tuning.ROCK_COUNT
+		if kind == MapGen.Kind.RIVER:
+			expected = Tuning.RIVER_ROCK_COUNT
+		elif kind == MapGen.Kind.JUNGLE:
+			expected = Tuning.JUNGLE_ROCK_COUNT
 		var rocks := 0
 		var trees := 0
 		for seed_value: int in SEEDS:
@@ -89,6 +93,21 @@ func test_river_loop() -> void:
 		check(exits >= 2, "loop opens on the rest of the map")
 	check_eq(_shared_map(MapGen.Kind.JUNGLE, 1).to_array().slice(ArenaGrid.WIDTH * ArenaGrid.HEIGHT).count(0),
 			ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "no water in the jungle")
+
+
+func test_jungle_keeps_open_lanes() -> void:
+	for seed_value: int in SEEDS:
+		var lanes := MapGen.open_lanes(_shared_map(MapGen.Kind.JUNGLE, seed_value))
+		check(lanes.x >= Tuning.JUNGLE_MIN_OPEN_LANES and lanes.y >= Tuning.JUNGLE_MIN_OPEN_LANES,
+				"jungle seed %d: open rows and columns (%s)" % [seed_value, lanes])
+
+
+func test_open_lanes_counts_full_rows_and_columns() -> void:
+	var grid := ArenaGrid.new()
+	check_eq(MapGen.open_lanes(grid), Vector2i(ArenaGrid.HEIGHT - 2, ArenaGrid.WIDTH - 2), "empty map: all lanes open")
+	grid.set_cell(Vector2i(3, 4), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(5, 6), ArenaGrid.Cell.BRICK)
+	check_eq(MapGen.open_lanes(grid), Vector2i(ArenaGrid.HEIGHT - 3, ArenaGrid.WIDTH - 3), "a rock closes its row and column, a brick does not")
 
 
 func test_christmas_is_symmetric() -> void:

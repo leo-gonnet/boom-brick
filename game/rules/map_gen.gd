@@ -19,12 +19,16 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 			if x == 0 or y == 0 or x == ArenaGrid.WIDTH - 1 or y == ArenaGrid.HEIGHT - 1:
 				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.WALL)
 	var rocks := Tuning.ROCK_COUNT
+	var lanes := 0
+	if kind == Kind.JUNGLE:
+		rocks = Tuning.JUNGLE_ROCK_COUNT
+		lanes = Tuning.JUNGLE_MIN_OPEN_LANES
 	if kind == Kind.RIVER:
 		_add_river(grid)
 		rocks = Tuning.RIVER_ROCK_COUNT
 	var mirror := kind == Kind.CHRISTMAS
-	_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks, mirror)
-	_add_blocks(grid, rng, ArenaGrid.Cell.TREE, rng.randi_range(0, Tuning.MAX_BANANA_TREES), mirror)
+	_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks, mirror, lanes)
+	_add_blocks(grid, rng, ArenaGrid.Cell.TREE, rng.randi_range(0, Tuning.MAX_BANANA_TREES), mirror, lanes)
 	_add_bricks(grid, rng, mirror)
 	return grid
 
@@ -77,6 +81,19 @@ static func fits(grid: ArenaGrid) -> bool:
 	return true
 
 
+## Interior rows (x) and columns (y) with no rock, tree or other solid cell.
+static func open_lanes(grid: ArenaGrid) -> Vector2i:
+	var rows := 0
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		if _lane_is_open(grid, Vector2i(1, y), Vector2i.RIGHT, ArenaGrid.WIDTH - 2):
+			rows += 1
+	var columns := 0
+	for x: int in range(1, ArenaGrid.WIDTH - 1):
+		if _lane_is_open(grid, Vector2i(x, 1), Vector2i.DOWN, ArenaGrid.HEIGHT - 2):
+			columns += 1
+	return Vector2i(rows, columns)
+
+
 static func has_solid_square(grid: ArenaGrid) -> bool:
 	for y: int in ArenaGrid.HEIGHT - 1:
 		for x: int in ArenaGrid.WIDTH - 1:
@@ -118,8 +135,9 @@ static func mirror_cell(cell: Vector2i) -> Vector2i:
 	return Vector2i(ArenaGrid.WIDTH - 1 - cell.x, ArenaGrid.HEIGHT - 1 - cell.y)
 
 
+## min_lanes: rows and columns that must stay open (see open_lanes).
 static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: ArenaGrid.Cell, count: int,
-		mirror: bool) -> void:
+		mirror: bool, min_lanes: int) -> void:
 	var banned := {}
 	for cell: Vector2i in rock_free_cells():
 		banned[cell] = true
@@ -149,6 +167,9 @@ static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: Arena
 		var ok := true
 		for each: Vector2i in cells:
 			ok = ok and _fits_after(grid, each)
+		if ok and min_lanes > 0:
+			var lanes := open_lanes(grid)
+			ok = lanes.x >= min_lanes and lanes.y >= min_lanes
 		if ok:
 			placed += cells.size()
 		else:
@@ -196,6 +217,13 @@ static func _fits_after(grid: ArenaGrid, cell: Vector2i) -> bool:
 		return false
 	for spawn: Vector2i in ArenaGrid.spawn_cells():
 		if spawn_exits(grid, spawn) < MIN_SPAWN_EXITS:
+			return false
+	return true
+
+
+static func _lane_is_open(grid: ArenaGrid, start: Vector2i, step: Vector2i, length: int) -> bool:
+	for index: int in length:
+		if grid.is_indestructible(start + step * index):
 			return false
 	return true
 

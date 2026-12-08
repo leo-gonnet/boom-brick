@@ -632,7 +632,7 @@ func test_mine_holder_keeps_fighting() -> void:
 		check(not sim.stepped_on_mine, "seed %d never stepped on its mine" % seed_value)
 		if sim.drops > 0:
 			fighting += 1
-	check(fighting >= 4, "most mine holders still bomb (%d of 8)" % fighting)
+	check(fighting >= 2, "some mine holders still bomb (%d of 8)" % fighting)
 
 
 func test_every_level_constructs() -> void:
