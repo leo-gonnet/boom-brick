@@ -2,16 +2,14 @@ class_name PlayerBadge
 extends PanelContainer
 
 const SIZE := 56.0
-const SPRITE_PATHS: Array[String] = [
-	"res://assets/sprites/player_red.png",
-	"res://assets/sprites/player_blue.png",
-	"res://assets/sprites/player_green.png",
-	"res://assets/sprites/player_yellow.png",
-]
 const FRAME_SIZE := 64
 
+var _color_index := -1
+var _sprite: TextureRect
 
-static func create(color_index: int) -> PlayerBadge:
+
+## bot_level: a BotBrain.Level shows the robot monkey; Net.SLOT_NONE (or any other value) a human.
+static func create(color_index: int, bot_level: int = Net.SLOT_NONE) -> PlayerBadge:
 	var badge := PlayerBadge.new()
 	badge.custom_minimum_size = Vector2(SIZE, SIZE)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -30,14 +28,24 @@ static func create(color_index: int) -> PlayerBadge:
 	badge.add_theme_stylebox_override("panel", style)
 
 	if has_player:
-		var sheet := Main.load_texture(SPRITE_PATHS[color_index])
-		if sheet != null:
-			var frame := AtlasTexture.new()
-			frame.atlas = sheet
-			frame.region = Rect2(0, 0, mini(FRAME_SIZE, sheet.get_width()), FRAME_SIZE)
-			var sprite := TextureRect.new()
-			sprite.texture = frame
-			sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			badge.add_child(sprite)
+		badge._color_index = color_index
+		badge._sprite = TextureRect.new()
+		badge._sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge._sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		badge.add_child(badge._sprite)
+		badge.set_bot_level(bot_level)
 	return badge
+
+
+## Swaps between the human and the robot monkey (an away player's autopilot shows as a bot).
+func set_bot_level(bot_level: int) -> void:
+	if _sprite == null:
+		return
+	var sheet := Main.load_texture(Player.sheet_path(_color_index, bot_level))
+	if sheet == null:
+		_sprite.texture = null
+		return
+	var frame := AtlasTexture.new()
+	frame.atlas = sheet
+	frame.region = Rect2(0, 0, mini(FRAME_SIZE, sheet.get_width()), FRAME_SIZE)
+	_sprite.texture = frame

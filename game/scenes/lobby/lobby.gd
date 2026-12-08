@@ -97,7 +97,7 @@ func _make_row(color_index: int, peer_id: int) -> Control:
 	tag_label.theme_type_variation = &"SubtitleLabel"
 	tag_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
-	var badge := PlayerBadge.create(color_index if peer_id != 0 else -1)
+	var badge := PlayerBadge.create(color_index if peer_id != 0 else -1, Net.get_bot_level(peer_id))
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(badge)
 	if peer_id == 0:

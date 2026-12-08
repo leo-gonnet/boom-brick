@@ -8,7 +8,7 @@ func _table() -> Dictionary:
 		HOST: {"name": "Host", "color": 0, "is_bot": false},
 		55: {"name": "Anna", "color": 1, "is_bot": false, "away": true},
 		77: {"name": "Bobby", "color": 2, "is_bot": false},
-		-4: {"name": "Bot Yellow", "color": 3, "is_bot": true},
+		-4: {"name": "Banana", "color": 3, "is_bot": true},
 	}
 
 

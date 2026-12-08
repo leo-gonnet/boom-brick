@@ -434,15 +434,42 @@ def draw_bomb(with_spark=False):
 FUR = ("#8A5A3B", "#B07A50", "#5E3A26")        # fur, fur light, fur dark
 SKIN = ("#F6D3A4", "#FFE8C6", "#D9A877")       # face mask, light, dark
 BLUSH = "#FF8F8F"
+# Bot monkeys: robot parts. LED cyan stands apart from all four player colours.
+LED = ("#5CF2FF", "#D8FDFF", "#1C9DB8")         # glow, light, dark
+METAL = ("#B7C2D0", "#E6ECF3", "#6E7C90")       # body, light, dark
+BOT_LEVELS = ("easy", "normal", "hard")         # eye shapes: round, square, slanted
 
 
-def draw_monkey(color, facing, sz=HI, head_only=False):
+def draw_bot_eye(d, cx, cy, hk, far, inner, level):
+    """One LED eye of a bot monkey. inner: +1 or -1, the side toward the nose."""
+    rx = (7.5 if far else 9) * hk
+    ry = 10 * hk
+    inset = 3.5 * hk
+    ink, glow, glow_l = rgba(PAL["ink"]), rgba(LED[0]), rgba(LED[1])
+
+    def shape(px, py, fill):
+        if level == "easy":
+            d.ellipse((cx - px, cy - py, cx + px, cy + py), fill=fill)
+        elif level == "normal":
+            d.rounded_rectangle((cx - px, cy - py, cx + px, cy + py), radius=2.5 * hk, fill=fill)
+        else:                                       # angry: the top edge drops toward the nose
+            out, inn = cx - inner * px, cx + inner * px
+            d.polygon([(out, cy - py), (inn, cy - py + 8 * hk), (inn, cy + py), (out, cy + py)], fill=fill)
+
+    shape(rx, ry, ink)
+    shape(rx - inset, ry - inset, glow)
+    hx = cx - inner * 2 * hk
+    d.ellipse((hx - 2 * hk, cy + 1 * hk, hx + 2 * hk, cy + 5 * hk), fill=glow_l)
+
+
+def draw_monkey(color, facing, sz=HI, head_only=False, bot=None):
     """facing: down, up, left, right. Coordinates are written for a 128 canvas.
 
     Left is the mirror of right. The head is ~72 % of the sprite height.
+    bot: None for a human, or a BOT_LEVELS name for a robot monkey (antenna, ear bolts, LED eyes).
     """
     if facing == "left":
-        return draw_monkey(color, "right", sz, head_only).transpose(Image.FLIP_LEFT_RIGHT)
+        return draw_monkey(color, "right", sz, head_only, bot).transpose(Image.FLIP_LEFT_RIGHT)
     body_c, light_c, dark_c = PLAYERS[color] if isinstance(color, str) else color
     fur, fur_l, fur_d = FUR
     skin, skin_l, skin_d = SKIN
@@ -551,9 +578,30 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
         paint(img, dilate(tails, ow), PAL["ink"])
         paint(img, tails, body_c)
         paint(img, minus(tails, shift(tails, 0, -round(3 * k))), dark_c, 200)
+    if bot:
+        # The antenna leans out of the head, away from the headband knot; the head hides its base.
+        if facing == "down":
+            base, tip = H(-24, -22), H(-44, -36)
+        elif facing == "up":
+            base, tip = H(24, -22), H(44, -36)
+        else:
+            base, tip = H(-14, -26), H(-24, -42)
+        stick, skd = mask((sz, sz))
+        skd.line(P(*base, *tip), fill=255, width=max(2, round(4 * k)))
+        bulb, bud = mask((sz, sz))
+        ell(bud, *tip, 6 * hk, 6 * hk)
+        paint(img, dilate(union(stick, bulb), max(1, ow // 2)), PAL["ink"])
+        paint(img, stick, METAL[2])
+        paint(img, bulb, LED[0])
+        top_highlight(img, bulb, LED[1], round(4 * k), alpha=220, blur=k)
     paint(img, dilate(union(head, ears), ow), PAL["ink"])
     paint(img, ears, fur)
-    paint(img, inner_ears, skin)
+    if bot:
+        paint(img, inner_ears, METAL[0])
+        top_highlight(img, inner_ears, METAL[1], round(3 * k), alpha=200, blur=k)
+        bottom_shade(img, inner_ears, METAL[2], round(3 * k), alpha=200, blur=k)
+    else:
+        paint(img, inner_ears, skin)
     if facing != "up":
         paint(img, minus(dilate(head, max(1, ow // 2)), head), PAL["ink"])
     paint(img, head, fur)
@@ -567,7 +615,7 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
         ell(sid, *H(-15, 6), 6 * hk, 7 * hk)
         paint(img, dilate(sear, max(1, ow // 2)), PAL["ink"])
         paint(img, sear, fur)
-        paint(img, sin_, skin)
+        paint(img, sin_, METAL[0] if bot else skin)
 
     face, fcd = mask((sz, sz))
     if facing == "down":
@@ -589,6 +637,10 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
         d = ImageDraw.Draw(img)
         for (ex, ey, far) in eyes:
             cx, cy = H(ex, ey)
+            if bot:
+                inner = 1 if side or ex < 0 else -1
+                draw_bot_eye(d, cx * k, cy * k, hk * k, far, inner, bot)
+                continue
             rx = (7.5 if far else 9) * hk
             ry = 11 * hk
             d.ellipse(P(cx - rx, cy - ry, cx + rx, cy + ry), fill=rgba(PAL["ink"]))
@@ -628,10 +680,10 @@ def draw_monkey(color, facing, sz=HI, head_only=False):
     return img
 
 
-def draw_player_sheet(color):
+def draw_player_sheet(color, bot=None):
     sheet = Image.new("RGBA", (CELL * 4, CELL), (0, 0, 0, 0))
     for i, facing in enumerate(("down", "up", "left", "right")):
-        sheet.paste(down(draw_monkey(color, facing)), (i * CELL, 0))
+        sheet.paste(down(draw_monkey(color, facing, bot=bot)), (i * CELL, 0))
     return sheet
 
 
@@ -2228,6 +2280,7 @@ def build_arena():
 def build_previews():
     names = ["floor", "floor_alt", "wall", "border", "brick", "bomb", "bomb_spark",
              "player_red", "player_blue", "player_green", "player_yellow", "player_dead",
+             "player_red_bot_easy", "player_blue_bot_normal", "player_green_bot_hard",
              "powerup_bomb", "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
              "powerup_blowgun", "powerup_mine", "powerup_hammer", "powerup_pineapple", "pineapple",
              "pineapple_target", "dart", "blowgun_held", "mine_marker", "skateboard_ride", "banana_tree", "banana_tree_empty", "rock",
@@ -2254,6 +2307,8 @@ def main():
     save(down(draw_spark(48, 24, 24, 22), (24, 24)), "bomb_spark.png")
     for c in PLAYERS:
         save(draw_player_sheet(c), f"player_{c}.png")
+        for level in BOT_LEVELS:
+            save(draw_player_sheet(c, level), f"player_{c}_bot_{level}.png")
     save(draw_dead(), "player_dead.png")
     save(draw_powerup_bomb(), "powerup_bomb.png")
     save(draw_powerup_flame(), "powerup_flame.png")

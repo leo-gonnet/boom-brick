@@ -260,7 +260,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 		var driven_here := peer_id == Net.my_id() or (Net.is_host() and host_driven)
 		var player := PLAYER_SCENE.instantiate() as Player
 		_state.player_layer.add_child(player)
-		player.setup(peer_id, color_index, ArenaGrid.cell_to_world(spawns[color_index % spawns.size()]),
+		player.setup(peer_id, color_index, Net.get_look_level(peer_id), ArenaGrid.cell_to_world(spawns[color_index % spawns.size()]),
 				driven_here)
 		_state.players[peer_id] = player
 		_state.stats[peer_id] = PlayerStats.new()
@@ -867,6 +867,8 @@ func _remove_round_player(peer_id: int) -> void:
 func _on_player_away_changed(peer_id: int, away: bool) -> void:
 	_hud.set_away(peer_id, away)
 	var player: Player = _state.players.get(peer_id)
+	if player != null:
+		player.set_bot_level(Net.get_look_level(peer_id))
 	if not Net.is_host():
 		if player != null and peer_id != Net.my_id():
 			player.reset_snapshots()

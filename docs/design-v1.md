@@ -64,6 +64,8 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 
 ## Bots
 - 4 slots, one per colour; free slots hold bots (ids -1..-4); a joining human takes the lowest non-human slot.
+- Look: a robot monkey in the slot colour (antenna with a cyan light, metal ear bolts, cyan LED eyes). Eye shape shows the level: round Easy, square Normal, slanted Hard. Same look on the arena and on the lobby, HUD and results badges. An away player's seat looks like an Easy bot (the autopilot's level) on the arena and HUD while away, and gets its own look back on return; lobby and results keep the human look.
+- Names, by colour: Red Chili, Blue Splash, Green Kiwi, Yellow Banana (`Net.BOT_NAMES`).
 - Single player: you and up to 3 bots. Multiplayer: Start needs at least 2 humans; bots fill the free slots.
 - Lobby host cycles a slot: Easy, Normal, Hard, none. A slot set to none stays none after a human leaves it.
 - Run on the host (`rules/bot_brain.gd`); positions streamed to clients at 30 Hz.

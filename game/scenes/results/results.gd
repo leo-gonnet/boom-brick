@@ -45,7 +45,7 @@ func _make_row(rank: int, row: Dictionary, is_winner: bool) -> Control:
 	rank_label.custom_minimum_size = Vector2(36, 0)
 	rank_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hbox.add_child(rank_label)
-	hbox.add_child(PlayerBadge.create(int(row.get("color", -1))))
+	hbox.add_child(PlayerBadge.create(int(row.get("color", -1)), int(row.get("bot_level", Net.SLOT_NONE))))
 
 	var name_label := Label.new()
 	name_label.text = str(row.get("name", "?"))

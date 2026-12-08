@@ -347,6 +347,7 @@ func set_away(peer_id: int, away: bool) -> void:
 	if not _rows.has(peer_id):
 		return
 	_show_away(_rows[peer_id].get_meta("name_label") as Label, peer_id, away)
+	(_rows[peer_id].get_meta("badge") as PlayerBadge).set_bot_level(Net.get_look_level(peer_id))
 
 
 ## The scoreboard between two rounds: any player may hold it (Hold) and go on (Next round).
@@ -443,13 +444,14 @@ func _make_player_row(peer_id: int, is_local: bool, stars_out: Dictionary[int, S
 	hbox.add_theme_constant_override("separation", 10)
 	row.add_child(hbox)
 
-	var badge := PlayerBadge.create(Net.get_color_index(peer_id))
+	var badge := PlayerBadge.create(Net.get_color_index(peer_id), Net.get_look_level(peer_id))
 	badge.custom_minimum_size = Vector2(BADGE_SIZE, BADGE_SIZE)
 	var cross := CrossMark.new()
 	cross.hide()
 	badge.add_child(cross)
 	crosses_out[peer_id] = cross
 	hbox.add_child(badge)
+	row.set_meta("badge", badge)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 0)

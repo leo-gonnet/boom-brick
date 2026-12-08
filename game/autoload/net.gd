@@ -56,7 +56,8 @@ const PLAYER_COLORS: Array[Color] = [
 	Color(0.30, 0.78, 0.31),
 	Color(0.98, 0.82, 0.18),
 ]
-const COLOR_NAMES: Array[String] = ["Red", "Blue", "Green", "Yellow"]
+## A bot's name, by colour slot.
+const BOT_NAMES: Array[String] = ["Chili", "Splash", "Kiwi", "Banana"]
 ## Written by tools/build.sh from git; absent when running from the editor or tests.
 const VERSION_PATH := "res://version.txt"
 const DEV_VERSION := "dev"
@@ -370,6 +371,14 @@ func get_bot_level(peer_id: int) -> int:
 	return int(players[peer_id].get("bot_level", BotBrain.Level.NORMAL))
 
 
+## The level whose robot look a seat shows during a match: a bot's own level, the autopilot's for
+## an away player, SLOT_NONE (the human look) otherwise.
+func get_look_level(peer_id: int) -> int:
+	if is_away(peer_id):
+		return Tuning.AUTOPILOT_LEVEL
+	return get_bot_level(peer_id)
+
+
 static func level_name(level: int) -> String:
 	match level:
 		BotBrain.Level.EASY:
@@ -417,6 +426,7 @@ func end_match(scores: Dictionary, winner_id: int) -> void:
 			"color": get_color_index(peer_id),
 			"score": int(scores.get(peer_id, 0)),
 			"is_bot": is_bot(peer_id),
+			"bot_level": get_bot_level(peer_id),
 		})
 	rows.sort_custom(_compare_rows)
 	var results := {
@@ -859,7 +869,7 @@ func _sync_bots() -> void:
 				has_human = true
 		var wanted := not has_human and _slot_mode[slot] != SLOT_NONE
 		if wanted and not players.has(bot):
-			players[bot] = {"name": "Bot %s" % COLOR_NAMES[slot], "color": slot, "is_bot": true,
+			players[bot] = {"name": BOT_NAMES[slot], "color": slot, "is_bot": true,
 					"bot_level": _slot_mode[slot]}
 			player_joined.emit(bot)
 		elif wanted:

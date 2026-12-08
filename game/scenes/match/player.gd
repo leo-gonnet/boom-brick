@@ -4,12 +4,9 @@ extends Node2D
 enum Facing { DOWN, UP, LEFT, RIGHT }
 enum Action { NONE, BLOW, WIND_UP, SMASH, THROW }
 
-const SHEETS: Array[Texture2D] = [
-	preload("res://assets/sprites/player_red.png"),
-	preload("res://assets/sprites/player_blue.png"),
-	preload("res://assets/sprites/player_green.png"),
-	preload("res://assets/sprites/player_yellow.png"),
-]
+const COLOR_FILES: Array[String] = ["red", "blue", "green", "yellow"]
+## Bot sheets by BotBrain.Level: the robot monkey's eyes are round, square or slanted.
+const BOT_LEVEL_FILES: Array[String] = ["easy", "normal", "hard"]
 const INTERPOLATION_DELAY_MS := 100.0
 const SNAP_DISTANCE := 1.5 * ArenaGrid.CELL_SIZE
 const MAX_SNAPSHOTS := 30
@@ -45,6 +42,7 @@ var is_local := false
 var alive := true
 var facing := Facing.DOWN
 var latest_position := Vector2.ZERO
+var color_index := 0
 
 var _snapshot_times: Array[float] = []
 var _snapshot_positions: Array[Vector2] = []
@@ -75,16 +73,30 @@ func _ready() -> void:
 	_make_item_nodes()
 
 
-func setup(id: int, color_index: int, spawn: Vector2, local: bool) -> void:
+## The sprite sheet of a seat. bot_level: a BotBrain.Level for a bot, anything else for a human.
+static func sheet_path(seat_color: int, bot_level: int) -> String:
+	var color := COLOR_FILES[clampi(seat_color, 0, COLOR_FILES.size() - 1)]
+	if bot_level < 0 or bot_level >= BOT_LEVEL_FILES.size():
+		return "res://assets/sprites/player_%s.png" % color
+	return "res://assets/sprites/player_%s_bot_%s.png" % [color, BOT_LEVEL_FILES[bot_level]]
+
+
+func setup(id: int, seat_color: int, bot_level: int, spawn: Vector2, local: bool) -> void:
 	peer_id = id
+	color_index = seat_color
 	is_local = local
 	position = spawn
 	latest_position = spawn
-	_body.texture = SHEETS[clampi(color_index, 0, SHEETS.size() - 1)]
+	set_bot_level(bot_level)
 	# Remote players are placed every frame (_interpolate); the others move in the physics step.
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_INHERIT if local \
 			else PHYSICS_INTERPOLATION_MODE_OFF
 	reset_physics_interpolation()
+
+
+## Swaps between the human and the robot monkey (an away player's autopilot shows as a bot).
+func set_bot_level(bot_level: int) -> void:
+	_body.texture = load(sheet_path(color_index, bot_level)) as Texture2D
 
 
 func set_skate(on: bool) -> void:
