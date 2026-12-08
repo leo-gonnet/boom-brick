@@ -358,7 +358,9 @@ func _interpolate() -> void:
 	if index == count - 1 or _snapshot_times[index] > render_time:
 		var held := count - 1 if index == count - 1 else 0
 		position = _snapshot_positions[held]
-		_apply_facing(_snapshot_facings[held])
+		# A held snapshot is not movement: no walking bit, or a player whose updates
+		# stopped mid-walk (round end, wifi gap) would walk in place.
+		_apply_facing(_snapshot_facings[held], false)
 		return
 	var from := _snapshot_positions[index]
 	var to := _snapshot_positions[index + 1]
@@ -371,9 +373,9 @@ func _interpolate() -> void:
 	position = from.lerp(to, weight)
 
 
-func _apply_facing(value: int) -> void:
+func _apply_facing(value: int, walking: bool = true) -> void:
 	facing = (value & ~WALKING_FLAG) as Facing
-	if value & WALKING_FLAG:
+	if walking and value & WALKING_FLAG:
 		mark_walking()
 
 
