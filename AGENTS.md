@@ -14,6 +14,7 @@ tools/profile_match.sh                         # bot-only matches, prints match 
 ```
 Smoke tests and the profiler take `PORT=N`; use distinct ports when several run at once.
 `tools/test.sh` must stay under 30 s; if it gets slower, fix it or ask. It warns over 30 s and fails over 60 s.
+Keep every test minimal: start only the game copies, rounds and waits it strictly needs, and make it as short as what it checks allows.
 
 ## Layout
 - `game/rules/`: pure logic, no nodes, unit tested. Put game rules here, not in scenes.

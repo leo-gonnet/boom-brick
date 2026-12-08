@@ -152,6 +152,24 @@ func stop_item_action() -> void:
 	_body.position.x = 0.0
 
 
+## The host's autopilot takes over this player (local) or hands it back to its phone (remote).
+func set_driven_here(local: bool) -> void:
+	is_local = local
+	position = latest_position
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_INHERIT if local \
+			else PHYSICS_INTERPOLATION_MODE_OFF
+	reset_snapshots()
+	reset_physics_interpolation()
+
+
+## Forgets the received positions: the next ones come from another sender, with another clock.
+func reset_snapshots() -> void:
+	_snapshot_times.clear()
+	_snapshot_positions.clear()
+	_snapshot_facings.clear()
+	_clock_offset = INF
+
+
 func set_local_state(new_position: Vector2, new_facing: Facing) -> void:
 	position = new_position
 	latest_position = new_position

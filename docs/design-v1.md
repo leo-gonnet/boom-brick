@@ -20,11 +20,11 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Rocks | 20 (Jungle), 14 (River) |
 | Banana trees | 0-2; indestructible; flame or hammer on a ripe tree pops a random power-up on a free neighbour, then it regrows in 6 s (bananas grow green to yellow, ripe ones sway and shine) |
 | Power-up drop | 30 % per brick |
-| Round | Ends at <= 1 alive or when no human is alive; each survivor +1; all dead = draw |
+| Round | Ends at <= 1 alive or when no human who plays is alive (an away player's autopilot counts like a bot); each survivor +1; all dead = draw |
 | Round timer | 1:30 from "Go" (HUD top centre, red and pulsing in the last 10 s); then "HURRY UP!" and sudden death |
 | Sudden death | Stone blocks fill every playable cell in a clockwise spiral from the top-left corner inward, 1 every 0.3 s (~30 s); each cell warns 0.75 s before (growing, blinking shadow) |
 | Match | First to 3 points, alone in the lead (a tie plays another round) |
-| Timing | Countdown 3 s, scoreboard 3 s |
+| Timing | Countdown 3 s, scoreboard 3 s; multiplayer: every player has a `Hold` button on the scoreboard, with a bar inside that fills until the next round starts. Hold stops it ("Name holds the next round."); then anyone taps `Next round ›` to start at once |
 
 - Own bomb: players overlapping a new bomb pass through it freely until they stop overlapping it; then it is solid.
 - Input: two directions (primary and secondary); blocked primary falls back to secondary.
@@ -66,11 +66,12 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Single player: you and up to 3 bots. Multiplayer: Start needs at least 2 humans; bots fill the free slots.
 - Lobby host cycles a slot: Easy, Normal, Hard, none. A slot set to none stays none after a human leaves it.
 - Run on the host (`rules/bot_brain.gd`); positions streamed to clients at 30 Hz.
+- Autopilot: an away player's seat (app paused, or dropped) is played by a host bot at Easy (`Tuning.AUTOPILOT_LEVEL`): not a free kill, and going away never helps. Its points count for the player. The name shows `(away)` in grey.
 
 ## Controls
-- Keyboard: arrows or WASD move; Space or Enter bomb/item; Esc leave (confirm).
+- Keyboard: arrows or WASD move; Space or Enter bomb/item; Esc: single player pause (Resume / Leave), multiplayer leave (confirm; "The match keeps running.").
 - Gamepad: D-pad or left stick move; A or B bomb/item.
-- Touch (when the Touch controls setting is on, or `--touch`): D-pad bottom left (left 45 % of screen, 30 degree diagonal wedge); bomb button bottom right; Pause button; Android back = Esc (on the menu it closes the Host / Join choice, then quits). The setting starts on when the device has a touchscreen.
+- Touch (when the Touch controls setting is on, or `--touch`): D-pad bottom left (left 45 % of screen, 30 degree diagonal wedge); bomb button bottom right; Pause button (single player; `Leave` in multiplayer); Android back = Esc (on the menu it closes the Host / Join choice, then quits). The setting starts on when the device has a touchscreen.
 - Vibration (phones, Vibration setting, on by default): 30 ms when you drop a bomb, 250 ms when you die, 120 ms when you win a round.
 - Nothing within 40 px of a screen corner; HUD stays in the safe area.
 - InputMap: `move_up`, `move_down`, `move_left`, `move_right`, `drop_bomb`.
@@ -78,30 +79,42 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 ## Screens
 Menu (name 3-12 chars; Single player, Multiplayer) -> Single player: private Lobby with bots. Multiplayer: the panel swaps to Host game / Join game -> Join (LAN list + manual IP) / Lobby (4 slots, host Start) -> Match -> Results -> Lobby.
 Corner buttons, inside the safe area, 40 px from the edges: every way back is top left (`‹ Back`; `‹ Leave` in the lobby, away from Start), so panels hold only forward actions. Menu gear (Settings) top right, Quit bottom left (PC only: phones quit with back).
-Join list: a game you cannot join is greyed out with a second line in orange: `Can't join: different version (host X, you Y)`, `a match is in progress` or `the game is full`.
+Join list: a game you cannot join is greyed out with a second line in orange: `Can't join: different version (host X, you Y)` or `the game is full`. A running match with a free seat shows `Match running: you play from the next round`.
+Rejoin screen (`‹ Cancel` top left): "Reconnecting..." while a client tries to reach its match again, "Waiting for the next round" while the host holds its join.
+Single player pause: Esc, the Pause button or the app being paused (Android) stops the whole match (round clock, bombs, bots, sudden death); it stays paused until Resume.
 Menu gear -> Settings: music and sound volume, touch controls on/off, vibration on/off (phones only). Saved at once in `user://settings.cfg` by `autoload/settings.gd`.
 
 ## Network
 - ENet, game port 24680; discovery UDP 24681 (`--port=N`: N and N+1) (`DISCOVER` every 1 s to 255.255.255.255 and 127.0.0.1).
-- Version mismatch is refused: the exact build version must match. It comes from git (`tools/version.sh`: `0.2.0` on tag `v0.2.0`, `0.2.0-5-g630c9d4` after it, `-dirty` with uncommitted changes), is written to `res://version.txt` by `tools/build.sh`, and is `dev` when run from the editor or tests, and in every debug build (`tools/build.sh <preset> debug`), so all test copies can play together; only release builds carry the git version. A refused join shows the host's and your version. Never edited by hand; no joining during a match; Start waits until pending joins finish.
-- ENet peer timeout 3-6 s. If the discovery port is busy the host still hosts and the lobby shows "Not discoverable. Join by IP".
+- Version mismatch is refused: the exact build version must match. It comes from git (`tools/version.sh`: `0.2.0` on tag `v0.2.0`, `0.2.0-5-g630c9d4` after it, `-dirty` with uncommitted changes), is written to `res://version.txt` by `tools/build.sh`, and is `dev` when run from the editor or tests, and in every debug build (`tools/build.sh <preset> debug`), so all test copies can play together; only release builds carry the git version. A refused join shows the host's and your version. Never edited by hand; Start waits until pending joins finish.
+- ENet peer timeout 10 s; 2 min (`Net.AWAY_TIMEOUT_MS`) for a peer that said it is away. If the discovery port is busy the host still hosts and the lobby shows "Not discoverable. Join by IP".
 - Each peer owns its player position (30 Hz, unreliable ordered); others interpolate. The host ignores non-finite positions and clamps them to the arena.
 - Host owns everything else: arena, bombs, pushes, explosions, power-ups, items, mines, stats, deaths, scores, flow.
 - Sudden death: the timer comes with `_rpc_start_round`; `_rpc_go` carries the host clock, so each peer aligns its round clock (snapshot clock offset). Every peer closes cells on the same schedule (`rules/sudden_death.gd`) and pushes out its own players; the host kills, explodes bombs and removes power-ups and mines (`_rpc_player_died`, `_rpc_explosion`).
 - Single player hosts on 127.0.0.1 only, is not discoverable, and refuses every join (`Net.solo`).
-- Host leaves: clients go to the menu. Client leaves: its player counts as dead.
+- Host leaves (Leave or quit, announced by `_rpc_host_closing`): clients go to the menu. Client taps Leave (announced by `_rpc_leaving`): its player counts as dead and its seat is freed.
+
+### Away, drop and rejoin
+- Away: when Android pauses the app (call, power button, other app), `Net` sends `_rpc_set_away(true)` (client) or `_rpc_host_away(true)` (host) and flushes; both sides then wait up to 2 min. On resume it sends the same with `false`. Not sent in single player.
+- Client away: the host's autopilot plays its seat (from the next round start too). Back: the host sends `_rpc_handover` (where the autopilot left the player) and the phone plays on from there, mid-round.
+- Host away: every client freezes the match (tree paused) and shows "The host is away" with a 2 min countdown. Back: the round clock skips the paused time (host and clients). Not back in 2 min: clients go to the menu.
+- Drop (silence over 10 s, or the app killed): during a match the host keeps the seat and its score until the match ends; the autopilot plays it. Outside a match a drop is a normal leave.
+- Seat token: a random id per phone (`user://session.cfg`), sent with the join request. A phone with a seat's token gets that seat back, under its new peer id (score moved). If the old connection still looks alive (app killed and reopened fast), the host drops it.
+- Joins during a match are held (auth reply `WAIT`) until the round break, then let in (`OK_MATCH`: straight to the match screen); the next round waits up to 3 s for their match screen. A phone that comes in during the round break sees the break itself (scores, Hold state and bar), not an empty arena; the round timer stays hidden until its first round. Between two rounds a join is let in at once. A new phone takes a free seat (a bot's or an empty slot) with 0 points; no free seat: refused. A join still held when the match ends goes to the lobby.
+- Reconnect: a client that loses its host during a match (no goodbye) tries again every 2 s for 2 min on the Rejoin screen. A phone saves its game at each round start; if Android killed the app, the next launch (without dev flags) rejoins it for 5 min.
 - Known issue: when two clients leave in the same instant, the host may log `Unable to send packet on channel 0` (ENet). The server relay (which forwards client positions to the other clients) tells one leaver about the other. Harmless; fixing it would mean relaying positions through the host by hand.
 
 RPCs, host to all (`call_local`, reliable):
-- `Net`: `_rpc_start_match`, `_rpc_end_match`; `_rpc_sync_players` (remote only)
-- Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`
+- `Net`: `_rpc_start_match`, `_rpc_end_match`; remote only: `_rpc_sync_players`, `_rpc_host_away` (away, paused ms), `_rpc_host_closing`, `_rpc_refused`
+- Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`, `_rpc_hold` (round, holding, by; sent only to peers whose match screen is ready); remote only: `_rpc_handover` (one client), `_rpc_sync_scores` (after a seat changes peer id), `_rpc_round_break` (to a phone that joins during the round break: scores, hold state, time left)
 - Bombs: `_rpc_bomb_placed`, `_rpc_bomb_pushed`, `_rpc_bomb_drift`, `_rpc_explosion`; `_rpc_bomb_stopped` (remote only)
 - World: `_rpc_power_up_drift`, `_rpc_tree_regrown`, `_rpc_power_up_taken`
 - Items: `_rpc_item_used`, `_rpc_dart_shot` (shooter, from, direction, start time: a late peer skips up to 0.3 s of flight), `_rpc_dart_ended`, `_rpc_hammer_smash`, `_rpc_pineapple_thrown` (thrower, from, landing, range, start time); `_rpc_mine_buried` (remote only, owner)
 - Bots: `_rpc_bot_states` (remote only, unreliable ordered, only while a round is playing)
 
 RPCs, client to host (`any_peer`):
-- `_rpc_client_ready`, `_rpc_request_bomb`, `_rpc_request_push`, `_rpc_request_item`
+- `_rpc_client_ready`, `_rpc_request_bomb`, `_rpc_request_push`, `_rpc_request_item` (ignored from an away seat), `_rpc_request_hold` (round, holding)
+- `Net`: `_rpc_set_away` (away), `_rpc_leaving`
 - `_rpc_position` (unreliable ordered)
 
 ## Audio
@@ -115,15 +128,12 @@ RPCs, client to host (`any_peer`):
 
 ## Code layout
 - `game/autoload/`: `net.gd` (host/join, players), `lan_discovery.gd`, `settings.gd`, `audio.gd`, `voice_limiter.gd`
-- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `bot_brain` with `bot_profile`, `bot_danger`, `bot_items`)
-- `game/scenes/`: `main` (screen routing), `menu`, `settings`, `join`, `lobby`, `match`, `results`, `common`
+- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `seats` (who sits where during a match), `bot_brain` with `bot_profile`, `bot_danger`, `bot_items`)
+- `game/scenes/`: `main` (screen routing), `menu`, `settings`, `join`, `rejoin`, `lobby`, `match`, `results`, `common`
 - `game/tests/`: headless tests, `run_tests.gd` (finds `test_*.gd`, fails on engine errors); `bench.gd` micro benchmarks
 - `tools/`: `build.sh` (stamps the version), `version.sh`, `test.sh` (all tests, used by CI), `net_smoke_test.sh`, `match_smoke_test.sh`, `profile_match.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`
 - Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer. `match.gd` keeps every RPC and the round flow; the logic sits in helpers beside it sharing one `MatchState`: `bomb_system`, `item_system`, `pilot_controller` (player movement), `bot_driver` (bot snapshots and states).
 - Physics interpolation is on; remote players, power-ups and flying pineapples are positioned in `_process` with it off.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host` (with `--solo`: single player), `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=blowgun|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--connect-timeout=SECONDS` (join gives up sooner), `--max-rounds=N` (tests, host: the match ends after round N; the leader wins, a tie is a draw), `--seed=N` (host: maps, drops and host bots; every match prints `[Match] seed=N`, so a single player run can be replayed exactly), `--sim-clock` (single player only, ignored otherwise; tests: the round clock counts physics steps instead of the wall clock, for `godot --fixed-fps 60` runs at full CPU speed), `--profile` (prints the match physics frame cost at match end)
-
-## Later
-More weapons, online play.
+`--auto-host` (with `--solo`: single player), `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=blowgun|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--connect-timeout=SECONDS` (join gives up sooner), `--max-rounds=N` (tests, host: the match ends after round N; the leader wins, a tie is a draw), `--seed=N` (host: maps, drops and host bots; every match prints `[Match] seed=N`, so a single player run can be replayed exactly), `--sim-clock` (single player only, ignored otherwise; tests: the round clock counts physics steps instead of the wall clock, for `godot --fixed-fps 60` runs at full CPU speed), `--profile` (prints the match physics frame cost at match end), `--fake-pause=AT:SECONDS` (tests: acts like Android pausing the app AT seconds of game time after round 1's Go, for SECONDS of wall clock; the process sleeps), `--hold-break=SECONDS` (tests: presses Hold at the first round break, then Next round SECONDS of game time later), `--token=X` (the seat token; without it, `--name=N` gives the token `name:N`, as test copies share one settings folder). Copies started with `--auto-join` or `--auto-discover` never save a game to rejoin.

@@ -32,7 +32,7 @@ if ! godot --headless --path "$root/game" --import >"$import_log" 2>&1; then
 	exit 1
 fi
 # Unit tests and smoke tests all run at the same time; each smoke test has its own ports
-# (the network test uses its port +0, +10 and +20).
+# (the network test uses its port +0, +10, +20 and +30).
 out="$(mktemp -d)"
 # Ctrl-C or a kill stops every running test (background jobs ignore Ctrl-C on their own).
 stop_tests() {

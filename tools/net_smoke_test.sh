@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Usage: tools/net_smoke_test.sh   (env PORT=N: the groups use ports N, N+10, N+20 (discovery +1); exit code 0 = all PASS)
-# Three independent groups run at the same time, each with its own host and port.
+# Usage: tools/net_smoke_test.sh   (env PORT=N: the groups use ports N, N+10, N+20, N+30 (discovery +1); exit code 0 = all PASS)
+# Four independent groups run at the same time, each with its own host and port.
 set -u
 
 BASE_PORT="${PORT:-24680}"
@@ -39,11 +39,11 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 	fi
 }
 
-# A full 1v1 match over the network: discovery, join, late join refused, results, host leaving.
+# A full 1v1 match over the network: discovery, join, the host away, a late join held, results, host leaving.
 group_match() {
 	# One round is enough to reach the results (--max-rounds=1: ties and draws would add rounds).
 	SCALE=3 LIMIT=120 run_godot host --auto-host --name=Hosty --auto-start=2 --bot --fast-rounds \
-		--sudden-death=5 --max-rounds=1 --quit-after-results
+		--sudden-death=5 --max-rounds=1 --quit-after-results --fake-pause=0.3:2
 	check "host is hosting" host "[Net] hosting on port $PORT" 15
 
 	SCALE=3 LIMIT=120 run_godot client --auto-discover --name=Clienty --bot --fast-rounds
@@ -53,12 +53,49 @@ group_match() {
 	check "host switches to the match" host "[Main] screen: match"
 	check "client switches to the match" client "[Main] screen: match"
 
+	check "client freezes while the host is away" client "[Match] paused" 15
+	check "client goes on when the host is back" client "[Match] resumed after" 15
+
 	run_godot late --auto-join=127.0.0.1 --name=Latey
-	check "join during match refused" late "[Main] message: A match is in progress"
+	check "join during the match is held" late "[Rejoin] Waiting for the next round"
 
 	check "host shows results" host "rows=4" 90
 	check "client shows results" client "rows=4" 15
+	check "held join enters the lobby after the match" late "[Main] screen: lobby" 15
 	check "client told the host left" client "[Main] message: The host left the game." 15
+}
+
+# A 3-player match: one phone is paused (autopilot plays its seat), another is killed and comes back
+# during a held round break.
+group_rejoin() {
+	SCALE=3 LIMIT=120 run_godot rhost --auto-host --name=Hosty --auto-start=3 --bot --fast-rounds \
+		--sudden-death=3 --max-rounds=2 --quit-after-results
+	check "rejoin host is hosting" rhost "[Net] hosting on port $PORT" 15
+	# Ally also holds the first round break for 2 s (any player may hold it).
+	SCALE=3 LIMIT=120 run_godot ally --auto-join=127.0.0.1 --name=Ally --bot --fast-rounds --fake-pause=0.3:2 \
+		--hold-break=2
+	SCALE=3 LIMIT=120 run_godot bobby --auto-join=127.0.0.1 --name=Bobby --bot --fast-rounds
+	local bobby_pid=${PIDS[-1]}
+	check "Bobby plays round 1" bobby "[Match] round 1 grid"
+
+	check "host sees Ally away" rhost "'Ally' is away"
+	check "autopilot plays Ally's seat" rhost "[Match] autopilot on for"
+	check "host sees Ally back" rhost "'Ally' is back"
+	check "Ally's phone takes over again" rhost "[Match] autopilot off for"
+
+	# Like Android killing the app: no goodbye (the game process, not its timeout wrapper).
+	pkill -9 -P "$bobby_pid" 2>/dev/null
+	# Same name, so the same test token: the host knows this phone.
+	SCALE=3 LIMIT=120 run_godot bobby2 --auto-join=127.0.0.1 --name=Bobby --bot --fast-rounds
+	check "host keeps Bobby's seat" rhost "'Bobby' dropped, seat kept"
+	check "Bobby waits for the next round" bobby2 "[Net] waiting for the next round"
+	check "host gives Bobby his seat back" rhost "'Bobby' is back in seat" 30
+	check "Ally holds the round break" rhost "[Match] round break held by" 30
+	check "Bobby sees the round break, not an empty screen" bobby2 "[Match] joined at the round break" 30
+	check "Ally lets the next round start" rhost "[Match] round break released by" 30
+	check "Bobby plays again" bobby2 "grid hash=" 30
+	check "rejoin host shows results" rhost "rows=4" 60
+	check "Bobby shows results" bobby2 "rows=4" 15
 }
 
 # Lobby rules: wrong version refused, four players fill the game, a fifth is refused, a leaver is seen.
@@ -106,7 +143,7 @@ stop_groups() {
 trap 'stop_groups; exit 130' INT TERM
 
 echo "Logs: $LOGS"
-GROUPS_RUN=(match:0 lobby:10 no_host:20)
+GROUPS_RUN=(match:0 lobby:10 no_host:20 rejoin:30)
 for entry in "${GROUPS_RUN[@]}"; do
 	(run_group "${entry%%:*}" "${entry##*:}") >"$LOGS/group_${entry%%:*}.out" 2>&1 &
 	GROUP_PIDS+=($!)

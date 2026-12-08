@@ -41,7 +41,7 @@ func host_try_use(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 		_state.mines[cell] = mine
 		if peer_id == Net.my_id():
 			apply_mine_buried(mine.id, cell)
-		elif not Net.is_bot(peer_id):
+		elif _match.multiplayer.get_peers().has(peer_id):  # not a bot, nor a dropped seat on autopilot
 			_match._rpc_mine_buried.rpc_id(peer_id, mine.id, cell)
 		print("[Match] mine buried owner=%d" % peer_id)
 	else:

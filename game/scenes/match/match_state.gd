@@ -15,6 +15,8 @@ var closing_order := SuddenDeath.spiral()
 var has_water := false
 var round_player_count := 0
 var rng := RandomNumberGenerator.new()
+## Client back from away: its player waits for the host's autopilot position (_rpc_handover).
+var awaiting_handover := false
 var is_solid: Callable
 
 var arena: Arena

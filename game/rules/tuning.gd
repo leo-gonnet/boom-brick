@@ -63,5 +63,8 @@ const END_DELAY := 1.0
 const BANNER_TIME := 1.6
 const SCOREBOARD_TIME := 3.0
 const FAST_ROUNDS_PACE := 0.3
+## Bot level (BotBrain.Level: 0 Easy, 1 Normal, 2 Hard) that plays the seat of an away player.
+## Easy: the seat is not a free kill, and going away never helps.
+const AUTOPILOT_LEVEL := 0
 const MAX_BOMB_DISTANCE := 1
 const PUSH_REQUEST_INTERVAL := 0.25

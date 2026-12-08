@@ -122,7 +122,8 @@ func _place_player(player: Player, pilot: PilotController.Pilot, new_position: V
 
 func control_local(delta: float) -> void:
 	var me := _state.local_player()
-	if me == null or not me.alive or _state.phase == MatchState.Phase.WAITING or _state.phase == MatchState.Phase.ROUND_OVER:
+	if me == null or not me.alive or _state.phase == MatchState.Phase.WAITING or _state.phase == MatchState.Phase.ROUND_OVER \
+			or _state.awaiting_handover:
 		return
 	var can_act := _state.is_live() and not _state.hud.is_leave_dialog_open()
 	var my_id := Net.my_id()

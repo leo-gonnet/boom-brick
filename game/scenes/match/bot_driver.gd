@@ -1,6 +1,6 @@
 class_name BotDriver
 extends RefCounted
-## Runs the bot brains: the host's bots, and the local player with --bot.
+## Runs the bot brains: the host's bots, the autopilot of away players, and the local player with --bot.
 
 var _match: Match
 var _state: MatchState
@@ -22,6 +22,11 @@ func add_brain(peer_id: int, brain: BotBrain) -> void:
 
 func has_brain(peer_id: int) -> bool:
 	return _brains.has(peer_id)
+
+
+func remove_brain(peer_id: int) -> void:
+	_brains.erase(peer_id)
+	_own.erase(peer_id)
 
 
 func clear() -> void:
@@ -135,7 +140,7 @@ func send_states(delta: float) -> void:
 	var facings := PackedInt32Array()
 	for peer_id: int in _state.players:
 		var player := _state.players[peer_id]
-		if Net.is_bot(peer_id) and player.alive:
+		if (Net.is_bot(peer_id) or Net.is_away(peer_id)) and player.alive and has_brain(peer_id):
 			ids.append(peer_id)
 			positions.append(player.position)
 			facings.append(player.sync_facing())

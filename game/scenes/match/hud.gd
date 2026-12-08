@@ -2,6 +2,10 @@ class_name Hud
 extends Control
 
 signal leave_confirmed()
+## The leave dialog (the pause dialog in single player) opened or closed.
+signal leave_dialog_toggled(open: bool)
+## The host tapped Hold or Next round on the scoreboard.
+signal hold_pressed()
 ## The system safe-area insets changed (e.g. a 180 degree rotation); the owner must re-run its layout.
 signal safe_area_changed()
 
@@ -18,6 +22,8 @@ const TIMER_FONT_SIZE := 28
 const TIMER_PULSE := 0.25
 const SAFE_AREA_POLL := 0.5
 const SUDDEN_DEATH_TEXT := "SUDDEN DEATH"
+const AWAY_TEXT := "  (away)"
+const AWAY_COLOR := Color(0.75, 0.75, 0.75)
 
 var _target_score := 3
 var _rows: Dictionary[int, Control] = {}
@@ -38,6 +44,15 @@ var _timer_alert := false
 var _timer_beat := 0.0
 var _safe_poll := 0.0
 var _announced_insets := Vector4.ZERO
+var _notice := Label.new()
+var _host_away_left := 0.0
+var _hold_button := Button.new()
+var _hold_label := Label.new()
+## The bar inside the Hold button fills up until the next round starts on its own.
+var _hold_fill := ColorRect.new()
+var _hold_total := 0.0
+var _hold_elapsed := 0.0
+var _holding := false
 
 @onready var _players_panel: PanelContainer = %PlayersPanel
 @onready var _player_list: BoxContainer = %PlayerList
@@ -56,6 +71,8 @@ var _announced_insets := Vector4.ZERO
 @onready var _hint: Label = %Hint
 @onready var _pause_button: Button = %PauseButton
 @onready var _touch_controls: TouchControls = %TouchControls
+@onready var _leave_title: Label = $LeaveDialog/Center/Panel/VBox/Title
+@onready var _scoreboard_box: VBoxContainer = $Overlay/Scoreboard/Panel/VBox
 
 
 func _ready() -> void:
@@ -64,6 +81,22 @@ func _ready() -> void:
 	_pause_button.pressed.connect(open_leave_dialog)
 	_pause_button.visible = _touch_controls.visible
 	_hint.visible = not _touch_controls.visible
+	# Only single player pauses; in multiplayer the match keeps running while the dialog is open.
+	if Net.solo:
+		_leave_title.text = "Paused"
+		_stay_button.text = "Resume"
+	else:
+		_pause_button.text = "Leave"
+		_hint.text = "Esc: leave"
+		var note := Label.new()
+		note.text = "The match keeps running."
+		note.theme_type_variation = &"HintLabel"
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_leave_title.add_sibling(note)
+	if Net.solo:
+		_hint.text = "Esc: pause"
+	_make_hold_controls()
+	_make_notice()
 	for kind: PowerUp.Kind in COUNTED_STATS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -97,6 +130,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _hold_button.visible and not _holding and _hold_total > 0.0:
+		_hold_elapsed = minf(_hold_elapsed + delta, _hold_total)
+		_place_hold_fill()
+	if _notice.visible and _host_away_left > 0.0:
+		_host_away_left = maxf(_host_away_left - delta / maxf(Engine.time_scale, 0.01), 0.0)
+		_show_host_away_text()
 	_safe_poll += delta
 	if _safe_poll < SAFE_AREA_POLL:
 		return
@@ -192,6 +231,7 @@ func set_local_stats(stats: PlayerStats) -> void:
 
 
 func set_timer(seconds_left: float) -> void:
+	_timer_panel.show()
 	var text := SUDDEN_DEATH_TEXT
 	if seconds_left > 0.0:
 		var whole := ceili(seconds_left)
@@ -241,18 +281,19 @@ func show_big_text(text: String, font_size: int = 120, hold: float = 0.0, banded
 		_banner_tween.tween_callback(_band.hide)
 
 
-func show_scoreboard(ids: Array[int], scores: Dictionary) -> void:
-	for child: Node in _scoreboard_rows.get_children():
-		child.queue_free()
-	var stars: Dictionary[int, ScorePips] = {}
-	var crosses: Dictionary[int, CrossMark] = {}
-	for peer_id: int in ids:
-		_scoreboard_rows.add_child(_make_player_row(peer_id, false, stars, crosses))
-	for peer_id: int in stars:
-		stars[peer_id].set_score(int(scores.get(peer_id, 0)), _target_score)
+## can_hold: multiplayer (a Hold button with a bar that fills in `wait` seconds; `wait_left` when joined late).
+func show_scoreboard(ids: Array[int], scores: Dictionary, can_hold: bool = false, holding: bool = false,
+		holder_name: String = "", wait: float = 0.0, wait_left: float = -1.0) -> void:
+	update_scoreboard(ids, scores)
 	_big_label.hide()
 	_band.hide()
 	_scoreboard.show()
+	_hold_total = wait
+	_hold_elapsed = wait - wait_left if wait_left >= 0.0 else 0.0
+	_hold_button.visible = can_hold
+	set_hold(holding, holder_name)
+	if can_hold:
+		_hold_button.grab_focus()
 	_scoreboard.pivot_offset = _scoreboard.size / 2.0
 	_scoreboard.scale = Vector2.ONE * 0.6
 	if _scoreboard_tween != null:
@@ -262,9 +303,23 @@ func show_scoreboard(ids: Array[int], scores: Dictionary) -> void:
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## New rows (players, stars) on the shown scoreboard; the Hold bar goes on.
+func update_scoreboard(ids: Array[int], scores: Dictionary) -> void:
+	for child: Node in _scoreboard_rows.get_children():
+		child.queue_free()
+	var stars: Dictionary[int, ScorePips] = {}
+	var crosses: Dictionary[int, CrossMark] = {}
+	for peer_id: int in ids:
+		_scoreboard_rows.add_child(_make_player_row(peer_id, false, stars, crosses))
+	for peer_id: int in stars:
+		stars[peer_id].set_score(int(scores.get(peer_id, 0)), _target_score)
+
+
 func hide_overlays() -> void:
 	show_big_text("")
 	_scoreboard.hide()
+	_hold_button.hide()
+	_hold_label.hide()
 
 
 func is_leave_dialog_open() -> bool:
@@ -272,14 +327,102 @@ func is_leave_dialog_open() -> bool:
 
 
 func open_leave_dialog() -> void:
+	if _leave_dialog.visible:
+		return
 	_leave_dialog.show()
 	_stay_button.grab_focus()
 	_update_controls()
+	leave_dialog_toggled.emit(true)
 
 
 func close_leave_dialog() -> void:
+	if not _leave_dialog.visible:
+		return
 	_leave_dialog.hide()
 	_update_controls()
+	leave_dialog_toggled.emit(false)
+
+
+func set_away(peer_id: int, away: bool) -> void:
+	if not _rows.has(peer_id):
+		return
+	_show_away(_rows[peer_id].get_meta("name_label") as Label, peer_id, away)
+
+
+## The scoreboard between two rounds: any player may hold it (Hold) and go on (Next round).
+func set_hold(holding: bool, holder_name: String) -> void:
+	_holding = holding
+	_hold_button.text = "Next round  ›" if holding else "Hold"
+	_hold_label.text = "%s holds the next round." % holder_name if not holder_name.is_empty() \
+			else "The next round is on hold."
+	_hold_label.visible = holding
+	_hold_fill.visible = not holding
+	_place_hold_fill()
+
+
+func _place_hold_fill() -> void:
+	var progress := _hold_elapsed / _hold_total if _hold_total > 0.0 else 0.0
+	_hold_fill.position = Vector2.ZERO
+	_hold_fill.size = Vector2(_hold_button.size.x * progress, _hold_button.size.y)
+
+
+func is_scoreboard_visible() -> bool:
+	return _scoreboard.visible
+
+
+func show_host_away(seconds: float) -> void:
+	_host_away_left = seconds
+	_notice.show()
+	_show_host_away_text()
+
+
+func hide_notice() -> void:
+	_notice.hide()
+
+
+func _show_host_away_text() -> void:
+	var whole := ceili(_host_away_left)
+	_notice.text = "The host is away.\nBack to the menu in %d:%02d if it does not return." % [whole / 60, whole % 60]
+
+
+func _show_away(label: Label, peer_id: int, away: bool) -> void:
+	label.text = Net.get_player_name(peer_id) + (AWAY_TEXT if away else "")
+	if away:
+		label.add_theme_color_override("font_color", AWAY_COLOR)
+	elif label.has_meta("local"):
+		label.add_theme_color_override("font_color", GOLD)
+	else:
+		label.remove_theme_color_override("font_color")
+
+
+func _make_hold_controls() -> void:
+	_hold_button.theme_type_variation = &"SecondaryButton"
+	_hold_button.custom_minimum_size = Vector2(0, 56)
+	_hold_button.hide()
+	_hold_button.pressed.connect(hold_pressed.emit)
+	_hold_button.resized.connect(_place_hold_fill)
+	_scoreboard_box.add_child(_hold_button)
+	# Light, see-through fill over the button: the text stays readable.
+	_hold_fill.color = Color(1.0, 0.82, 0.25, 0.35)
+	_hold_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hold_button.add_child(_hold_fill)
+	_hold_label.theme_type_variation = &"HintLabel"
+	_hold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hold_label.hide()
+	_scoreboard_box.add_child(_hold_label)
+
+
+func _make_notice() -> void:
+	_notice.theme_type_variation = &"TitleLabel"
+	_notice.add_theme_font_size_override("font_size", 34)
+	_notice.add_theme_constant_override("outline_size", 10)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice.hide()
+	_overlay.add_child(_notice)
 
 
 func set_controls_active(active: bool) -> void:
@@ -319,7 +462,10 @@ func _make_player_row(peer_id: int, is_local: bool, stars_out: Dictionary[int, S
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if is_local:
+		name_label.set_meta("local", true)
 		name_label.add_theme_color_override("font_color", GOLD)
+	_show_away(name_label, peer_id, Net.is_away(peer_id))
+	row.set_meta("name_label", name_label)
 	vbox.add_child(name_label)
 	var stars := ScorePips.new()
 	stars.set_score(0, _target_score)
@@ -342,6 +488,8 @@ func _make_timer() -> void:
 	_timer_label.add_theme_constant_override("outline_size", 8)
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_timer_panel.add_child(_timer_label)
+	# Shown from the first round start: a phone waiting for a round has no timer yet.
+	_timer_panel.hide()
 	add_child(_timer_panel)
 	move_child(_timer_panel, _overlay.get_index())
 	var font := _timer_label.get_theme_font("font")

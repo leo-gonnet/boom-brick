@@ -7,6 +7,7 @@ const SETTINGS := "res://scenes/settings/settings_screen.tscn"
 const LOBBY := "res://scenes/lobby/lobby.tscn"
 const RESULTS := "res://scenes/results/results.tscn"
 const MATCH := "res://scenes/match/match.tscn"
+const REJOIN := "res://scenes/rejoin/rejoin.tscn"
 const BACKGROUND_PATH := "res://assets/sprites/menu_background.png"
 
 var _current_screen: Node
@@ -23,7 +24,9 @@ func _ready() -> void:
 	get_tree().set_quit_on_go_back(false)
 	_background.texture = load_texture(BACKGROUND_PATH)
 	_message_ok.pressed.connect(_hide_message)
-	Net.joined.connect(show_screen.bind(LOBBY))
+	Net.joined.connect(_on_joined)
+	Net.reconnecting.connect(show_screen.bind(REJOIN))
+	Net.join_waiting.connect(show_screen.bind(REJOIN))
 	Net.left.connect(show_screen.bind(MENU))
 	Net.join_failed.connect(_on_join_failed)
 	Net.host_left.connect(_on_host_left)
@@ -52,6 +55,8 @@ static func load_texture(path: String) -> Texture2D:
 
 
 func show_screen(scene_path: String) -> void:
+	# A paused single player match, or a match frozen while the host is away, never outlives its screen.
+	get_tree().paused = false
 	if _current_screen != null:
 		_screen_slot.remove_child(_current_screen)
 		_current_screen.queue_free()
@@ -95,6 +100,11 @@ func _on_go_back() -> void:
 		Input.parse_input_event(event)
 
 
+# A join during a match goes straight to the match; the round starts once this phone is ready.
+func _on_joined() -> void:
+	show_screen(MATCH if Net.match_running else LOBBY)
+
+
 func _on_join_failed(reason: String) -> void:
 	show_screen(MENU)
 	show_message(reason)
@@ -135,6 +145,9 @@ func _apply_dev_flags() -> void:
 		var error := Net.join_game(DevFlags.get_value("auto-join"), Settings.player_name)
 		if error != OK:
 			show_message("Invalid address.")
+	elif Settings.has_rejoin():
+		# Android killed the app during a match: go straight back to that game.
+		Net.rejoin_saved()
 
 
 func _save_screenshot(path: String) -> void:

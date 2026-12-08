@@ -65,6 +65,8 @@ func _make_game_button(game: Dictionary) -> Button:
 	if not blocked_reason.is_empty():
 		text += "\nCan't join: %s" % blocked_reason
 		button.add_theme_color_override("font_disabled_color", BLOCKED_COLOR)
+	elif bool(game["in_match"]):
+		text += "\nMatch running: you play from the next round"
 	button.text = text
 	button.disabled = _joining or not blocked_reason.is_empty()
 	button.pressed.connect(_join.bind(str(game["ip"])))
@@ -74,8 +76,6 @@ func _make_game_button(game: Dictionary) -> Button:
 func _blocked_reason(game: Dictionary) -> String:
 	if str(game["version"]) != Net.game_version:
 		return "different version (host %s, you %s)" % [str(game["version"]), Net.game_version]
-	if bool(game["in_match"]):
-		return "a match is in progress"
 	if int(game["players"]) >= int(game["max_players"]):
 		return "the game is full"
 	return ""
