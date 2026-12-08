@@ -111,7 +111,7 @@ func _ready() -> void:
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
 	_closing.setup(_arena, _state.closing_order)
 	_cannons.name = "Cannons"
-	_cannons.setup(_arena)
+	_cannons.setup(_arena, _state.bombs)
 	_world.add_child(_cannons)
 	_world.move_child(_cannons, _arena.get_index() + 1)
 	if DevFlags.has("fast-rounds"):
@@ -656,9 +656,12 @@ func _host_tick(delta: float) -> void:
 		var cell := ArenaGrid.world_to_cell(player.latest_position)
 		if _state.flames.has(cell):
 			_rpc_player_died.rpc(peer_id)
-		elif _state.power_ups.has(cell):
-			_state.stats[peer_id].apply(_state.power_ups[cell].kind)
-			_host_send_stats(peer_id, cell)
+			continue
+		# Where the power-up is drawn: a drifting one is keyed on the cell it heads to.
+		var item_cell := bomb_system.power_up_at(cell)
+		if item_cell != Items.NO_CELL:
+			_state.stats[peer_id].apply(_state.power_ups[item_cell].kind)
+			_host_send_stats(peer_id, item_cell)
 
 	if _state.phase == Phase.ENDING:
 		_end_timer -= delta

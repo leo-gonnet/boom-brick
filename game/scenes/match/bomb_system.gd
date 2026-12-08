@@ -74,9 +74,11 @@ func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] =
 		ranges[cell] = maxi(ranges.get(cell, 0), _state.mines[cell].flame_range)
 	for cell: Vector2i in extra:
 		ranges[cell] = maxi(ranges.get(cell, 0), extra[cell])
-	var power_up_cells: Array[Vector2i] = []
-	power_up_cells.assign(_state.power_ups.keys())
-	var result := Explosion.compute(_state.arena.grid, ranges, triggered, power_up_cells)
+	var result := Explosion.compute(_state.arena.grid, ranges, triggered)
+	# Power-ups burn where they are drawn: a drifting one is keyed on the cell it is heading to.
+	for cell: Vector2i in _state.power_ups:
+		if result.has_flame(_state.power_ups[cell].drawn_cell()):
+			result.destroyed_power_ups.append(cell)
 
 	for bomb: Bomb in _state.bombs.values():
 		if bomb.is_moving() and (result.has_flame(bomb.cell) or result.has_flame(bomb.previous_cell)):
@@ -126,11 +128,11 @@ func host_banana_spot(tree: Vector2i, result: Explosion.Result, taken: Dictionar
 		var cell := tree + direction
 		if _state.arena.grid.is_solid(cell) or taken.has(cell):
 			continue
-		if _state.bombs.has(cell) and not result.exploded_bombs.has(cell):
+		if (_state.bombs.has(cell) or _state.mines.has(cell)) and not result.exploded_bombs.has(cell):
 			continue
 		if _state.power_ups.has(cell) and not result.destroyed_power_ups.has(cell):
 			continue
-		if result.has_flame(cell):
+		if result.has_flame(cell) or _state.flames.has(cell):
 			burning.append(cell)
 		else:
 			calm.append(cell)
@@ -155,6 +157,18 @@ func host_drift_items() -> void:
 		var next := Conveyor.next_cell(_state.arena.grid, item.cell, _has_power_up)
 		if next != item.cell:
 			_match._rpc_power_up_drift.rpc(item.cell, next)
+
+
+## Key of the power-up drawn on `cell` (a drifting one is keyed ahead), or Items.NO_CELL.
+func power_up_at(cell: Vector2i) -> Vector2i:
+	var item: PowerUpItem = _state.power_ups.get(cell)
+	if item != null and item.drawn_cell() == cell:
+		return cell
+	if _state.has_water:
+		for key: Vector2i in _state.power_ups:
+			if _state.power_ups[key].drawn_cell() == cell:
+				return key
+	return Items.NO_CELL
 
 
 func advance(delta: float) -> void:
@@ -184,7 +198,8 @@ func advance(delta: float) -> void:
 
 
 func place(bomb_id: int, cell: Vector2i, owner_id: int, flame_range: int) -> void:
-	if _state.bombs.has(cell):
+	var other: Bomb = _state.bombs.get(cell)
+	if other != null and not _move_slide_ahead(other):
 		return
 	var bomb := BOMB_SCENE.instantiate() as Bomb
 	_state.bomb_layer.add_child(bomb)
@@ -218,12 +233,8 @@ func apply_drift(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
 	if bomb == null:
 		return
 	var other: Bomb = _state.bombs.get(to)
-	if other != null and other != bomb:
-		# Client only: a glove slide shown late still holds the cell; it is further on.
-		var ahead := other.cell + other.slide_direction
-		if not other.sliding or _state.bombs.has(ahead) or _state.arena.grid.is_solid(ahead):
-			return
-		move_key(other, ahead)
+	if other != null and other != bomb and not _move_slide_ahead(other):
+		return
 	if bomb.cell != from or bomb.sliding:
 		move_key(bomb, from)
 		bomb.stop_slide()
@@ -293,6 +304,16 @@ func move_key(bomb: Bomb, cell: Vector2i) -> void:
 	bomb.cell = cell
 	_state.bombs[cell] = bomb
 	_match.pilot_controller.let_off(cell)
+
+
+## Client only: a glove slide shown late still holds a cell the host has already left; it is
+## further on. False when `bomb` rests there (or cannot move on).
+func _move_slide_ahead(bomb: Bomb) -> bool:
+	var ahead := bomb.cell + bomb.slide_direction
+	if not bomb.sliding or _state.bombs.has(ahead) or _state.arena.grid.is_solid(ahead):
+		return false
+	move_key(bomb, ahead)
+	return true
 
 
 func land(bomb: Bomb) -> void:

@@ -53,6 +53,11 @@ func drift_to(next: Vector2i) -> void:
 	cell = next
 
 
+## The cell the item is drawn on: while drifting, `cell` is already the one it heads to.
+func drawn_cell() -> Vector2i:
+	return ArenaGrid.world_to_cell(position)
+
+
 func is_drifting() -> bool:
 	return position != ArenaGrid.cell_to_world(cell)
 
