@@ -14,7 +14,7 @@ func _ready() -> void:
 	ScreenSafe.place_in_corner.call_deferred(_back_button, false, false)
 	Net.join_waiting.connect(_refresh)
 	_refresh()
-	_back_button.grab_focus()
+	_back_button.grab_focus(true)
 
 
 func _unhandled_input(event: InputEvent) -> void:

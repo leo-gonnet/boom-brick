@@ -27,7 +27,7 @@ func _ready() -> void:
 	resized.connect(ScreenSafe.place_in_corner.bind(_back_button, false, false))
 	ScreenSafe.place_in_corner.call_deferred(_back_button, false, false)
 	_show_values()
-	_back_button.grab_focus()
+	_back_button.grab_focus(true)
 
 
 func _unhandled_input(event: InputEvent) -> void:

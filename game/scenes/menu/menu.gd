@@ -66,9 +66,9 @@ func _show_multiplayer(open: bool) -> void:
 	_multi_buttons.visible = open
 	_back_button.visible = open
 	if open:
-		_host_button.grab_focus()
+		_host_button.grab_focus(true)
 	else:
-		_solo_button.grab_focus()
+		_solo_button.grab_focus(true)
 
 
 func _place_corner_buttons() -> void:

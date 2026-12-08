@@ -81,7 +81,7 @@ func show_message(text: String) -> void:
 	_message_label.text = text
 	Audio.play("ui_error", 0.0)
 	_message_layer.show()
-	_message_ok.grab_focus()
+	_message_ok.grab_focus(true)
 
 
 func _hide_message() -> void:

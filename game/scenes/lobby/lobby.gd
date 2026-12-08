@@ -10,6 +10,7 @@ const LEVEL_COLORS := {
 static var _auto_started: bool = false
 
 var _focus_slot := -1
+var _focus_hidden := true
 
 @onready var _title: Label = %Title
 @onready var _subtitle: Label = %Subtitle
@@ -31,15 +32,15 @@ func _ready() -> void:
 	if Net.solo:
 		_title.text = "Single player"
 		_subtitle.text = "Choose your opponents"
-		_start_button.grab_focus()
+		_start_button.grab_focus(true)
 	elif Net.is_host():
 		var address := _local_address()
 		_subtitle.text = "Your address: %s" % address if Net.discoverable \
 				else "Not discoverable. Join by IP: %s" % address
-		_start_button.grab_focus()
+		_start_button.grab_focus(true)
 	else:
 		_subtitle.text = "Waiting for the host to start the match"
-		_leave_button.grab_focus()
+		_leave_button.grab_focus(true)
 	_refresh()
 
 
@@ -59,7 +60,7 @@ func _refresh() -> void:
 		var row := _make_row(color_index, int(by_color.get(color_index, 0)))
 		_player_list.add_child(row)
 		if color_index == _focus_slot and row.focus_mode != Control.FOCUS_NONE:
-			row.grab_focus.call_deferred()
+			row.grab_focus.call_deferred(_focus_hidden)
 	_focus_slot = -1
 
 	_start_button.disabled = not Net.can_start_match()
@@ -141,7 +142,10 @@ func _make_clickable(row: PanelContainer, slot: int) -> void:
 
 
 func _cycle_slot(slot: int) -> void:
-	_focus_slot = slot if get_viewport().gui_get_focus_owner() != null else -1
+	var focused := get_viewport().gui_get_focus_owner()
+	_focus_slot = slot if focused != null else -1
+	# Keep the focus ring only if it was showing (keyboard or gamepad use).
+	_focus_hidden = focused == null or not focused.has_focus(true)
 	Net.cycle_bot_slot(slot)
 	Audio.play("ui_slot", 0.0)
 

@@ -293,7 +293,7 @@ func show_scoreboard(ids: Array[int], scores: Dictionary, can_hold: bool = false
 	_hold_button.visible = can_hold
 	set_hold(holding, holder_name)
 	if can_hold:
-		_hold_button.grab_focus()
+		_hold_button.grab_focus(true)
 	_scoreboard.pivot_offset = _scoreboard.size / 2.0
 	_scoreboard.scale = Vector2.ONE * 0.6
 	if _scoreboard_tween != null:
@@ -330,7 +330,7 @@ func open_leave_dialog() -> void:
 	if _leave_dialog.visible:
 		return
 	_leave_dialog.show()
-	_stay_button.grab_focus()
+	_stay_button.grab_focus(true)
 	_update_controls()
 	leave_dialog_toggled.emit(true)
 
@@ -476,8 +476,9 @@ func _make_player_row(peer_id: int, is_local: bool, stars_out: Dictionary[int, S
 
 func _make_timer() -> void:
 	var style := (_players_panel.get_theme_stylebox("panel") as StyleBoxFlat).duplicate() as StyleBoxFlat
-	style.content_margin_top = 2.0
-	style.content_margin_bottom = 4.0
+	# The font leaves empty space under the digits: pad the top more so they sit centered.
+	style.content_margin_top = 6.0
+	style.content_margin_bottom = 0.0
 	style.content_margin_left = 16.0
 	style.content_margin_right = 16.0
 	style.set_corner_radius_all(14)

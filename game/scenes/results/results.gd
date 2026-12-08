@@ -20,7 +20,7 @@ func _ready() -> void:
 	for index: int in rows.size():
 		var row: Dictionary = rows[index]
 		_rows.add_child(_make_row(index + 1, row, int(row.get("peer_id", 0)) == winner_id))
-	_back_button.grab_focus()
+	_back_button.grab_focus(true)
 
 	print("[Results] winner=%s rows=%d" % [winner_name, rows.size()])
 	if DevFlags.has("quit-after-results"):

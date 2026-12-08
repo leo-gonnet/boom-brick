@@ -23,7 +23,7 @@ func _ready() -> void:
 	LanDiscovery.games_changed.connect(_refresh_games)
 	LanDiscovery.start_searching()
 	_refresh_games()
-	_back_button.grab_focus()
+	_back_button.grab_focus(true)
 
 
 func _exit_tree() -> void:
