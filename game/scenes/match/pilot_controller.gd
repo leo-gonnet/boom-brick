@@ -32,6 +32,7 @@ func drive(peer_id: int, primary: Vector2i, secondary: Vector2i, delta: float) -
 		return Vector2.ZERO if player == null else player.position
 	pilot.push_cooldown -= delta
 	if pilot.busy > 0.0 or (primary == Vector2i.ZERO and pilot.intent.buffered() == Vector2i.ZERO):
+		pilot.intent.stop()
 		return player.position
 	var distance := _state.stats_of(peer_id).speed_pixels() * delta
 	var moved := pilot.intent.update(player.position, primary, secondary, distance, delta,
