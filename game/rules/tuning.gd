@@ -18,9 +18,18 @@ const ROCK_COUNT := 20
 const RIVER_ROCK_COUNT := ROCK_COUNT - 6
 const JUNGLE_ROCK_COUNT := ROCK_COUNT + 4
 const JUNGLE_MIN_OPEN_LANES := 1
+const PIRATE_ROCK_COUNT := ROCK_COUNT - 4
+## Pirate: every map has 1 treasure chest (its banana tree); this is the chance of a second one.
+const PIRATE_SECOND_CHEST_CHANCE := 0.2
 const BRICK_RATIO := 0.75
 const MAX_BANANA_TREES := 2
 const TREE_REGROW_TIME := 6.0
+
+## Pirate map: the two side cannons fire in turn, one shot every CANNON_INTERVAL from CANNON_FIRST
+## (round seconds), each after CANNON_WARNING seconds of smoke and a blinking lane.
+const CANNON_FIRST := 12.0
+const CANNON_INTERVAL := 9.0
+const CANNON_WARNING := 1.5
 
 const POWER_UP_DROP_CHANCE := 0.3
 const WEIGHT_BOMB := 26

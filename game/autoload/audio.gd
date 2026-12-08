@@ -40,6 +40,8 @@ const LIMITS: Dictionary[String, Vector2] = {
 	"hurry_up": Vector2(1, 1.0),
 	"timer_tick": Vector2(1, 0.3),
 	"block_whistle": Vector2(2, 0.08),
+	"cannon": Vector2(2, 0.1),
+	"cannon_fuse": Vector2(2, 0.5),
 	"block_land": Vector2(2, 0.08),
 	"ui_click": Vector2(2, 0.04),
 	"ui_back": Vector2(2, 0.04),

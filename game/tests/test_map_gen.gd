@@ -44,6 +44,8 @@ func test_counts() -> void:
 			expected = Tuning.RIVER_ROCK_COUNT
 		elif kind == MapGen.Kind.JUNGLE:
 			expected = Tuning.JUNGLE_ROCK_COUNT
+		elif kind == MapGen.Kind.PIRATE:
+			expected = Tuning.PIRATE_ROCK_COUNT
 		var rocks := 0
 		var trees := 0
 		for seed_value: int in SEEDS:
@@ -108,6 +110,30 @@ func test_open_lanes_counts_full_rows_and_columns() -> void:
 	grid.set_cell(Vector2i(3, 4), ArenaGrid.Cell.ROCK)
 	grid.set_cell(Vector2i(5, 6), ArenaGrid.Cell.BRICK)
 	check_eq(MapGen.open_lanes(grid), Vector2i(ArenaGrid.HEIGHT - 3, ArenaGrid.WIDTH - 3), "a rock closes its row and column, a brick does not")
+
+
+func test_pirate_ships_sea_and_bridges() -> void:
+	var doubles := 0
+	for seed_value: int in SEEDS:
+		var grid := _shared_map(MapGen.Kind.PIRATE, seed_value)
+		var label := "pirate seed %d" % seed_value
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			var cell := Vector2i(x, MapGen.SEA_ROW)
+			if MapGen.BRIDGE_COLUMNS.has(x):
+				check(not grid.is_indestructible(cell), "%s: bridge %s open" % [label, cell])
+			else:
+				check_eq(grid.get_cell(cell), ArenaGrid.Cell.SEA, "%s: sea at %s" % [label, cell])
+		check_eq(grid.count(ArenaGrid.Cell.SEA), ArenaGrid.WIDTH - 2 - MapGen.BRIDGE_COLUMNS.size(), "%s: sea only in the middle row" % label)
+		for cell: Vector2i in MapGen.pirate_open_cells():
+			check(not grid.is_indestructible(cell), "%s: %s (bridge or in front of a cannon) open" % [label, cell])
+		check(not grid.is_water(Vector2i(6, MapGen.SEA_ROW - 1)), "%s: the sea does not flow" % label)
+		var chests := grid.count(ArenaGrid.Cell.TREE)
+		check(chests == 1 or chests == 2, "%s: 1 or 2 chests (%d)" % [label, chests])
+		if chests == 2:
+			doubles += 1
+	check(doubles > 0 and doubles < SEEDS / 2, "pirate: a second chest only sometimes (%d of %d)" % [doubles, SEEDS])
+	for kind: MapGen.Kind in [MapGen.Kind.JUNGLE, MapGen.Kind.RIVER, MapGen.Kind.CHRISTMAS]:
+		check_eq(_shared_map(kind, 0).count(ArenaGrid.Cell.SEA), 0, "%s: no sea" % MapGen.NAMES[kind])
 
 
 func test_christmas_is_symmetric() -> void:

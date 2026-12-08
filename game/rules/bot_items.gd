@@ -139,7 +139,7 @@ func line_shot(from: Vector2i) -> bool:
 		var clear := true
 		for step: int in range(1, distance):
 			var cell := from + direction * step
-			if brain._snap.grid.is_solid(cell) or brain._solid_bombs.has(cell):
+			if not ArenaGrid.lets_flame_through(brain._snap.grid.get_cell(cell)) or brain._solid_bombs.has(cell):
 				clear = false
 				break
 		if clear:
@@ -444,7 +444,7 @@ func item_threats() -> Dictionary[Vector2i, bool]:
 		elif enemy.item == PowerUp.Kind.BLOWGUN:
 			for step: int in range(1, ArenaGrid.WIDTH):
 				var cell := from + enemy.facing * step
-				if brain._snap.grid.is_solid(cell) or brain._solid_bombs.has(cell):
+				if not ArenaGrid.lets_flame_through(brain._snap.grid.get_cell(cell)) or brain._solid_bombs.has(cell):
 					break
 				cells[cell] = true
 	return cells

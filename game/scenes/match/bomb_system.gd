@@ -112,6 +112,13 @@ func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] =
 			MatchState.pack_cells(shaken), MatchState.pack_cells(result.destroyed_power_ups), drops)
 
 
+## Pirate map: a cannon shot burns like a bomb in the wall with the whole row as range.
+func host_fire_cannon(cell: Vector2i) -> void:
+	var extra: Dictionary[Vector2i, int] = {cell: Cannons.RANGE}
+	host_explode([cell] as Array[Vector2i], extra)
+	print("[Match] cannon fired cell=%s" % cell)
+
+
 func host_banana_spot(tree: Vector2i, result: Explosion.Result, taken: Dictionary[Vector2i, bool]) -> Vector2i:
 	var calm: Array[Vector2i] = []
 	var burning: Array[Vector2i] = []

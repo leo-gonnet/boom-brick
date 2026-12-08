@@ -13,11 +13,11 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Corner assist | 0.45 cell |
 | Turn buffer | 0.2 s |
 | Bomb | Fuse 4.0 s; capacity 1; range 1; one per cell |
-| Flames | Last 0.5 s, kill, destroy power-ups; first brick per direction stops them; a bomb not yet exploded stops them (and chains), one already exploded in the same chain does not |
+| Flames | Last 0.5 s, kill, destroy power-ups; cross the sea (Pirate); first brick per direction stops them; a bomb not yet exploded stops them (and chains), one already exploded in the same chain does not |
 | Glove push | Bomb slides 7 cells/s; explodes only centred on a cell |
 | River current | 1 cell/s on water (players, bombs, power-ups) |
-| Bricks | 75 % of free cells, never on water or in spawn L-shapes |
-| Rocks | 24 (Jungle), 20 (Christmas), 14 (River) |
+| Bricks | 75 % of free cells, never on water or sea or in spawn L-shapes (bridges may get one) |
+| Rocks | 24 (Jungle), 20 (Christmas), 16 (Pirate), 14 (River) |
 | Banana trees | 0-2; indestructible; flame or hammer on a ripe tree pops a random power-up on a free neighbour, then it regrows in 6 s (bananas grow green to yellow, ripe ones sway and shine) |
 | Power-up drop | 30 % per brick |
 | Round | Ends at <= 1 alive; the survivor +1; all dead = draw |
@@ -37,6 +37,8 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Jungle: rocks at random, 0-2 trees; at least 1 row and 1 column stay free of rocks and trees, so a flame can run a whole lane.
 - River: 5 x 5 clockwise water loop around a 3 x 3 island, 0-2 trees.
 - Christmas: snowy arena, gift boxes for bricks, firs and snowmen for rocks, a decorated tree for banana trees (same rules). Layout is mirrored by a half turn, so trees come as a pair (or one in the centre cell when it fits).
+- Pirate: two ships split by a row of sea (row 5). Nobody walks on the sea (bombs, mines and players stop at it; a pineapple landing there moves back toward the thrower, like on any solid cell); flames and darts cross it. Bridges at columns 3, 6, 9 are the only crossings. Barrels and crates for bricks, masts and anchors for rocks, a treasure chest for the banana tree (same rules, the gold heap is the fruit). Always 1 chest, a second one 20 % of the time (`Tuning.PIRATE_SECOND_CHEST_CHANCE`); chests are placed before the rocks so they always fit. No rock or tree on a bridge or on the 2 cells in front of each cannon (`Cannons.CLEAR_CELLS`).
+- Pirate cannons (`rules/cannons.gd`): one in the left wall at row 3 (fires right), one in the right wall at row 7 (fires left). They fire in turn on the round clock, from 12 s every 9 s (each cannon every 18 s) (`Tuning.CANNON_FIRST`, `CANNON_INTERVAL`); for 1.5 s before (`CANNON_WARNING`) the cannon smokes and its lane blinks. A shot is the host's explosion from the wall cell with the whole row as range: it stops at the first brick (and breaks it), rock or chest, and a bomb in the row goes off and stops it (same as a bomb flame). Every phone runs the warning and recoil from the round clock; only the host fires, and only while the round is playing.
 - Shared: no rock/tree within 2 steps of a spawn; no 2 x 2 block; no line of 3 solid cells.
 - Shared: all walkable cells connected, each with >= 2 walkable neighbours; each spawn has >= 2 exits.
 
@@ -54,12 +56,13 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Pineapple | 6 | Item, 1 use |
 
 - One held item; a new one replaces it. Bomb button uses the item. Rounds start empty.
-- Blowgun: the dart leaves at once from where the shooter stands (on their lane), then a 0.25 s blow pose (no move, bomb or item). Flies 12 cells/s; stops at walls, blocks and bombs (not the shooter's own cell); hits the first other player near its line, also one standing on a bomb. Victim confused 4 s at 0.5 cells/s. No shot (item kept) when the cell ahead is a wall, block or bomb.
+- Blowgun: the dart leaves at once from where the shooter stands (on their lane), then a 0.25 s blow pose (no move, bomb or item). Flies 12 cells/s; stops at walls, blocks and bombs (not the shooter's own cell), flies over the sea; hits the first other player near its line, also one standing on a bomb. Victim confused 4 s at 0.5 cells/s. No shot (item kept) when the cell ahead is a wall, block or bomb.
 - Mine: hidden, owner-only view; arms when owner leaves cell; any player's centre or a flame sets it off.
 - Hammer: wind-up 0.6 s, smashes the front cell (brick, rock; kills a player there). A ripe tree drops its item but stays. A bomb or buried mine in the cell explodes at once (also a sliding bomb).
 - Pineapple: owner sees a dotted arc and a target on the landing cell. Lands 3 cells ahead, over everything; a solid or outside cell moves it back toward the thrower (own cell if none; water is fine). Throw pose 0.25 s (no bomb or item meanwhile), flight 0.45 s, then a normal explosion with the thrower's flame range at throw time; not counted in bomb capacity. Still explodes if the thrower dies; cancelled at round end. A landing cell closed by sudden death during the flight is resolved again the same way.
 - Bots use all items (Easy never throws a pineapple whose blast would reach a player); every bot treats a flying pineapple's blast as danger.
 - Bots may wait up to 1.5 s on a safe cell for a flame ahead to burn out.
+- Pirate: bots see the next cannon shot (within 4 s) like a pineapple about to land in the wall, and they count flames and darts across the sea.
 - Sudden death: bots treat cells closing within 2 s as deadly, cross later ones only before they close, dig toward the centre and shelter in the cells that close last.
 
 ## Bots
@@ -134,20 +137,20 @@ RPCs, client to host (`any_peer`):
 ## Audio
 - Buses: `Master` (compressor + hard limiter at -1 dB), `Music`, `SFX`; `SFX -0.30` .. `SFX +0.30` panner buses send to `SFX`.
 - `autoload/audio.gd` (`Audio`): `play(name, pitch_jitter, pan, pitch)`; 20 pooled players; per-sound max voices and min interval (`autoload/voice_limiter.gd`), so a chain explosion is one sound. Pan +-0.3 from the arena x. Variants `name_1..4.wav` are picked at random, never twice in a row.
-- Music: `play_music(name)` crossfades 0.6 s; `stop_music()`; `set_music_speed(1.12)` at hurry-up; `duck_music()` halves it under round-end stings. Files `assets/music/{menu,jungle,river,christmas,results}.ogg` (looping); a missing file is skipped silently.
+- Music: `play_music(name)` crossfades 0.6 s; `stop_music()`; `set_music_speed(1.12)` at hurry-up; `duck_music()` halves it under round-end stings. Files `assets/music/{menu,jungle,river,christmas,pirate,results}.ogg` (looping); a missing file is skipped silently.
 - Screens: menu, join, lobby play `menu`; each round plays its map track; results play `results`.
 - Volumes: music 70, SFX 85 (0-100, `-`/`+` on the Settings screen, saved in `settings.gd`). Android: muted while the app is paused.
-- Sounds play on every peer in the RPC handlers; the mine bury only for its owner. No fuse loop (the place sound has a short fizz).
+- Sounds play on every peer in the RPC handlers; the mine bury only for its owner; the cannon fuse and shot from the round clock. No fuse loop (the place sound has a short fizz).
 - Sound effects are synthesized by `tools/audio/generate_sounds.py` (WAV, imported as QOA).
 
 ## Code layout
 - `game/autoload/`: `net.gd` (host/join, players), `lan_discovery.gd`, `settings.gd`, `audio.gd`, `voice_limiter.gd`
-- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `seats` (who sits where during a match), `bot_brain` with `bot_profile`, `bot_danger`, `bot_items`)
+- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `sudden_death`, `cannons` (Pirate), `seats` (who sits where during a match), `bot_brain` with `bot_profile`, `bot_danger`, `bot_items`)
 - `game/scenes/`: `main` (screen routing), `menu`, `settings`, `join`, `rejoin`, `lobby`, `match`, `results`, `common`
 - `game/tests/`: headless tests, `run_tests.gd` (finds `test_*.gd`, fails on engine errors); `bench.gd` micro benchmarks
 - `tools/`: `build.sh` (stamps the version), `version.sh`, `test.sh` (all tests, used by CI), `net_smoke_test.sh`, `match_smoke_test.sh`, `profile_match.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`
-- Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer. `match.gd` keeps every RPC and the round flow; the logic sits in helpers beside it sharing one `MatchState`: `bomb_system`, `item_system`, `pilot_controller` (player movement), `bot_driver` (bot snapshots and states).
+- Match root is always `/root/Main/Screen/Match` so RPC paths match on every peer. `match.gd` keeps every RPC and the round flow; the logic sits in helpers beside it sharing one `MatchState`: `bomb_system`, `item_system`, `pilot_controller` (player movement), `bot_driver` (bot snapshots and states), `arena` (tiles per map), `arena_frame` (edge outline and corner posts), `cannon_view` (Pirate cannons, warning, recoil), `closing_walls`.
 - Physics interpolation is on; remote players, power-ups and flying pineapples are positioned in `_process` with it off.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host` (with `--solo`: single player), `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=blowgun|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--connect-timeout=SECONDS` (join gives up sooner), `--max-rounds=N` (tests, host: the match ends after round N; the leader wins, a tie is a draw), `--seed=N` (host: maps, drops and host bots; every match prints `[Match] seed=N`, so a single player run can be replayed exactly), `--sim-clock` (single player only, ignored otherwise; tests: the round clock counts physics steps instead of the wall clock, for `godot --fixed-fps 60` runs at full CPU speed), `--profile` (prints the match physics frame cost at match end), `--fake-pause=AT:SECONDS` (tests: acts like Android pausing the app AT seconds of game time after round 1's Go, for SECONDS of wall clock; the process sleeps), `--hold-break=SECONDS` (tests: presses Hold at the first round break, then Next round SECONDS of game time later), `--token=X` (the seat token; without it, `--name=N` gives the token `name:N`, as test copies share one settings folder). Copies started with `--auto-join` or `--auto-discover` never save a game to rejoin.
+`--auto-host` (with `--solo`: single player), `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas|Pirate`, `--give-item=blowgun|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--connect-timeout=SECONDS` (join gives up sooner), `--max-rounds=N` (tests, host: the match ends after round N; the leader wins, a tie is a draw), `--seed=N` (host: maps, drops and host bots; every match prints `[Match] seed=N`, so a single player run can be replayed exactly), `--sim-clock` (single player only, ignored otherwise; tests: the round clock counts physics steps instead of the wall clock, for `godot --fixed-fps 60` runs at full CPU speed), `--profile` (prints the match physics frame cost at match end), `--fake-pause=AT:SECONDS` (tests: acts like Android pausing the app AT seconds of game time after round 1's Go, for SECONDS of wall clock; the process sleeps), `--hold-break=SECONDS` (tests: presses Hold at the first round break, then Next round SECONDS of game time later), `--token=X` (the seat token; without it, `--name=N` gives the token `name:N`, as test copies share one settings folder). Copies started with `--auto-join` or `--auto-discover` never save a game to rejoin.

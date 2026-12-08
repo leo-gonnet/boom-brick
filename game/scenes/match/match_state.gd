@@ -13,6 +13,9 @@ var sudden_death_at := INF
 var closed := 0
 var closing_order := SuddenDeath.spiral()
 var has_water := false
+## Pirate map: the side cannons fire on the round clock; cannon_shots counts those already fired.
+var has_cannons := false
+var cannon_shots := 0
 var round_player_count := 0
 var rng := RandomNumberGenerator.new()
 ## Client back from away: its player waits for the host's autopilot position (_rpc_handover).
@@ -137,4 +140,5 @@ func clear_round() -> void:
 	item_actions.clear()
 	pilots.clear()
 	round_time = 0.0
+	cannon_shots = 0
 	closed = 0

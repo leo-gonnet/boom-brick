@@ -73,7 +73,7 @@ static func compute(
 				for step: int in range(1, reach + 1):
 					var cell := origin + direction * step
 					var kind := grid.get_cell(cell)
-					if kind != ArenaGrid.Cell.FLOOR:
+					if not ArenaGrid.lets_flame_through(kind):
 						if not blocks_hit.has(cell):
 							blocks_hit[cell] = true
 							if kind == ArenaGrid.Cell.BRICK:

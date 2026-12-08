@@ -65,6 +65,7 @@ var _base_time_scale := Engine.time_scale
 var _last_tick := 0
 var _profiling := DevFlags.has("profile")
 var _frame_us := PackedInt64Array()
+var _cannons := CannonView.new()
 
 @onready var _view: Control = %View
 @onready var _world: Node2D = %World
@@ -109,6 +110,10 @@ func _ready() -> void:
 	_state.pineapple_layer = %Pineapples
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
 	_closing.setup(_arena, _state.closing_order)
+	_cannons.name = "Cannons"
+	_cannons.setup(_arena)
+	_world.add_child(_cannons)
+	_world.move_child(_cannons, _arena.get_index() + 1)
 	if DevFlags.has("fast-rounds"):
 		_pace = Tuning.FAST_ROUNDS_PACE
 	print("[Match] ready with %d players" % Net.players.size())
@@ -172,6 +177,8 @@ func _tick(delta: float) -> void:
 			_showdown_real += delta / Engine.time_scale
 		_sync_round_clock()
 		_advance_sudden_death()
+		if _state.has_cannons:
+			_advance_cannons()
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
@@ -243,8 +250,10 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_clear_round()
 	_arena.build(grid, _map_kind)
 	for frame: ArenaFrame in _frames:
-		frame.set_christmas(_map_kind == MapGen.Kind.CHRISTMAS)
+		frame.set_map(_map_kind)
 	_state.has_water = _arena.has_water()
+	_state.has_cannons = _map_kind == MapGen.Kind.PIRATE
+	_cannons.reset(_state.has_cannons)
 	_state.is_solid = Movement.solid_check(grid, _state.bombs)
 	_state.sudden_death_at = maxf(round_seconds, 0.0)
 	_closing.reset(_state.sudden_death_at)
@@ -427,6 +436,7 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 	for bomb: Bomb in _state.bombs.values():
 		bomb.set_process(false)
 	_closing.stop(_state.closed)
+	_cannons.stop()
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
 	var names := PackedStringArray()
@@ -581,6 +591,16 @@ func _advance_sudden_death() -> void:
 		if _state.closed == _state.closing_order.size():
 			print("[Match] arena closed")
 	_closing.advance(_state.round_time)
+
+
+# Pirate map: every phone runs the warning and recoil from the round clock; the host fires.
+func _advance_cannons() -> void:
+	var fired := Cannons.fired_by(_state.round_time)
+	while _state.cannon_shots < fired:
+		if Net.is_host() and _state.phase == Phase.PLAYING:
+			bomb_system.host_fire_cannon(Cannons.cell(_state.cannon_shots))
+		_state.cannon_shots += 1
+	_cannons.advance(_state.round_time)
 
 
 func _close_cell(cell: Vector2i) -> void:

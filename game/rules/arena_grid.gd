@@ -1,7 +1,8 @@
 class_name ArenaGrid
 extends RefCounted
 
-enum Cell { FLOOR, WALL, BRICK, ROCK, TREE, TREE_EMPTY, STONE }
+## SEA (Pirate map): nobody walks on it, but flames cross it.
+enum Cell { FLOOR, WALL, BRICK, ROCK, TREE, TREE_EMPTY, STONE, SEA }
 
 const FLOWS: Array[Vector2i] = [Vector2i.ZERO, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
@@ -96,6 +97,11 @@ func is_solid(cell: Vector2i) -> bool:
 func is_indestructible(cell: Vector2i) -> bool:
 	var kind := get_cell(cell)
 	return kind != Cell.FLOOR and kind != Cell.BRICK
+
+
+## A flame runs on over this kind of cell instead of stopping there.
+static func lets_flame_through(kind: Cell) -> bool:
+	return kind == Cell.FLOOR or kind == Cell.SEA
 
 
 func flow(cell: Vector2i) -> Vector2i:

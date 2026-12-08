@@ -451,6 +451,29 @@ def ui_error():
 
 
 # name: (builder, category, trim dB)
+def cannon(seed):
+    """Pirate cannon: a deep boom with a hard crack and a short smoky tail."""
+    d = 1.1
+    sub = osc(sweep(70, 28, d), shape="sine") * decay(d, 0.3, 0.002)
+    body = svf(noise(d, seed), sweep(1800, 120, d), 0.9, "lp") * decay(d, 0.22, 0.002)
+    crack = onepole_hp(noise(d, seed + 1), 1400) * decay(d, 0.018, 0.0004)
+    return soft_clip(1.2 * sub + 1.0 * body + 0.8 * crack, 1.8)
+
+
+def cannon_fuse():
+    """Lit fuse before a cannon shot: a fizzing hiss with crackles, about the warning length."""
+    d = 1.4
+    t = times(d)
+    hiss = svf(noise(d, 81), 5200 + 800 * np.sin(2 * np.pi * 7 * t), 2.0) * adsr(d, 0.05, 1.1, 0.2) * 0.5
+    rng = np.random.default_rng(82)
+    out = hiss
+    for _ in range(18):
+        at = rng.uniform(0.05, d - 0.2)
+        out = place(out, click(0.02, int(rng.integers(1 << 30)), rng.uniform(2500, 6000), 2.0, 0.002)
+                    * rng.uniform(0.2, 0.5), at)
+    return out
+
+
 SOUNDS = {
     "bomb_place": (bomb_place, "hit", 0.0),
     "explosion_1": (lambda: explosion(1001, 1.0, 1.0), "boom", 0.0),
@@ -481,6 +504,8 @@ SOUNDS = {
     "hurry_up": (hurry_up, "jingle", -1.0),
     "timer_tick": (timer_tick, "soft", 0.0),
     "block_whistle": (block_whistle, "soft", 0.0),
+    "cannon": (lambda: cannon(5001), "boom", 0.0),
+    "cannon_fuse": (cannon_fuse, "soft", 0.0),
     "block_land_1": (lambda: block_land(4001, 1.0), "fx", 0.0),
     "block_land_2": (lambda: block_land(4002, 0.9), "fx", 0.0),
     "block_land_3": (lambda: block_land(4003, 1.1), "fx", 0.0),

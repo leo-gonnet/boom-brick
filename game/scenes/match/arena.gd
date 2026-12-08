@@ -54,6 +54,32 @@ const XMAS_TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.TREE_EMPTY: preload("res://assets/sprites/xmas_tree_base.png"),
 	Tile.STONE: preload("res://assets/sprites/xmas_ice_block.png"),
 }
+const PIRATE_TEXTURES: Dictionary[Tile, Texture2D] = {
+	Tile.FLOOR: preload("res://assets/sprites/pirate_floor.png"),
+	Tile.FLOOR_ALT: preload("res://assets/sprites/pirate_floor_alt.png"),
+	Tile.BORDER_TOP: preload("res://assets/sprites/pirate_border_top.png"),
+	Tile.BORDER_BOTTOM: preload("res://assets/sprites/pirate_border_bottom.png"),
+	Tile.BORDER_LEFT: preload("res://assets/sprites/pirate_border_left.png"),
+	Tile.BORDER_RIGHT: preload("res://assets/sprites/pirate_border_right.png"),
+	Tile.BORDER_TOP_LEFT: preload("res://assets/sprites/pirate_border_top_left.png"),
+	Tile.BORDER_TOP_RIGHT: preload("res://assets/sprites/pirate_border_top_right.png"),
+	Tile.BORDER_BOTTOM_LEFT: preload("res://assets/sprites/pirate_border_bottom_left.png"),
+	Tile.BORDER_BOTTOM_RIGHT: preload("res://assets/sprites/pirate_border_bottom_right.png"),
+	Tile.WALL: preload("res://assets/sprites/wall.png"),
+	Tile.BRICK: preload("res://assets/sprites/pirate_brick_0.png"),
+	Tile.BRICK_B: preload("res://assets/sprites/pirate_brick_1.png"),
+	Tile.ROCK: preload("res://assets/sprites/pirate_rock_0.png"),
+	Tile.ROCK_B: preload("res://assets/sprites/pirate_rock_1.png"),
+	Tile.TREE: preload("res://assets/sprites/pirate_chest_base.png"),
+	Tile.TREE_EMPTY: preload("res://assets/sprites/pirate_chest_base.png"),
+	Tile.STONE: preload("res://assets/sprites/stone_block.png"),
+}
+const PIRATE_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B]
+const PIRATE_ROCKS: Array[Tile] = [Tile.ROCK, Tile.ROCK_B]
+const SEA_TEXTURE := preload("res://assets/sprites/pirate_sea.png")
+const BRIDGE_TEXTURE := preload("res://assets/sprites/pirate_bridge.png")
+const PIRATE_FRUIT_TEXTURE := preload("res://assets/sprites/pirate_chest_fruit.png")
+const PIRATE_GOLD_COLOR := Color(1.0, 0.82, 0.25)
 const XMAS_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B, Tile.BRICK_C, Tile.BRICK_D]
 const XMAS_ROCKS: Array[Tile] = [Tile.ROCK, Tile.ROCK_B]
 const CELL_TILES: Dictionary[ArenaGrid.Cell, Tile] = {
@@ -109,12 +135,14 @@ var _water_sprites: Array[Sprite2D] = []
 var _water_frame := -1
 var _water_time := 0.0
 var _christmas := false
+var _kind := MapGen.Kind.JUNGLE
+var _sea_cells: Dictionary[Vector2i, Array] = {}
 
 
 func _ready() -> void:
 	_floor.name = "Floor"
 	_blocks.name = "Blocks"
-	_apply_theme(false)
+	_apply_theme(MapGen.Kind.JUNGLE)
 	_effects.name = "Effects"
 	_trees.name = "Trees"
 	_water.name = "Water"
@@ -140,13 +168,14 @@ func _process(delta: float) -> void:
 
 func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> void:
 	grid = new_grid
-	if (map_kind == MapGen.Kind.CHRISTMAS) != _christmas:
-		_apply_theme(map_kind == MapGen.Kind.CHRISTMAS)
+	if map_kind != _kind:
+		_apply_theme(map_kind)
 	_floor.clear()
 	_blocks.clear()
 	_tree_fruit.clear()
 	_tree_emptied.clear()
 	_water_cells.clear()
+	_sea_cells.clear()
 	_water_sprites.clear()
 	_water_frame = -1
 	for layer: Node2D in [_effects, _water, _trees]:
@@ -163,6 +192,8 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 				_blocks.set_cell(cell, _tile_for(kind, cell), Vector2i.ZERO)
 				if kind == ArenaGrid.Cell.TREE or kind == ArenaGrid.Cell.TREE_EMPTY:
 					_add_fruit(cell, kind == ArenaGrid.Cell.TREE)
+			if _kind == MapGen.Kind.PIRATE and y == MapGen.SEA_ROW and x > 0 and x < ArenaGrid.WIDTH - 1:
+				_add_sea(cell, kind != ArenaGrid.Cell.SEA)
 			if grid.is_water(cell):
 				_water_cells[cell] = _make_water(cell)
 				_water.add_child(_water_cells[cell])
@@ -170,9 +201,10 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 					_water_sprites.append(_water_cells[cell] as Sprite2D)
 
 
-func _apply_theme(christmas: bool) -> void:
-	_christmas = christmas
-	var tile_set := _make_tile_set(christmas)
+func _apply_theme(map_kind: MapGen.Kind) -> void:
+	_kind = map_kind
+	_christmas = map_kind == MapGen.Kind.CHRISTMAS
+	var tile_set := _make_tile_set(map_kind)
 	_floor.tile_set = tile_set
 	_blocks.tile_set = tile_set
 
@@ -184,6 +216,10 @@ func _tile_for(kind: ArenaGrid.Cell, cell: Vector2i) -> Tile:
 		return XMAS_BRICKS[pick % XMAS_BRICKS.size()]
 	if _christmas and tile == Tile.ROCK:
 		return XMAS_ROCKS[pick % XMAS_ROCKS.size()]
+	if _kind == MapGen.Kind.PIRATE and tile == Tile.BRICK:
+		return PIRATE_BRICKS[pick % PIRATE_BRICKS.size()]
+	if _kind == MapGen.Kind.PIRATE and tile == Tile.ROCK:
+		return PIRATE_ROCKS[pick % PIRATE_ROCKS.size()]
 	return tile
 
 
@@ -194,7 +230,7 @@ func set_tree(cell: Vector2i, has_bananas: bool) -> void:
 	grid.set_cell(cell, kind)
 	_blocks.set_cell(cell, CELL_TILES[kind], Vector2i.ZERO)
 	if not has_bananas:
-		_burst(cell, XMAS_TREE_COLOR if _christmas else BANANA_COLOR, 6)
+		_burst(cell, _fruit_color(), 6)
 	_tree_emptied.erase(cell)
 	if not has_bananas:
 		_tree_emptied[cell] = _water_time
@@ -203,7 +239,7 @@ func set_tree(cell: Vector2i, has_bananas: bool) -> void:
 
 func _add_fruit(cell: Vector2i, ripe: bool) -> void:
 	var fruit := Sprite2D.new()
-	fruit.texture = XMAS_FRUIT_TEXTURE if _christmas else FRUIT_TEXTURE
+	fruit.texture = _fruit_texture()
 	fruit.hframes = FRUIT_FRAMES
 	fruit.offset = -FRUIT_CROWN
 	fruit.position = ArenaGrid.cell_to_world(cell) + FRUIT_CROWN
@@ -218,7 +254,9 @@ func _animate_trees() -> void:
 	for cell: Vector2i in _tree_fruit:
 		var fruit := _tree_fruit[cell]
 		if not _tree_emptied.has(cell):
-			fruit.rotation = sin(now * SWAY_SPEED + cell.x * 1.7 + cell.y) * SWAY_ANGLE
+			# Gold in a chest does not sway like fruit on a tree.
+			var sway := 0.0 if _kind == MapGen.Kind.PIRATE else SWAY_ANGLE
+			fruit.rotation = sin(now * SWAY_SPEED + cell.x * 1.7 + cell.y) * sway
 			var shining := fmod(now + cell.x * 0.37 + cell.y * 0.21, SHINE_PERIOD) < SHINE_TIME
 			fruit.frame = FRUIT_SHINE if shining else FRUIT_RIPE
 			continue
@@ -236,7 +274,7 @@ func destroy_brick(cell: Vector2i) -> void:
 	var centre := ArenaGrid.cell_to_world(cell)
 
 	var shard := Sprite2D.new()
-	shard.texture = (XMAS_TEXTURES if _christmas else TEXTURES)[tile]
+	shard.texture = _theme_textures()[tile]
 	shard.position = centre
 	_effects.add_child(shard)
 	var tween := shard.create_tween().set_parallel()
@@ -264,6 +302,11 @@ func close_cell(cell: Vector2i) -> void:
 		_tree_fruit[cell].queue_free()
 		_tree_fruit.erase(cell)
 		_tree_emptied.erase(cell)
+	if _sea_cells.has(cell):
+		for sprite: Sprite2D in _sea_cells[cell]:
+			_water_sprites.erase(sprite)
+			sprite.queue_free()
+		_sea_cells.erase(cell)
 	if _water_cells.has(cell):
 		_water_sprites.erase(_water_cells[cell])
 		_water_cells[cell].queue_free()
@@ -276,7 +319,7 @@ func show_stone(cell: Vector2i) -> void:
 
 
 func stone_texture() -> Texture2D:
-	return (XMAS_TEXTURES if _christmas else TEXTURES)[Tile.STONE]
+	return _theme_textures()[Tile.STONE]
 
 
 func has_water() -> bool:
@@ -285,6 +328,52 @@ func has_water() -> bool:
 
 func is_christmas() -> bool:
 	return _christmas
+
+
+func _theme_textures() -> Dictionary[Tile, Texture2D]:
+	match _kind:
+		MapGen.Kind.CHRISTMAS:
+			return XMAS_TEXTURES
+		MapGen.Kind.PIRATE:
+			return PIRATE_TEXTURES
+	return TEXTURES
+
+
+func _fruit_texture() -> Texture2D:
+	match _kind:
+		MapGen.Kind.CHRISTMAS:
+			return XMAS_FRUIT_TEXTURE
+		MapGen.Kind.PIRATE:
+			return PIRATE_FRUIT_TEXTURE
+	return FRUIT_TEXTURE
+
+
+func _fruit_color() -> Color:
+	match _kind:
+		MapGen.Kind.CHRISTMAS:
+			return XMAS_TREE_COLOR
+		MapGen.Kind.PIRATE:
+			return PIRATE_GOLD_COLOR
+	return BANANA_COLOR
+
+
+# Pirate map: animated sea under the whole middle row; a bridge on top where it crosses.
+func _add_sea(cell: Vector2i, bridge: bool) -> void:
+	var sprites: Array[Sprite2D] = []
+	var sea := Sprite2D.new()
+	sea.texture = SEA_TEXTURE
+	sea.hframes = WATER_FRAMES
+	sea.position = ArenaGrid.cell_to_world(cell)
+	_water.add_child(sea)
+	_water_sprites.append(sea)
+	sprites.append(sea)
+	if bridge:
+		var planks := Sprite2D.new()
+		planks.texture = BRIDGE_TEXTURE
+		planks.position = sea.position
+		_water.add_child(planks)
+		sprites.append(planks)
+	_sea_cells[cell] = sprites
 
 
 func _burst(cell: Vector2i, color: Color, amount: int) -> void:
@@ -369,7 +458,8 @@ func _make_water(cell: Vector2i) -> Node2D:
 	return sprite
 
 
-static func _make_tile_set(christmas: bool) -> TileSet:
+static func _make_tile_set(map_kind: MapGen.Kind) -> TileSet:
+	var christmas := map_kind == MapGen.Kind.CHRISTMAS
 	var tile_set := TileSet.new()
 	var cell_size := int(ArenaGrid.CELL_SIZE)
 	tile_set.tile_size = Vector2i(cell_size, cell_size)
@@ -379,12 +469,14 @@ static func _make_tile_set(christmas: bool) -> TileSet:
 		textures[tile] = load(path) as Texture2D if ResourceLoader.exists(path) else TEXTURES[Tile.WALL]
 	if christmas:
 		textures = XMAS_TEXTURES.duplicate()
+	elif map_kind == MapGen.Kind.PIRATE:
+		textures = PIRATE_TEXTURES.duplicate()
 	for tile: Tile in textures:
 		var source := TileSetAtlasSource.new()
 		source.texture = textures[tile]
 		source.texture_region_size = Vector2i(cell_size, cell_size)
 		source.create_tile(Vector2i.ZERO)
-		if not christmas and FALLBACK_TINTS.has(tile) and not ResourceLoader.exists(OPTIONAL_PATHS[tile]):
+		if map_kind != MapGen.Kind.CHRISTMAS and map_kind != MapGen.Kind.PIRATE and FALLBACK_TINTS.has(tile) and not ResourceLoader.exists(OPTIONAL_PATHS[tile]):
 			source.get_tile_data(Vector2i.ZERO, 0).modulate = FALLBACK_TINTS[tile]
 		tile_set.add_source(source, tile)
 	return tile_set

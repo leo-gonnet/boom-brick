@@ -1,10 +1,13 @@
 class_name MapGen
 extends RefCounted
 
-enum Kind { JUNGLE, RIVER, CHRISTMAS }
+enum Kind { JUNGLE, RIVER, CHRISTMAS, PIRATE }
 
-const NAMES: Array[String] = ["Jungle", "River", "Christmas"]
+const NAMES: Array[String] = ["Jungle", "River", "Christmas", "Pirate"]
 const RIVER_RECT := Rect2i(4, 3, 5, 5)
+## Pirate: the sea row splits the arena into two ships; the bridge columns cross it.
+const SEA_ROW := ArenaGrid.HEIGHT / 2
+const BRIDGE_COLUMNS: Array[int] = [3, 6, 9]
 const SPAWN_ZONE := 2
 const MIN_SPAWN_EXITS := 2
 const MAX_RUN := 2
@@ -26,9 +29,23 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 	if kind == Kind.RIVER:
 		_add_river(grid)
 		rocks = Tuning.RIVER_ROCK_COUNT
+	var kept_open: Array[Vector2i] = []
+	if kind == Kind.PIRATE:
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			if not BRIDGE_COLUMNS.has(x):
+				grid.set_cell(Vector2i(x, SEA_ROW), ArenaGrid.Cell.SEA)
+		rocks = Tuning.PIRATE_ROCK_COUNT
+		kept_open = pirate_open_cells()
 	var mirror := kind == Kind.CHRISTMAS
-	_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks, mirror, lanes)
-	_add_blocks(grid, rng, ArenaGrid.Cell.TREE, rng.randi_range(0, Tuning.MAX_BANANA_TREES), mirror, lanes)
+	if kind == Kind.PIRATE:
+		# Chests go first, so the rocks never leave them without room: always 1, sometimes 2.
+		var chests := 2 if rng.randf() < Tuning.PIRATE_SECOND_CHEST_CHANCE else 1
+		_add_blocks(grid, rng, ArenaGrid.Cell.TREE, chests, mirror, lanes, kept_open)
+		_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks, mirror, lanes, kept_open)
+	else:
+		_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks, mirror, lanes, kept_open)
+		_add_blocks(grid, rng, ArenaGrid.Cell.TREE, rng.randi_range(0, Tuning.MAX_BANANA_TREES), mirror, lanes,
+				kept_open)
 	_add_bricks(grid, rng, mirror)
 	return grid
 
@@ -55,6 +72,18 @@ static func river_cells() -> Array[Vector2i]:
 		result.append(Vector2i(x, bottom))
 	for y: int in range(bottom, top, -1):
 		result.append(Vector2i(left, y))
+	return result
+
+
+## Pirate: never a rock or tree on a bridge or right in front of a cannon, so bridges stay open
+## and every shot reaches a few cells.
+static func pirate_open_cells() -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for x: int in BRIDGE_COLUMNS:
+		result.append(Vector2i(x, SEA_ROW))
+	for shot: int in Cannons.CELLS.size():
+		for step: int in range(1, Cannons.CLEAR_CELLS + 1):
+			result.append(Cannons.cell(shot) + Cannons.direction(shot) * step)
 	return result
 
 
@@ -135,11 +164,11 @@ static func mirror_cell(cell: Vector2i) -> Vector2i:
 	return Vector2i(ArenaGrid.WIDTH - 1 - cell.x, ArenaGrid.HEIGHT - 1 - cell.y)
 
 
-## min_lanes: rows and columns that must stay open (see open_lanes).
+## min_lanes: rows and columns that must stay open (see open_lanes); kept_open: cells never used.
 static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: ArenaGrid.Cell, count: int,
-		mirror: bool, min_lanes: int) -> void:
+		mirror: bool, min_lanes: int, kept_open: Array[Vector2i]) -> void:
 	var banned := {}
-	for cell: Vector2i in rock_free_cells():
+	for cell: Vector2i in rock_free_cells() + kept_open:
 		banned[cell] = true
 	var candidates: Array[Vector2i] = []
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):

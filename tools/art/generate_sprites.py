@@ -2273,6 +2273,313 @@ def save_adaptive_icons(icon):
         ROOT / "game" / "icon_adaptive_bg.png", optimize=True)
 
 
+# ---------------------------------------------------------------- Pirate map
+PIRATE = {
+    "deck": "#C99A62",
+    "deck_alt": "#BC8C55",
+    "deck_light": "#E2B67F",
+    "deck_seam": "#7A5232",
+    "deck_grain": "#A97B48",
+    "sea": "#2F86C9",
+    "sea_deep": "#1D5E9C",
+    "sea_light": "#7CCBF2",
+    "foam": "#F2FBFF",
+    "iron": "#3B3F4A",
+    "iron_light": "#6E7586",
+    "iron_dark": "#24262E",
+    "rope": "#D9B676",
+    "rope_dark": "#A9844A",
+}
+EDGE_THEMES["wood"] = {"cap": rgba(PAL["wood_light"]), "face": rgba(PAL["wood_dark"]),
+                       "seam": rgba(PAL["wood_deep"]), "shine": rgba(PAL["wood"]),
+                       "lip": rgba(PAL["wood"]), "cap_seam": rgba(PAL["wood"])}
+
+
+def draw_deck_floor(base, seed):
+    """Ship deck: four planks per cell, seams line up across cells."""
+    img = Image.new("RGBA", (HI, HI), rgba(base))
+    rnd = random.Random(seed)
+    d = ImageDraw.Draw(img)
+    for row in range(4):
+        y0 = row * 32
+        d.line((0, y0 + 2, HI, y0 + 2), fill=rgba(PIRATE["deck_light"], 120), width=2)
+        for _ in range(3):
+            x, y = rnd.randint(0, HI), y0 + rnd.randint(9, 24)
+            d.line((x, y, x + rnd.randint(14, 30), y), fill=rgba(PIRATE["deck_grain"]), width=2)
+        joint = (row * 47 + seed * 29) % HI
+        d.line((joint, y0, joint, y0 + 32), fill=rgba(PIRATE["deck_seam"]), width=3)
+        for x in (joint - 7, joint + 7):
+            d.ellipse((x - 2, y0 + 8, x + 2, y0 + 12), fill=rgba(PAL["nail"]))
+            d.ellipse((x - 2, y0 + 21, x + 2, y0 + 25), fill=rgba(PAL["nail"]))
+        d.line((0, y0, HI, y0), fill=rgba(PIRATE["deck_seam"]), width=3)
+    return down(img)
+
+
+def draw_sea():
+    """Four looping frames of the sea between the ships: deck shadow on top, foam at the hull below."""
+    sheet = Image.new("RGBA", (CELL * 4, CELL), (0, 0, 0, 0))
+    for f in range(4):
+        img = Image.new("RGBA", (HI, HI), rgba(PIRATE["sea"]))
+        d = ImageDraw.Draw(img)
+        shift = f * 32
+        for (y, off, col) in ((34, 0, PIRATE["sea_deep"]), (62, 40, PIRATE["sea_light"]),
+                              (88, 16, PIRATE["sea_deep"]), (108, 56, PIRATE["sea_light"])):
+            for k in range(-2, 4):
+                x = off + k * 64 + shift
+                d.arc((x, y - 8, x + 40, y + 8), 200, 340, fill=rgba(col), width=4)
+        shadow, sd = mask((HI, HI))
+        sd.rectangle((0, 0, HI, 14), fill=255)
+        paint(img, soft(shadow, 5), PIRATE["sea_deep"], 220)
+        foam, fd = mask((HI, HI))
+        for k in range(-2, 6):
+            x = k * 32 + (shift // 2)
+            fd.ellipse((x - 14, HI - 12 - (k % 2) * 3, x + 14, HI + 8), fill=255)
+        paint(img, foam, PIRATE["foam"], 230)
+        sheet.alpha_composite(down(img), (f * CELL, 0))
+    return sheet
+
+
+def draw_bridge():
+    """Gangplank across the sea: planks across the walk, rope rails on both sides. Sea shows around it."""
+    img = new()
+    walk, wd = mask((HI, HI))
+    wd.rectangle((28, 0, 100, HI), fill=255)
+    paint(img, soft(shift(walk, 0, 6), 3), "#000000", 90)
+    paint(img, walk, PIRATE["deck"])
+    d = ImageDraw.Draw(img)
+    for y in range(0, HI, 18):
+        d.line((28, y, 100, y), fill=rgba(PIRATE["deck_seam"]), width=3)
+        d.line((30, y + 4, 98, y + 4), fill=rgba(PIRATE["deck_light"], 140), width=2)
+    for x in (28, 100):
+        d.line((x, 0, x, HI), fill=rgba(PAL["ink"]), width=4)
+    for x in (20, 108):
+        d.line((x, 0, x, HI), fill=rgba(PIRATE["rope_dark"]), width=6)
+        d.line((x, 0, x, HI), fill=rgba(PIRATE["rope"]), width=3)
+        for y in (20, 84):
+            d.rounded_rectangle((x - 6, y, x + 6, y + 22), radius=3, fill=rgba(PAL["wood_deep"]),
+                                outline=rgba(PAL["ink"]), width=3)
+    return down(img)
+
+
+def draw_barrel():
+    """Breakable barrel: wooden staves, two iron hoops, round lid on top."""
+    img = new()
+    body, bd = mask((HI, HI))
+    bd.rounded_rectangle((20, 28, 108, 122), radius=26, fill=255)
+    lid, ld = mask((HI, HI))
+    ld.ellipse((22, 12, 106, 50), fill=255)
+    paint(img, dilate(union(body, lid), OUTLINE), PAL["ink"])
+    paint(img, body, PAL["wood"])
+    d = ImageDraw.Draw(img)
+    for x in (40, 58, 76, 94):
+        d.line((x, 34, x - (x - 64) // 8, 118), fill=rgba(PAL["wood_dark"]), width=3)
+    left, lm = mask((HI, HI))
+    lm.rectangle((0, 0, 44, HI), fill=255)
+    paint(img, inter(body, left), PAL["wood_dark"], 110)
+    for y in (58, 100):
+        hoop, hd = mask((HI, HI))
+        hd.rectangle((0, y, HI, y + 9), fill=255)
+        hoop = inter(hoop, body)
+        paint(img, hoop, PIRATE["iron"])
+        top_highlight(img, hoop, PIRATE["iron_light"], 3, alpha=200, blur=1)
+    paint(img, dilate(lid, 3), PAL["wood_deep"])
+    paint(img, lid, PAL["wood_light"])
+    d.ellipse((40, 22, 88, 40), outline=rgba(PAL["wood_dark"]), width=3)
+    d.ellipse((60, 28, 68, 34), fill=rgba(PAL["nail"]))
+    bottom_shade(img, body, PAL["wood_deep"], 12, alpha=150)
+    return down(img)
+
+
+def draw_mast():
+    """Mast foot: a thick round post wrapped in iron bands, a rope coil around its base."""
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((12, 100, 116, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 70)
+    coil, cd = mask((HI, HI))
+    cd.ellipse((14, 78, 114, 122), fill=255)
+    paint(img, dilate(coil, OUTLINE), PAL["ink"])
+    paint(img, coil, PIRATE["rope"])
+    d = ImageDraw.Draw(img)
+    for k in range(4):
+        d.ellipse((22 + k * 8, 82 + k * 5, 106 - k * 8, 118 - k * 5), outline=rgba(PIRATE["rope_dark"]), width=3)
+    pole, pd = mask((HI, HI))
+    pd.rounded_rectangle((44, 0, 84, 104), radius=10, fill=255)
+    pd.ellipse((44, 90, 84, 112), fill=255)
+    paint(img, dilate(pole, OUTLINE), PAL["ink"])
+    paint(img, pole, PAL["trunk"])
+    left, lm = mask((HI, HI))
+    lm.rectangle((0, 0, 58, HI), fill=255)
+    paint(img, inter(pole, left), PAL["trunk_dark"], 140)
+    for y in (18, 62):
+        band, bm = mask((HI, HI))
+        bm.rectangle((0, y, HI, y + 10), fill=255)
+        band = inter(band, pole)
+        paint(img, band, PIRATE["iron"])
+        top_highlight(img, band, PIRATE["iron_light"], 3, alpha=200, blur=1)
+    return down(img)
+
+
+def draw_anchor():
+    """Iron anchor resting upright: ring, stock, shaft and two curved arms."""
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((14, 102, 114, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 80)
+    m, d = mask((HI, HI))
+    d.ellipse((50, 6, 78, 32), outline=255, width=8)
+    d.rounded_rectangle((26, 30, 102, 42), radius=5, fill=255)
+    d.rectangle((58, 30, 70, 110), fill=255)
+    d.arc((22, 54, 106, 116), 20, 160, fill=255, width=11)
+    for (x, flip) in ((26, -1), (102, 1)):
+        d.polygon([(x - 2 * flip, 84), (x + 12 * flip, 70), (x + 10 * flip, 90)], fill=255)
+    paint(img, dilate(m, OUTLINE), PAL["ink"])
+    paint(img, m, PIRATE["iron"])
+    top_highlight(img, m, PIRATE["iron_light"], 5, alpha=220, blur=1)
+    bottom_shade(img, m, PIRATE["iron_dark"], 6, alpha=200, blur=1)
+    return down(img)
+
+
+def draw_chest_base():
+    """Open treasure chest (the Pirate banana tree): the gold heap is the fruit overlay."""
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((10, 104, 118, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 80)
+    lid, ld = mask((HI, HI))
+    ld.rounded_rectangle((18, 18, 110, 56), radius=14, fill=255)
+    paint(img, dilate(lid, OUTLINE), PAL["ink"])
+    paint(img, lid, PAL["wood_dark"])
+    inside, idm = mask((HI, HI))
+    idm.rectangle((26, 40, 102, 62), fill=255)
+    paint(img, inside, PAL["wood_deep"])
+    box, bd = mask((HI, HI))
+    bd.rounded_rectangle((14, 58, 114, 120), radius=8, fill=255)
+    paint(img, dilate(box, OUTLINE), PAL["ink"])
+    paint(img, box, PAL["wood"])
+    d = ImageDraw.Draw(img)
+    for y in (78, 98):
+        d.line((18, y, 110, y), fill=rgba(PAL["wood_dark"]), width=3)
+    for x in (26, 102):
+        band, bm = mask((HI, HI))
+        bm.rectangle((x - 7, 0, x + 7, HI), fill=255)
+        paint(img, inter(band, union(box, lid)), XMAS["gold"])
+        bottom_shade(img, inter(band, box), XMAS["gold_dark"], 6, alpha=220, blur=1)
+    d.rounded_rectangle((54, 62, 74, 86), radius=4, fill=rgba(XMAS["gold"]), outline=rgba(PAL["ink"]), width=3)
+    d.ellipse((61, 70, 67, 76), fill=rgba(PAL["ink"]))
+    top_highlight(img, box, "#FFFFFF", 5, alpha=80)
+    return down(img)
+
+
+def draw_chest_fruit():
+    """Overlay frames (64 px each): 0 one coin, 1-3 the heap grows, 4 full, 5 full with shine."""
+    sheet = Image.new("RGBA", (CELL * 6, CELL), (0, 0, 0, 0))
+    coins = [(64, 56), (50, 58), (78, 58), (40, 60), (88, 60), (58, 48), (72, 48), (64, 40), (48, 50), (80, 50)]
+    for i, count in enumerate((1, 3, 5, 7, 10, 10)):
+        img = new()
+        for (x, y) in coins[:count]:
+            d = ImageDraw.Draw(img)
+            d.ellipse((x - 12, y - 7, x + 12, y + 7), fill=rgba(PAL["ink"]))
+            d.ellipse((x - 9, y - 5, x + 9, y + 4), fill=rgba(XMAS["gold"]))
+            d.ellipse((x - 5, y - 3, x + 5, y + 1), fill=rgba(XMAS["gold_dark"]))
+        if count >= 7:
+            d = ImageDraw.Draw(img)
+            for (x, y, col) in ((54, 44, XMAS["red"]), (76, 42, XMAS["green"])):
+                d.polygon([(x, y - 7), (x + 6, y), (x, y + 7), (x - 6, y)], fill=rgba(col), outline=rgba(PAL["ink"]))
+        if i == 5:
+            d = ImageDraw.Draw(img)
+            for (x, y, r) in ((40, 40, 9), (92, 38, 7), (66, 26, 8)):
+                d.polygon([(x, y - r), (x + r * 0.3, y - r * 0.3), (x + r, y), (x + r * 0.3, y + r * 0.3),
+                           (x, y + r), (x - r * 0.3, y + r * 0.3), (x - r, y), (x - r * 0.3, y - r * 0.3)],
+                          fill=rgba("#FFFFFF"))
+        sheet.paste(down(img), (i * CELL, 0))
+    return sheet
+
+
+def draw_cannon():
+    """Side-wall cannon, muzzle to the right (the game flips it for the right wall)."""
+    img = new()
+    carriage, cd = mask((HI, HI))
+    cd.rounded_rectangle((8, 66, 82, 98), radius=6, fill=255)
+    paint(img, dilate(carriage, OUTLINE), PAL["ink"])
+    paint(img, carriage, PAL["wood_dark"])
+    top_highlight(img, carriage, PAL["wood"], 5, alpha=220, blur=1)
+    barrel, bd = mask((HI, HI))
+    bd.rounded_rectangle((10, 44, 112, 76), radius=16, fill=255)
+    bd.rounded_rectangle((98, 38, 124, 82), radius=8, fill=255)
+    bd.ellipse((0, 46, 22, 74), fill=255)
+    paint(img, dilate(barrel, OUTLINE), PAL["ink"])
+    paint(img, barrel, PIRATE["iron"])
+    top_highlight(img, barrel, PIRATE["iron_light"], 9, alpha=220, blur=2)
+    bottom_shade(img, barrel, PIRATE["iron_dark"], 8, alpha=220, blur=2)
+    d = ImageDraw.Draw(img)
+    d.line((62, 44, 62, 76), fill=rgba(PIRATE["iron_dark"]), width=4)
+    d.ellipse((114, 52, 126, 68), fill=rgba(PIRATE["iron_dark"]))
+    for x in (26, 64):
+        d.ellipse((x - 14, 86, x + 14, 114), fill=rgba(PAL["wood_deep"]), outline=rgba(PAL["ink"]), width=4)
+        d.ellipse((x - 4, 96, x + 4, 104), fill=rgba(PIRATE["iron"]))
+    return down(img)
+
+
+def save_pirate():
+    save(draw_deck_floor(PIRATE["deck"], 21), "pirate_floor.png")
+    save(draw_deck_floor(PIRATE["deck_alt"], 22), "pirate_floor_alt.png")
+    for side in EDGE_SIDES:
+        save(draw_edge(side, "wood"), f"pirate_border_{side}.png")
+    save(draw_post("wood"), "pirate_border_post.png")
+    save(draw_barrel(), "pirate_brick_0.png")
+    save(draw_brick(), "pirate_brick_1.png")
+    save(draw_mast(), "pirate_rock_0.png")
+    save(draw_anchor(), "pirate_rock_1.png")
+    save(draw_chest_base(), "pirate_chest_base.png")
+    save(draw_chest_fruit(), "pirate_chest_fruit.png")
+    save(draw_sea(), "pirate_sea.png")
+    save(draw_bridge(), "pirate_bridge.png")
+    save(draw_cannon(), "pirate_cannon.png")
+
+
+def build_pirate_preview():
+    """A Pirate arena as the game lays it out, for checking the tiles together."""
+    cols, rows = 13, 11
+    img = Image.new("RGBA", (cols * CELL, rows * CELL))
+    t = {n: Image.open(OUT / f"{n}.png").convert("RGBA") for n in (
+        "pirate_floor", "pirate_floor_alt", "pirate_brick_0", "pirate_brick_1", "pirate_rock_0", "pirate_rock_1",
+        "pirate_chest_base", "pirate_bridge", "pirate_cannon", *(f"pirate_border_{s}" for s in EDGE_SIDES))}
+    sea = Image.open(OUT / "pirate_sea.png").convert("RGBA").crop((0, 0, CELL, CELL))
+    fruit = Image.open(OUT / "pirate_chest_fruit.png").convert("RGBA").crop((4 * CELL, 0, 5 * CELL, CELL))
+    layout = ["#############",
+              "#..BCB.R.CB.#",
+              "#.CB.A.BB.C.#",
+              "#BB.CB.BC.B.#",
+              "#.R.B.CT.B..#",
+              "#~~=~~=~~=~~#",
+              "#..B.C.A.B.R#",
+              "#.CB.BB.C.B.#",
+              "#.B.R.CB.BC.#",
+              "#..CB.B.T...#",
+              "#############"]
+    tiles = {"B": "pirate_brick_0", "C": "pirate_brick_1", "R": "pirate_rock_0", "A": "pirate_rock_1",
+             "T": "pirate_chest_base"}
+    for y, line in enumerate(layout):
+        for x, ch in enumerate(line):
+            at = (x * CELL, y * CELL)
+            img.alpha_composite(t["pirate_floor"] if (x + y) % 2 == 0 else t["pirate_floor_alt"], at)
+            if ch == "#":
+                img.alpha_composite(t[f"pirate_border_{edge_side(x, y, cols, rows)}"], at)
+            elif ch in "~=":
+                img.alpha_composite(sea, at)
+                if ch == "=":
+                    img.alpha_composite(t["pirate_bridge"], at)
+            elif ch in tiles:
+                img.alpha_composite(t[tiles[ch]], at)
+                if ch == "T":
+                    img.alpha_composite(fruit, at)
+    img.alpha_composite(t["pirate_cannon"], (0, 3 * CELL))
+    img.alpha_composite(t["pirate_cannon"].transpose(Image.FLIP_LEFT_RIGHT), ((cols - 1) * CELL, 7 * CELL))
+    shown = img.crop((0, CELL // 2, cols * CELL, rows * CELL - CELL // 2))
+    return frame_arena(shown, Image.open(OUT / "pirate_border_post.png").convert("RGBA")).convert("RGB")
+
+
 def copy_assets():
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -2468,6 +2775,7 @@ def build_previews():
     except (FileNotFoundError, subprocess.CalledProcessError) as e:
         print("contact sheet skipped:", e)
     build_arena().save(ART / "preview_arena.png")
+    build_pirate_preview().save(ART / "preview_pirate.png")
 
 
 def main():
@@ -2523,6 +2831,7 @@ def main():
     save(draw_snowman(), "xmas_rock_1.png")
     save(draw_xmas_tree(), "xmas_tree_base.png")
     save(draw_xmas_tree_fruit(), "xmas_tree_fruit.png")
+    save_pirate()
     save(draw_water("h"), "water_h.png")
     save(draw_water("v"), "water_v.png")
     save(draw_water("c"), "water_corner.png")

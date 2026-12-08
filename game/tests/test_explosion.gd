@@ -50,6 +50,18 @@ func test_range_and_pieces() -> void:
 	check_eq(result.exploded_bombs, _cells([Vector2i(5, 5)]), "one bomb exploded")
 
 
+func test_flames_cross_the_sea() -> void:
+	var grid := _border_only()
+	grid.set_cell(Vector2i(5, 4), ArenaGrid.Cell.SEA)
+	grid.set_cell(Vector2i(5, 3), ArenaGrid.Cell.SEA)
+	grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.BRICK)
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 4}
+	var result := Explosion.compute(grid, bombs, _cells([Vector2i(5, 5)]))
+	check(result.has_flame(Vector2i(5, 4)) and result.has_flame(Vector2i(5, 3)), "flame over the sea")
+	check(result.has_flame(Vector2i(5, 2)), "flame lands beyond the sea")
+	check_eq(result.destroyed_bricks, _cells([Vector2i(5, 1)]), "brick across the sea broken")
+
+
 func test_stops_at_wall() -> void:
 	var grid := _border_only()
 	grid.set_cell(Vector2i(4, 2), ArenaGrid.Cell.WALL)

@@ -122,6 +122,11 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id, drift_left)
 	for pineapple: Items.Pineapple in _state.pineapples.values():
 		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left)
+	if _state.has_cannons:
+		# The next cannon shot is seen like a bomb in the wall with a known fuse.
+		var shot_in := Cannons.fire_time(_state.cannon_shots) - _state.round_time
+		if shot_in <= Tuning.BOMB_FUSE:
+			snap.add_pineapple(Cannons.cell(_state.cannon_shots), Cannons.RANGE, shot_in)
 	if _state.round_time >= _state.sudden_death_at - BotBrain.CLOSING_HORIZON:
 		snap.hurry = _state.round_time >= _state.sudden_death_at
 		for index: int in range(_state.closed, _state.closing_order.size()):

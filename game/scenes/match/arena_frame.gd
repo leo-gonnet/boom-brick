@@ -17,12 +17,13 @@ const SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.4)
 const INK := Color(0.169, 0.114, 0.18)
 const POST := preload("res://assets/sprites/border_post.png")
 const XMAS_POST := preload("res://assets/sprites/xmas_border_post.png")
+const PIRATE_POST := preload("res://assets/sprites/pirate_border_post.png")
 
 @export var layer := Layer.FRONT
 
 var _arena_rect := Rect2()
 var _zoom := 1.0
-var _christmas := false
+var _post: Texture2D = POST
 
 
 func _ready() -> void:
@@ -35,8 +36,14 @@ func place(arena_rect: Rect2, zoom: float) -> void:
 	queue_redraw()
 
 
-func set_christmas(christmas: bool) -> void:
-	_christmas = christmas
+func set_map(map_kind: MapGen.Kind) -> void:
+	match map_kind:
+		MapGen.Kind.CHRISTMAS:
+			_post = XMAS_POST
+		MapGen.Kind.PIRATE:
+			_post = PIRATE_POST
+		_:
+			_post = POST
 	queue_redraw()
 
 
@@ -61,7 +68,7 @@ func _draw_shadow() -> void:
 func _draw_front() -> void:
 	var width := OUTLINE * _zoom
 	draw_rect(_arena_rect.grow(width / 2.0), INK, false, width)
-	var texture := XMAS_POST if _christmas else POST
+	var texture := _post
 	var size := POST_SIZE * _zoom
 	var out := Vector2.ONE * POST_OUT * _zoom
 	var near := _arena_rect.position - out

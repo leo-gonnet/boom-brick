@@ -894,7 +894,7 @@ func _dig_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) ->
 					if gain > best_gain:
 						best = cell
 						best_gain = gain
-				if kind != ArenaGrid.Cell.FLOOR:
+				if not ArenaGrid.lets_flame_through(kind):
 					break
 	return best
 
@@ -1069,7 +1069,7 @@ func _spot_value(cell: Vector2i) -> float:
 				value += BRICK_VALUE
 			elif kind == ArenaGrid.Cell.TREE:
 				value += _profile.tree_value
-			if kind != ArenaGrid.Cell.FLOOR:
+			if not ArenaGrid.lets_flame_through(kind):
 				break
 	return value
 
@@ -1083,7 +1083,7 @@ func _enemy_in_line(cell: Vector2i) -> bool:
 	for direction: Vector2i in DIRECTIONS:
 		for step: int in range(1, _snap.flame_range + 1):
 			var target := cell + direction * step
-			if _snap.grid.is_solid(target):
+			if not ArenaGrid.lets_flame_through(_snap.grid.get_cell(target)):
 				break
 			if enemy_cells.has(target):
 				return true

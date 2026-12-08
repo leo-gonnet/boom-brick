@@ -52,10 +52,11 @@ static func dart_start(shooter: Vector2, direction: Vector2i) -> Vector2:
 	return Vector2(shooter.x, centre.y) if direction.x != 0 else Vector2(centre.x, shooter.y)
 
 
-## False when the cell ahead is a wall, a block or a bomb: the dart could hit no one.
+## False when the cell ahead is a wall, a block or a bomb (the sea is fine): the dart could hit no one.
 static func can_shoot(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bombs: Dictionary) -> bool:
 	var ahead := cell + direction
-	return absi(direction.x) + absi(direction.y) == 1 and not grid.is_solid(ahead) and not bombs.has(ahead)
+	return absi(direction.x) + absi(direction.y) == 1 and ArenaGrid.lets_flame_through(grid.get_cell(ahead)) \
+			and not bombs.has(ahead)
 
 
 static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, distance: float,
@@ -74,7 +75,8 @@ static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, dist
 		hit.victim = _dart_victim(point, front, forward, players)
 		if hit.victim != 0:
 			break
-		if front != start_cell and (grid.is_solid(front) or bombs.has(front)):
+		# Like a flame, a dart flies over the sea.
+		if front != start_cell and (not ArenaGrid.lets_flame_through(grid.get_cell(front)) or bombs.has(front)):
 			hit.blocked = true
 			break
 		if travelled >= limit:
