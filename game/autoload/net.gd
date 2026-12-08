@@ -24,6 +24,7 @@ const PEER_TIMEOUT_MIN_MS := 3000
 const PEER_TIMEOUT_MAX_MS := 6000
 const AUTH_OK := "OK"
 const AUTH_REFUSED_PREFIX := "REFUSED:"
+const MATCH_STARTED_REFUSAL := "A match is in progress. Try again when it ends."
 const PLAYER_COLORS: Array[Color] = [
 	Color(0.91, 0.26, 0.22),
 	Color(0.22, 0.52, 0.93),
@@ -39,6 +40,7 @@ var last_results: Dictionary = {}
 var game_version: String = str(ProjectSettings.get_setting("application/config/version", "0"))
 
 var _state: State = State.OFFLINE
+var _refusal := ""
 var _local_name: String = ""
 var _join_address: String = ""
 var _pending_joins: Dictionary[int, String] = {}
@@ -305,6 +307,12 @@ func _rpc_sync_players(new_players: Dictionary, running: bool) -> void:
 	players_changed.emit()
 
 
+## Sent just before the host drops a peer that was admitted but arrived as a match started.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_refused(reason: String) -> void:
+	_refusal = reason
+
+
 func _on_peer_authenticating(peer_id: int) -> void:
 	if multiplayer.is_server():
 		return
@@ -332,7 +340,7 @@ func _check_join_request(peer_id: int, text: String) -> void:
 	if version != game_version:
 		reason = "Version mismatch: the host runs %s, you run %s." % [game_version, version]
 	elif match_running:
-		reason = "A match is in progress. Try again when it ends."
+		reason = MATCH_STARTED_REFUSAL
 	elif human_count() + _pending_joins.size() >= MAX_PLAYERS:
 		reason = "The game is full (%d players)." % MAX_PLAYERS
 	elif not Settings.is_valid_name(player_name):
@@ -373,6 +381,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	_pending_joins.erase(peer_id)
 	if match_running:
 		_log("refusing peer %d: a match started meanwhile" % peer_id)
+		_rpc_refused.rpc_id(peer_id, MATCH_STARTED_REFUSAL)
 		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
 		players_changed.emit()
 		return
@@ -426,9 +435,13 @@ func _on_server_disconnected() -> void:
 	if _state == State.CONNECTING:
 		_fail("The host closed the connection.")
 		return
-	_log("host left")
+	var refusal := _refusal
+	_log("host left" if refusal.is_empty() else "refused: " + refusal)
 	_close()
-	host_left.emit()
+	if refusal.is_empty():
+		host_left.emit()
+	else:
+		join_failed.emit(refusal)
 
 
 func _on_connect_timeout() -> void:
@@ -450,6 +463,7 @@ func _close() -> void:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_state = State.OFFLINE
+	_refusal = ""
 	_pending_joins.clear()
 	players.clear()
 	match_running = false
