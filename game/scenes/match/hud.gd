@@ -37,6 +37,7 @@ var _timer_top := 0.0
 var _timer_alert := false
 var _timer_beat := 0.0
 var _safe_poll := 0.0
+var _announced_insets := Vector4.ZERO
 
 @onready var _players_panel: PanelContainer = %PlayersPanel
 @onready var _player_list: BoxContainer = %PlayerList
@@ -100,7 +101,9 @@ func _process(delta: float) -> void:
 	if _safe_poll < SAFE_AREA_POLL:
 		return
 	_safe_poll = 0.0
-	if ScreenSafe.refresh(self):
+	var fresh := ScreenSafe.read_fresh(self)
+	if fresh != _announced_insets:
+		_announced_insets = fresh
 		_touch_controls.refresh_layout()
 		safe_area_changed.emit()
 

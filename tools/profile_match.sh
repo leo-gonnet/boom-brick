@@ -12,5 +12,8 @@ for index in $(seq 1 "${1:-4}"); do
 		>"$LOGS/$index.log" 2>&1 &
 done
 wait
-grep -hF "[Profile]" "$LOGS"/*.log
+if ! grep -hF "[Profile]" "$LOGS"/*.log; then
+	echo "no profile output; logs in $LOGS" >&2
+	exit 1
+fi
 grep -hF "[Profile]" "$LOGS"/*.log | awk '{sum += $5; n++} END {if (n) printf "MEAN physics frame avg %.1f us over %d matches\n", sum / n, n}'

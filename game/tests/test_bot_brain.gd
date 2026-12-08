@@ -1016,3 +1016,111 @@ func test_danger_map_is_kept_while_inputs_only_age() -> void:
 	snapshot.flames.clear()
 	brain.update(snapshot, DT)
 	check(brain._shift == 0.0, "a flame going out rebuilds the map")
+
+
+func _kept_snapshot(brain: BotBrain) -> BotBrain.Snapshot:
+	var snapshot := BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snapshot.add_bomb(1, Vector2i(5, 5), 3, 2.0, 9, 0.0)
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "first update builds the map")
+	_step(brain, snapshot)
+	check(brain._shift > 0.0, "an unchanged snapshot keeps the map")
+	return snapshot
+
+
+# One tick: bombs and flying pineapples age as they do in a match.
+func _step(brain: BotBrain, snapshot: BotBrain.Snapshot) -> void:
+	for bomb: BotBrain.BombInfo in snapshot.bombs:
+		bomb.time_left -= DT
+	for pineapple: BotBrain.BombInfo in snapshot.pineapples:
+		pineapple.time_left -= DT
+	brain.update(snapshot, DT)
+
+
+func test_danger_map_rebuilds_on_grid_change() -> void:
+	var brain := _brain()
+	var snapshot := _kept_snapshot(brain)
+	snapshot.grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a changed cell rebuilds the map")
+	_step(brain, snapshot)
+	check(brain._shift > 0.0, "and it is kept again afterwards")
+	snapshot.grid = snapshot.grid.duplicate()
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a new grid object rebuilds the map")
+
+
+func test_danger_map_rebuilds_on_mine_change() -> void:
+	var brain := _brain()
+	var snapshot := _kept_snapshot(brain)
+	snapshot.add_mine(Vector2i(7, 1), 2, true)
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a new mine rebuilds the map")
+	_step(brain, snapshot)
+	check(brain._shift > 0.0, "the same mine keeps it")
+	snapshot.mines.clear()
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a removed mine rebuilds the map")
+
+
+func test_danger_map_rebuilds_when_a_closing_cell_enters_the_horizon() -> void:
+	var brain := _brain()
+	var snapshot := BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	var far := BotDanger.CLOSING_HORIZON + 0.5
+	snapshot.closing[Vector2i(9, 7)] = far
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "first update builds the map")
+	snapshot.closing[Vector2i(9, 7)] = far - DT
+	brain.update(snapshot, DT)
+	check(brain._shift > 0.0, "a closing cell beyond the horizon keeps the map")
+	snapshot.closing[Vector2i(9, 7)] = far - 0.6
+	brain.update(snapshot, 0.6 - DT)
+	check(brain._shift == 0.0, "the cell entering the horizon rebuilds the map")
+	check(brain._danger.has(Vector2i(9, 7)), "and the rebuilt map shows it")
+
+
+func test_danger_map_rebuilds_when_a_pineapple_appears() -> void:
+	var brain := _brain()
+	var snapshot := _kept_snapshot(brain)
+	snapshot.add_pineapple(Vector2i(3, 1), 2, 1.0)
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a flying pineapple rebuilds the map")
+	check(brain._danger.has(Vector2i(3, 1)), "and its cell is dangerous")
+	snapshot.pineapples.clear()
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a landed pineapple rebuilds the map")
+
+
+func test_danger_map_rebuilds_for_bombs_on_water_and_drifting() -> void:
+	var brain := _brain()
+	var snapshot := BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.grid.set_flow(Vector2i(5, 5), Vector2i.RIGHT)
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snapshot.add_bomb(1, Vector2i(5, 5), 3, 2.0, 9, 0.0)
+	brain.update(snapshot, DT)
+	snapshot.bombs[0].time_left = 2.0 - DT
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "a bomb on water rebuilds the map every update")
+	var drifting := _brain()
+	snapshot = BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snapshot.add_bomb(1, Vector2i(5, 5), 3, 2.0, 9, 0.5)
+	drifting.update(snapshot, DT)
+	snapshot.bombs[0].time_left = 2.0 - DT
+	snapshot.bombs[0].drift_left = 0.5 - DT
+	drifting.update(snapshot, DT)
+	check(drifting._shift > 0.0, "a drift running on schedule keeps the map")
+	snapshot.bombs[0].time_left = 2.0 - 2.0 * DT
+	snapshot.bombs[0].drift_left = 0.5
+	drifting.update(snapshot, DT)
+	check(drifting._shift == 0.0, "a drift off its schedule rebuilds the map")

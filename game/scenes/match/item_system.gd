@@ -169,8 +169,21 @@ func advance_pineapples(delta: float) -> void:
 				# Sudden death closed the cell in flight: land as near the thrower as at the throw.
 				var direction := Vector2i(signi(landing.x - origin.x), signi(landing.y - origin.y))
 				landing = Items.pineapple_landing(_state.arena.grid, origin, direction)
+				if _state.arena.grid.is_solid(landing):
+					landing = _free_neighbour(landing)
+				if _state.arena.grid.is_solid(landing):
+					# Nowhere free to land: fizzle (clients already dropped it on their own timer).
+					continue
 			print("[Match] pineapple exploded owner=%d landing=%s" % [pineapple.owner_id, landing])
 			_match.bomb_system.host_explode([landing] as Array[Vector2i], {landing: pineapple.flame_range})
+
+
+func _free_neighbour(cell: Vector2i) -> Vector2i:
+	for step: Vector2i in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+		var next := cell + step
+		if ArenaGrid.is_inside(next) and not _state.arena.grid.is_solid(next):
+			return next
+	return cell
 
 
 func tick_timers(delta: float) -> void:
@@ -238,6 +251,7 @@ func apply_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vect
 	var late := clampf(_state.round_time - start_time, 0.0, Tuning.DART_MAX_CATCH_UP)
 	if late > 0.0 and not Net.is_host():
 		_fly_dart(dart, Items.DART_SPEED_PIXELS * late)
+		dart.reset_physics_interpolation()
 
 
 func apply_dart_ended(dart_id: int, end: Vector2, victim_id: int) -> void:

@@ -32,6 +32,7 @@ func setup(bomb_id: int, bomb_cell: Vector2i, bomb_owner: int, bomb_range: int) 
 
 func start_slide(direction: Vector2i, end: Vector2i) -> void:
 	position = ArenaGrid.cell_to_world(cell)
+	reset_physics_interpolation()
 	drifting = false
 	sliding = true
 	slide_direction = direction
@@ -41,6 +42,7 @@ func start_slide(direction: Vector2i, end: Vector2i) -> void:
 func stop_slide() -> void:
 	sliding = false
 	position = ArenaGrid.cell_to_world(cell)
+	reset_physics_interpolation()
 
 
 func is_moving() -> bool:

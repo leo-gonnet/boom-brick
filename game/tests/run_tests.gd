@@ -27,10 +27,11 @@ func _run_all() -> void:
 	var catcher := ErrorCatcher.new()
 	OS.add_logger(catcher)
 	for path: String in _find_suites():
+		catcher.errors.clear()
 		var script := load(path) as GDScript
-		if script == null or not script.can_instantiate():
+		if script == null or not script.can_instantiate() or not catcher.errors.is_empty():
 			failed += 1
-			print("FAIL %s: does not compile" % path.get_file())
+			print("FAIL %s: does not compile or load: %s" % [path.get_file(), "; ".join(PackedStringArray(catcher.errors))])
 			continue
 		for method: Dictionary in script.get_script_method_list():
 			var method_name: String = method["name"]
@@ -39,6 +40,8 @@ func _run_all() -> void:
 			var suite: TestCase = script.new()
 			catcher.errors.clear()
 			suite.call(method_name)
+			# Let deferred calls queued by the test run, so their errors are blamed on it.
+			await process_frame
 			for error: String in catcher.errors:
 				suite.failures.append("engine error: " + error)
 			var test_name := "%s.%s" % [script.resource_path.get_file().get_basename(), method_name]
@@ -48,6 +51,10 @@ func _run_all() -> void:
 			else:
 				failed += 1
 				print("FAIL %s: %s" % [test_name, "; ".join(PackedStringArray(suite.failures))])
+	await process_frame
+	if not catcher.errors.is_empty():
+		failed += 1
+		print("FAIL stray engine errors: %s" % "; ".join(PackedStringArray(catcher.errors)))
 	print("%d passed, %d failed" % [passed, failed])
 	OS.remove_logger(catcher)
 	quit(1 if failed > 0 else 0)

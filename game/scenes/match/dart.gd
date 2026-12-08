@@ -21,6 +21,7 @@ func setup(dart_id: int, shooter_id: int, from: Vector2, dart_direction: Vector2
 	texture = TEXTURE
 	rotation = Vector2(dart_direction).angle()
 	position = from
+	reset_physics_interpolation()
 
 
 ## Stops the dart at `end`: it quivers a moment where it struck, then fades.
@@ -29,6 +30,7 @@ func land(end: Vector2) -> void:
 		return
 	flying = false
 	position = end
+	reset_physics_interpolation()
 	var tween := create_tween()
 	tween.tween_property(self, "rotation", rotation + 0.25, STICK_TIME * 0.5).set_trans(Tween.TRANS_SINE)
 	tween.tween_property(self, "rotation", rotation, STICK_TIME * 0.5).set_trans(Tween.TRANS_SINE)

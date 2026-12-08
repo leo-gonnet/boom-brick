@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Godot 4.7.2
         run: |
-          curl -fsSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          curl -fsSL --retry 3 --retry-all-errors -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
           unzip -q godot.zip -d "$RUNNER_TEMP/godot"
           mkdir -p "$HOME/bin"
           ln -s "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" "$HOME/bin/godot"
