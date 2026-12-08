@@ -86,7 +86,7 @@ func _ready() -> void:
 	if Net.is_host():
 		# One seed drives the maps, drops and host bots: --seed=N replays a single player match exactly.
 		_state.rng.seed = int(DevFlags.get_value("seed", str(randi())))
-		print("[Match] seed=%d (replay a single player match with --seed=%d)" % [_state.rng.seed, _state.rng.seed])
+		print("[Match] seed=%d (single player: add --seed=%d to the same flags to replay)" % [_state.rng.seed, _state.rng.seed])
 		_target_score = maxi(1, int(DevFlags.get_value("target-score", str(Tuning.DEFAULT_TARGET_SCORE))))
 		_started_with_several = Net.players.size() > 1
 		_ready_peers[Net.HOST_ID] = true

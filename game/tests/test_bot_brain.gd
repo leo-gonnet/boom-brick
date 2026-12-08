@@ -650,6 +650,20 @@ func test_leaves_water_ahead_of_drifting_bomb() -> void:
 	check(not sim.wet_at_blast, "not on the water when the bomb blew")
 
 
+func test_rides_the_current_out_of_a_blast_without_stutter() -> void:
+	# A bomb on the bank: the bot lets the river carry it out of the blast,
+	# instead of walking back against the current every other frame.
+	var sim := _sim(_river_arena(), Vector2i(6, 3))
+	sim.add_bomb(Vector2i(6, 2), 2.5, 2, 2)
+	var backward := 0
+	for frame: int in 40:
+		sim.step(DT)
+		if sim._last_direction == Vector2i.LEFT:
+			backward += 1
+	check_eq(backward, 0, "never walked upstream")
+	check(sim.alive, "still alive")
+
+
 func test_bombs_banana_tree() -> void:
 	var grid := _open_arena()
 	grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.TREE)

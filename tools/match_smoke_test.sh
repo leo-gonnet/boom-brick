@@ -65,8 +65,9 @@ PEERS=(host)
 # With no clients the host plays alone: a multiplayer match needs 2 humans, so host solo.
 SOLO=()
 [[ "$CLIENTS" -gt 0 ]] || SOLO=(--solo)
-run_godot host --auto-host "${SOLO[@]}" --name=Hosty --auto-start=$((CLIENTS + 1)) --bot --fast-rounds "${SIM[@]}" \
-	--target-score="$TARGET" --give-item="$ITEM" --quit-after-results
+HOST_ARGS=(--auto-host "${SOLO[@]}" --name=Hosty --auto-start=$((CLIENTS + 1)) --bot --fast-rounds "${SIM[@]}"
+	--target-score="$TARGET" --give-item="$ITEM" --quit-after-results)
+run_godot host "${HOST_ARGS[@]}"
 check "host is hosting" host "[Net] hosting on port $PORT"
 for index in $(seq 1 "$CLIENTS"); do
 	# Clients stay open and the script closes them: when several clients quit at the same instant, the
@@ -130,7 +131,12 @@ else
 fi
 
 host_rounds="$(grep -o 'round [0-9]* over winner=-\?[0-9]* winners=\[[^]]*\]' "$LOGS/host.log")"
-echo "Seed: $(grep -o 'seed=[0-9]*' "$LOGS/host.log") (single player: replay with --seed)"
+seed="$(grep -oE '\[Match\] seed=[0-9]+' "$LOGS/host.log" | head -n 1 | grep -oE '[0-9]+$')"
+echo "Seed: $seed"
+# Every host flag changes the match: the replay needs all of them, not only the seed.
+if [[ "$CLIENTS" -eq 0 && -n "$seed" ]]; then
+	echo "Replay: godot --headless ${CLOCK[*]} --path game -- --port=$PORT ${HOST_ARGS[*]} --seed=$seed"
+fi
 echo "Rounds: $(grep -o 'round [0-9]* over winner=-\?[0-9]* .*' "$LOGS/host.log" | sed 's/scores=.*after/after/' | tr '\n' ';')"
 for peer in "${PEERS[@]:1}"; do
 	if [[ "$(grep -o 'round [0-9]* over winner=-\?[0-9]* winners=\[[^]]*\]' "$LOGS/$peer.log")" == "$host_rounds" ]]; then

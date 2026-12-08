@@ -1067,6 +1067,11 @@ func _follow_path(intent: Intent) -> void:
 		var target := ArenaGrid.cell_to_world(_path[0])
 		var offset := target - _snap.position
 		var passing := _path.size() >= 2 and absf(offset.x) < tolerance.x and absf(offset.y) < tolerance.y
+		# A last cell on water is reached on entry: the plan counts on the current
+		# carrying the bot on, so walking back to the centre only fights the drift.
+		var drifting := _path.size() == 1 and _path[0] == _cell and flow != Vector2i.ZERO
+		if drifting:
+			passing = true
 		if absf(offset.x) + absf(offset.y) < arrive or passing:
 			_path.pop_front()
 			_correcting = Vector2i.ZERO
