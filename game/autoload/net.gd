@@ -43,6 +43,8 @@ const AUTH_WAIT := "WAIT"
 const HELD_JOIN_TIMEOUT := 600.0
 const RECONNECT_WINDOW_MS := 120000
 const RECONNECT_RETRY := 2.0
+## A client that leaves keeps its old connection this long at most, until the host has seen _rpc_leaving.
+const LEAVE_LINGER_MS := 1000
 const AUTH_REFUSED_PREFIX := "REFUSED:"
 const MATCH_STARTED_REFUSAL := "A match is in progress. Try again when it ends."
 const MATCH_FULL_REFUSAL := "A match is in progress and every seat is taken."
@@ -89,6 +91,9 @@ var _held := false
 var _reconnect_until := 0
 var _app_paused_at := 0
 var _connect_timer: Timer
+## Clients: the connection of a leave, off the multiplayer API, polled until the host closes it.
+var _leaving_peer: ENetMultiplayerPeer
+var _leaving_until := 0
 var _slot_mode: Array[int] = [BotBrain.Level.NORMAL, BotBrain.Level.NORMAL,
 		BotBrain.Level.NORMAL, BotBrain.Level.NORMAL]
 
@@ -96,6 +101,7 @@ var _slot_mode: Array[int] = [BotBrain.Level.NORMAL, BotBrain.Level.NORMAL,
 func _ready() -> void:
 	# Keeps networking timers running while a match is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process(false)
 	_connect_timer = Timer.new()
 	_connect_timer.one_shot = true
 	_connect_timer.timeout.connect(_on_connect_timeout)
@@ -116,6 +122,18 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_announce_closing()
 	_close()
+	_end_linger()
+
+
+# Polls a left connection until the host closes it (it saw _rpc_leaving) or LEAVE_LINGER_MS passes.
+func _process(_delta: float) -> void:
+	if _leaving_peer == null:
+		set_process(false)
+		return
+	_leaving_peer.poll()
+	if _leaving_peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED \
+			or Time.get_ticks_msec() >= _leaving_until:
+		_end_linger()
 
 
 func _notification(what: int) -> void:
@@ -151,12 +169,15 @@ func on_app_resumed() -> void:
 	_app_paused_at = 0
 	_log("app resumed after %d ms" % paused_ms)
 	if _state == State.ONLINE and not solo:
+		# Read the acks that arrived while paused, still under AWAY_TIMEOUT_MS: ENet checks timeouts
+		# before it reads, so a packet sent before a long pause would look lost and drop the peer.
+		multiplayer.multiplayer_peer.poll()
 		if is_host():
 			for peer_id: int in multiplayer.get_peers():
 				_set_peer_timeout(peer_id, AWAY_TIMEOUT_MS if is_away(peer_id) else PEER_TIMEOUT_MS)
 			_rpc_host_away.rpc(false, paused_ms)
 		else:
-			_set_peer_timeout(HOST_ID)
+			_set_peer_timeout(HOST_ID, AWAY_TIMEOUT_MS if host_away else PEER_TIMEOUT_MS)
 			_rpc_set_away.rpc_id(HOST_ID, false)
 	app_resumed.emit(paused_ms)
 
@@ -245,8 +266,29 @@ func leave() -> void:
 	if not is_host() and _state == State.ONLINE:
 		_rpc_leaving.rpc_id(HOST_ID)
 		_flush()
+		_linger()
 	_close()
 	left.emit()
+
+
+# Closing at once would race _rpc_leaving: the host could see the disconnect first and keep the seat
+# as a drop. The connection leaves the multiplayer API (this phone is offline now) and waits for the
+# host to close it.
+func _linger() -> void:
+	_end_linger()
+	_leaving_peer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if _leaving_peer == null:
+		return
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	_leaving_until = Time.get_ticks_msec() + LEAVE_LINGER_MS
+	set_process(true)
+
+
+func _end_linger() -> void:
+	if _leaving_peer != null:
+		_leaving_peer.close()
+		_leaving_peer = null
+	set_process(false)
 
 
 func is_online() -> bool:
@@ -310,6 +352,9 @@ func is_away(peer_id: int) -> bool:
 func admit_held() -> void:
 	if not is_host():
 		return
+	if _replace_seated_bots():
+		_broadcast_players()
+		players_changed.emit()
 	var scene_multiplayer := _scene_multiplayer()
 	for peer_id: int in _pending_joins:
 		if bool(_pending_joins[peer_id].get("held", false)):
@@ -536,6 +581,8 @@ func _rpc_leaving() -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if is_host() and players.has(sender) and not is_bot(sender):
 		players[sender]["leaving"] = true
+		# The leaving phone waits for this before it closes (see _linger).
+		multiplayer.multiplayer_peer.disconnect_peer(sender)
 
 
 ## Sent by a host that leaves on purpose, so its clients do not try to reconnect.
@@ -580,6 +627,8 @@ func _on_auth_data(peer_id: int, data: PackedByteArray) -> void:
 		_scene_multiplayer().complete_auth(peer_id)
 	elif text == AUTH_WAIT:
 		_connect_timer.stop()
+		# A held join may wait a whole round, and the host may be away meanwhile.
+		_set_peer_timeout(HOST_ID, AWAY_TIMEOUT_MS)
 		_reconnect_until = 0
 		_held = true
 		_log("waiting for the next round")
@@ -624,9 +673,13 @@ func _check_join_request(peer_id: int, text: String) -> void:
 func _hold_join(peer_id: int, player_name: String, token: String) -> void:
 	var scene_multiplayer := _scene_multiplayer()
 	var seat := Seats.seat_for_token(players, _tokens, token, HOST_ID)
-	for other: Dictionary in _pending_joins.values():
-		if int(other["seat"]) == seat:
-			seat = 0
+	if seat != 0:
+		# The same phone (same token) trying again: the newest attempt gets the seat.
+		for other_id: int in _pending_joins.keys():
+			if int(_pending_joins[other_id]["seat"]) == seat:
+				_log("peer %d replaces the pending join %d for seat %d" % [peer_id, other_id, seat])
+				_pending_joins.erase(other_id)
+				scene_multiplayer.disconnect_peer(other_id)
 	if seat == 0:
 		var newcomers := 0
 		for other: Dictionary in _pending_joins.values():
@@ -644,6 +697,8 @@ func _hold_join(peer_id: int, player_name: String, token: String) -> void:
 		scene_multiplayer.disconnect_peer(seat)
 		_on_peer_disconnected(seat)
 	_pending_joins[peer_id] = {"name": player_name, "token": token, "seat": seat, "held": true, "late": true}
+	# Held for the rest of the round, maybe longer if the host is away: wait like for an away phone.
+	_set_peer_timeout(peer_id, AWAY_TIMEOUT_MS)
 	_log("holding peer %d '%s' for %s" % [peer_id, player_name,
 			"seat %d" % seat if seat != 0 else "a free seat"])
 	if admit_now:
@@ -670,7 +725,8 @@ func _on_peer_authentication_failed(peer_id: int) -> void:
 	if _pending_joins.erase(peer_id):
 		players_changed.emit()
 	if not multiplayer.is_server():
-		_fail("The host did not answer.")
+		# Deferred: closing the peer inside SceneMultiplayer's own signal crashes the engine.
+		_fail.call_deferred("The host did not answer.")
 
 
 func _on_peer_connected(peer_id: int) -> void:
@@ -698,7 +754,10 @@ func _on_peer_connected(peer_id: int) -> void:
 	players[peer_id] = {"name": player_name, "color": slot, "is_bot": false}
 	_tokens[peer_id] = str(join["token"])
 	_log("player %d '%s' joined%s" % [peer_id, player_name, " during the match" if match_running else ""])
-	_sync_bots()
+	if not match_running:
+		_sync_bots()
+	elif admit_now:
+		_replace_seated_bots()
 	_broadcast_players()
 	player_joined.emit(peer_id)
 	players_changed.emit()
@@ -858,6 +917,23 @@ func _first_free_slot() -> int:
 		if occupant == 0 or is_bot(occupant):
 			return slot
 	return 0
+
+
+# During a match: a newcomer took a bot's slot; the bot goes, but only at a round break (admit_now),
+# never from a live round. Slots freed by a Leave stay empty until the match ends.
+func _replace_seated_bots() -> bool:
+	var replaced := false
+	for peer_id: int in players.keys():
+		if not is_bot(peer_id):
+			continue
+		for other: int in players:
+			if other != peer_id and not is_bot(other) and get_color_index(other) == get_color_index(peer_id):
+				_log("bot '%s' makes way for '%s'" % [get_player_name(peer_id), get_player_name(other)])
+				players.erase(peer_id)
+				player_left.emit(peer_id)
+				replaced = true
+				break
+	return replaced
 
 
 func _sync_bots() -> void:

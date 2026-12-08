@@ -76,7 +76,8 @@ func _make_game_button(game: Dictionary) -> Button:
 func _blocked_reason(game: Dictionary) -> String:
 	if str(game["version"]) != Net.game_version:
 		return "different version (host %s, you %s)" % [str(game["version"]), Net.game_version]
-	if int(game["players"]) >= int(game["max_players"]):
+	# During a match the count includes dropped seats, whose phones may come back: the host decides.
+	if not bool(game["in_match"]) and int(game["players"]) >= int(game["max_players"]):
 		return "the game is full"
 	return ""
 
