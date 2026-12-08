@@ -363,6 +363,99 @@ func test_danger_map_chain_and_flames() -> void:
 	check(not danger.has(Vector2i(1, 5)), "cell out of reach is safe")
 
 
+func test_danger_map_blind_to_chain() -> void:
+	var first := BotBrain.BombInfo.new()
+	first.cell = Vector2i(1, 1)
+	first.flame_range = 2
+	first.time_left = 1.0
+	var second := BotBrain.BombInfo.new()
+	second.cell = Vector2i(3, 1)
+	second.flame_range = 2
+	second.time_left = 3.0
+	second.chains = false
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {first.cell: first, second.cell: second}
+	var danger := BotBrain.danger_map(_open_arena(), bombs, {})
+	check_near(danger[Vector2i(5, 1)][0].x, 3.0, "the unseen chain: second bomb at its own time")
+	check_near(danger[Vector2i(2, 1)][0].x, 1.0, "first blast still seen")
+
+
+# What `level` believes about one bomb (3 s left), for 40 seeds.
+func _seen_bombs(level: BotBrain.Level, owner: int, bomb_range := 3) -> Array[BotBrain.BombInfo]:
+	var seen: Array[BotBrain.BombInfo] = []
+	for seed_value: int in 40:
+		var brain := BotBrain.new(level)
+		brain.set_seed(seed_value)
+		brain.reaction_min = 0.0
+		brain.reaction_max = 0.0
+		brain._profile.late_chance = 0.0
+		brain._profile.late_max_chance = 0.0
+		var snap := BotBrain.Snapshot.new()
+		snap.grid = _open_arena()
+		snap.me_id = ME
+		snap.position = ArenaGrid.cell_to_world(Vector2i(1, 5))
+		snap.add_bomb(1, Vector2i(5, 5), bomb_range, 3.0, owner)
+		brain.update(snap, DT)
+		seen.append(brain._bombs[Vector2i(5, 5)])
+	return seen
+
+
+func test_bots_misread_enemy_bombs_by_level() -> void:
+	var limits := {BotBrain.Level.EASY: [-0.2, 0.8], BotBrain.Level.NORMAL: [-0.1, 0.3]}
+	for level: BotBrain.Level in limits:
+		var late := 0
+		var short := 0
+		var blind := 0
+		for bomb: BotBrain.BombInfo in _seen_bombs(level, 99):
+			var error := bomb.time_left - 3.0
+			check(error >= limits[level][0] - 0.001 and error <= limits[level][1] + 0.001,
+					"level %d: fuse error %.2f in range" % [level, error])
+			late += 1 if error > 0.05 else 0
+			short += 1 if bomb.flame_range == 2 else 0
+			blind += 0 if bomb.chains else 1
+		check(late >= 10, "level %d: often thinks it has more time (%d of 40)" % [level, late])
+		check(short >= 1, "level %d: sometimes reads a shorter range (%d of 40)" % [level, short])
+		check(blind >= 10, "level %d: misses chain reactions (%d of 40)" % [level, blind])
+	for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.HARD, 99):
+		check_near(bomb.time_left, 3.0, "Hard: exact fuse")
+		check_eq(bomb.flame_range, 3, "Hard: exact range")
+		check(bomb.chains, "Hard: sees chains")
+
+
+func test_range_misread_grows_with_range() -> void:
+	for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.EASY, 99, 1):
+		check_eq(bomb.flame_range, 1, "a 1-cell blast is always read right")
+	var short := [0, 0]
+	for index: int in 2:
+		for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.EASY, 99, [2, 5][index]):
+			short[index] += 1 if bomb.flame_range < [2, 5][index] else 0
+	check(short[1] > short[0], "range 5 misread more often than range 2 (%d vs %d of 40)" % [short[1], short[0]])
+
+
+func test_own_bombs_read_right_except_easy_fuse() -> void:
+	for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.NORMAL, ME):
+		check_near(bomb.time_left, 3.0, "Normal: exact own fuse")
+		check_eq(bomb.flame_range, 3, "Normal: exact own range")
+	for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.EASY, ME):
+		check(bomb.time_left >= 3.0 and bomb.time_left <= 3.301, "Easy: own fuse at most 0.3 s off")
+		check_eq(bomb.flame_range, 3, "Easy: exact own range")
+
+
+func test_bad_escape_still_safe() -> void:
+	for seed_value: int in 8:
+		var sim := _sim(_open_arena(), Vector2i(5, 5))
+		sim.brain = BotBrain.new(BotBrain.Level.EASY)
+		sim.brain.set_seed(seed_value)
+		sim.brain._profile.bad_escape_chance = 1.0
+		sim.brain._profile.fuse_error_min = 0.0
+		sim.brain._profile.fuse_error_max = 0.0
+		sim.brain._profile.late_chance = 0.0
+		sim.brain._profile.late_max_chance = 0.0
+		sim.capacity = 0
+		sim.add_bomb(Vector2i(5, 5), 2.0, 99)
+		sim.run(3.0)
+		check(sim.alive, "seed %d: the worse escape cell is still safe" % seed_value)
+
+
 func test_danger_map_flames_run_past_exploded_bombs() -> void:
 	var small := BotBrain.BombInfo.new()
 	small.cell = Vector2i(5, 1)
@@ -912,6 +1005,15 @@ func test_throws_pineapple_at_enemy() -> void:
 	check(sim.enemy_hits >= 1, "the blast reached the enemy")
 	check_eq(sim.self_blasts, 0, "not in its own blast")
 	check(sim.alive, "still alive")
+
+
+func test_easy_never_throws_pineapple_at_enemy() -> void:
+	for seed_value: int in 6:
+		var sim := _pineapple_sim(_open_arena(), Vector2i(1, 1), BotBrain.Level.EASY, seed_value)
+		sim.refill = true
+		sim.add_enemy(Vector2i(4, 1))
+		sim.run(15.0)
+		check_eq(sim.enemy_hits, 0, "seed %d: no pineapple blast on the enemy" % seed_value)
 
 
 func test_throws_pineapple_to_break_bricks() -> void:

@@ -1,7 +1,8 @@
 class_name BotDanger
 extends RefCounted
 ## Where and when it will burn: bombs (with chains, drift, mines) and flames become, per cell,
-## a list of (start, end) windows in seconds from now.
+## a list of (start, end) windows in seconds from now. A bomb with `chains` false is not seen
+## going off early in another bomb's blast.
 
 const CLOSING_HORIZON := 2.0
 
@@ -74,6 +75,8 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BotBrain.Bom
 		var ranges: Dictionary[Vector2i, int] = {}
 		var keys: Dictionary[Vector2i, Vector2i] = {}
 		for key: Vector2i in blow_at:
+			if key != first and not bombs[key].chains:
+				continue  # Not seen as set off early: it blows at its own time.
 			var at := _route_cell(routes, key, start)
 			if key == first or not ranges.has(at):
 				ranges[at] = bombs[key].flame_range

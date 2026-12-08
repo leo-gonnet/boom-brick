@@ -90,3 +90,16 @@ func test_push_out_from_inside_never_into_a_wall() -> void:
 	var walled := func(_cell: Vector2i) -> bool: return true
 	var stuck := ArenaGrid.cell_to_world(block)
 	check_eq(SuddenDeath.push_out(stuck, block, walled), stuck, "no free side: left in place")
+
+
+func test_showdown_speeds_up_evenly() -> void:
+	check_near(SuddenDeath.showdown_speed(0.0), 1.0, "starts at normal speed")
+	check_near(SuddenDeath.showdown_speed(Tuning.SHOWDOWN_RAMP / 2.0), (1.0 + Tuning.SHOWDOWN_SPEED) / 2.0, "halfway")
+	check_near(SuddenDeath.showdown_speed(Tuning.SHOWDOWN_RAMP * 3.0), Tuning.SHOWDOWN_SPEED, "then full speed")
+	check_near(SuddenDeath.showdown_time(0.0), 0.0, "no game time yet")
+	# The clock is the sum of the speed: small steps add up to the same time.
+	var summed := 0.0
+	var step := 0.001
+	for index: int in int(Tuning.SHOWDOWN_RAMP * 2.0 / step):
+		summed += SuddenDeath.showdown_speed((index + 0.5) * step) * step
+	check_near(SuddenDeath.showdown_time(Tuning.SHOWDOWN_RAMP * 2.0), summed, "clock matches the speed")

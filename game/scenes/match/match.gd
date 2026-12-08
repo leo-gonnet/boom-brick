@@ -54,6 +54,14 @@ var _frozen_since := 0
 var _end_timer := 0.0
 var _started_with_several := false
 var _hurried := false
+## Showdown: no human alive, the bots fight it out in sudden death at Tuning.SHOWDOWN_SPEED.
+var _showdown := false
+var _showdown_at := 0.0
+## Wall clock (ms) when the showdown started, aligned to the host's; `_showdown_real` counts the
+## same real seconds in physics steps for --sim-clock.
+var _showdown_ms := 0.0
+var _showdown_real := 0.0
+var _base_time_scale := Engine.time_scale
 var _last_tick := 0
 var _profiling := DevFlags.has("profile")
 var _frame_us := PackedInt64Array()
@@ -136,6 +144,7 @@ func _physics_process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	get_tree().paused = false
+	_end_showdown()
 	Net.admit_now = false
 	if _profiling and not _frame_us.is_empty():
 		_frame_us.sort()
@@ -158,6 +167,8 @@ func _tick(delta: float) -> void:
 	pilot_controller.control_local(delta)
 	if _state.is_live():
 		_sim_time += delta
+		if _showdown:
+			_showdown_real += delta / Engine.time_scale
 		_sync_round_clock()
 		_advance_sudden_death()
 		if Net.is_host():
@@ -405,6 +416,7 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 		match_over: bool) -> void:
 	if round_number != _state.round_number:
 		return
+	_end_showdown()
 	_state.phase = Phase.ROUND_OVER
 	_match_over = match_over
 	_hud.set_controls_active(false)
@@ -533,6 +545,13 @@ func _host_go() -> void:
 
 # Wall clock, aligned to the host's: lost frames (a stall, the app paused) do not shift the closing.
 func _sync_round_clock() -> void:
+	if _showdown:
+		# The game speeds up step by step: the clock follows the same curve on every phone.
+		var elapsed := _showdown_elapsed()
+		Engine.time_scale = _base_time_scale * SuddenDeath.showdown_speed(elapsed)
+		if not _sim_clock:
+			_state.round_time = _showdown_at + _base_time_scale * SuddenDeath.showdown_time(elapsed)
+			return
 	if _sim_clock:
 		_state.round_time = _sim_time
 		return
@@ -652,9 +671,61 @@ func _host_check_round_end() -> void:
 	var ids: Array[int] = []
 	ids.assign(_state.players.keys())
 	var humans := Seats.active_humans(Net.players, ids)
-	if Scoring.round_over(_state.alive_ids(), humans, _state.round_player_count):
+	if Scoring.round_over(_state.alive_ids(), _state.round_player_count):
 		_state.phase = Phase.ENDING
 		_end_timer = Tuning.END_DELAY * _pace
+		return
+	var showdown := Scoring.showdown(_state.alive_ids(), humans, _state.round_player_count)
+	if showdown != _showdown:
+		_sync_round_clock()
+		_rpc_showdown.rpc(_state.round_number, showdown, _state.round_time, Time.get_ticks_msec())
+
+
+## Host -> all: the showdown starts (no human alive, 2+ players left) or stops (an away player
+## is back in control) at `round_time`, which is `host_ms` on the host's clock.
+@rpc("authority", "call_local", "reliable")
+func _rpc_showdown(round_number: int, on: bool, round_time: float, host_ms: int) -> void:
+	if round_number != _state.round_number or _state.phase != Phase.PLAYING or on == _showdown \
+			or not is_finite(round_time):
+		return
+	var now := float(Time.get_ticks_msec())
+	var host: Player = _state.players.get(Net.HOST_ID)
+	# When the switch happened on this phone's clock (received a bit late at most).
+	var switch_ms := float(host_ms) if Net.is_host() else now
+	if not Net.is_host() and host != null and host.clock_offset() != INF:
+		switch_ms = minf(now, host_ms + host.clock_offset())
+	if on:
+		if round_time < _state.sudden_death_at:
+			_state.sudden_death_at = maxf(round_time, 0.0)
+			_closing.reset(_state.sudden_death_at)
+		_showdown_at = round_time
+		_showdown_ms = switch_ms
+		_showdown_real = (now - switch_ms) / 1000.0
+		_hurried = true
+		_hud.show_big_text("SHOWDOWN!", 110, 0.6, true)
+		Audio.play("hurry_up", 0.0)
+		Audio.set_music_speed(HURRY_MUSIC_SPEED)
+	else:
+		# Back to normal speed: the round clock goes on from the same time.
+		_go_ms = switch_ms - round_time * 1000.0 / _base_time_scale
+		_host_go_ms = host_ms - round_time * 1000.0 / _base_time_scale
+	_showdown = on
+	Engine.time_scale = _base_time_scale
+	_sync_round_clock()
+	print("[Match] showdown %s at %.0f s" % ["on" if on else "off", round_time])
+
+
+# Real seconds since the showdown started.
+func _showdown_elapsed() -> float:
+	if _sim_clock:
+		return _showdown_real
+	return (Time.get_ticks_msec() - _showdown_ms) / 1000.0
+
+
+func _end_showdown() -> void:
+	if _showdown:
+		_showdown = false
+		Engine.time_scale = _base_time_scale
 
 
 func _host_finish_round() -> void:
@@ -993,6 +1064,7 @@ func _unfreeze(shift_ms: int = -1) -> void:
 func _shift_round_clock(paused_ms: int) -> void:
 	_go_ms += paused_ms
 	_host_go_ms += paused_ms
+	_showdown_ms += paused_ms
 
 
 func _clear_round() -> void:
@@ -1003,6 +1075,7 @@ func _clear_round() -> void:
 	_state.clear_round()
 	bot_driver.clear()
 	pilot_controller.clear()
+	_end_showdown()
 	_hurried = false
 	_last_tick = 0
 

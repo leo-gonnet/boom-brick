@@ -32,6 +32,18 @@ static func land_time(index: int, start: float) -> float:
 	return start + Tuning.CLOSE_WARNING + index * Tuning.CLOSE_INTERVAL
 
 
+## Showdown game speed (1 = normal) after `elapsed` real seconds.
+static func showdown_speed(elapsed: float) -> float:
+	return lerpf(1.0, Tuning.SHOWDOWN_SPEED, clampf(elapsed / Tuning.SHOWDOWN_RAMP, 0.0, 1.0))
+
+
+## Game seconds played after `elapsed` real seconds of showdown (the area under showdown_speed).
+static func showdown_time(elapsed: float) -> float:
+	var ramp := clampf(elapsed, 0.0, Tuning.SHOWDOWN_RAMP)
+	var during := ramp + (Tuning.SHOWDOWN_SPEED - 1.0) * ramp * ramp / (2.0 * Tuning.SHOWDOWN_RAMP)
+	return during + Tuning.SHOWDOWN_SPEED * maxf(elapsed - Tuning.SHOWDOWN_RAMP, 0.0)
+
+
 static func landed_by(time: float, start: float, total: int) -> int:
 	if time < land_time(0, start):
 		return 0

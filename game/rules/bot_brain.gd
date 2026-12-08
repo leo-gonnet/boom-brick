@@ -17,6 +17,7 @@ const MIN_UPSTREAM_SPEED := 0.25
 const MINE_ZONE_PENALTY := 1.0
 const CLOSING_HORIZON := BotDanger.CLOSING_HORIZON
 const SHELTER_SLACK := 1.5
+const BAD_ESCAPE_SLACK := 1.0
 const CUT_OFF_TIME := 3.0
 const CLOSING_SOON := 6.0
 const MAX_WAIT := 1.5
@@ -37,6 +38,16 @@ class BombInfo:
 	var time_left := 0.0
 	var owner_id := 0
 	var drift_left := -1.0
+	## False: the bot does not see this bomb set off early by another blast.
+	var chains := true
+
+
+# How a bot misjudges one bomb, rolled once when it notices it. `seen` is what it believes.
+class Misread:
+	extends RefCounted
+	var fuse_error := 0.0
+	var short_range := false
+	var seen := BombInfo.new()
 
 
 class MineInfo:
@@ -144,6 +155,7 @@ var _heading := NO_CELL
 var _progress_cell := NO_CELL
 var _progress_best := INF
 var _noticed: Dictionary[int, float] = {}
+var _misread: Dictionary[int, Misread] = {}
 var _pending_cell := NO_CELL
 var _pending_time := 0.0
 var _pending_range := 0
@@ -335,15 +347,18 @@ func _perceive(delta: float) -> void:
 			else:
 				_pending_cell = NO_CELL
 			_noticed[bomb.id] = delay
+			if mistakes:
+				_roll_misread(bomb)
 		else:
 			_noticed[bomb.id] -= delta
 		if _noticed[bomb.id] <= 0.0:
-			_bombs[bomb.cell] = bomb
+			_bombs[bomb.cell] = _as_seen(bomb)
 		if bomb.cell == _pending_cell:
 			_pending_cell = NO_CELL
 	for id: int in _noticed.keys():
 		if not alive_ids.has(id):
 			_noticed.erase(id)
+			_misread.erase(id)
 	if _pending_cell != NO_CELL and not _bombs.has(_pending_cell):
 		var pending := BombInfo.new()
 		pending.cell = _pending_cell
@@ -352,6 +367,35 @@ func _perceive(delta: float) -> void:
 		pending.owner_id = _snap.me_id
 		_bombs[_pending_cell] = pending
 		_solid_bombs[_pending_cell] = true
+
+
+func _roll_misread(bomb: BombInfo) -> void:
+	var misread := Misread.new()
+	var mine := bomb.owner_id == _snap.me_id
+	if mine:
+		misread.fuse_error = _rng.randf_range(0.0, _profile.own_fuse_error_max)
+	else:
+		misread.fuse_error = _rng.randf_range(_profile.fuse_error_min, _profile.fuse_error_max)
+		var short_chance := minf(_profile.short_range_per_cell * (bomb.flame_range - 1), _profile.short_range_max)
+		misread.short_range = _rng.randf() < short_chance
+	misread.seen.chains = _rng.randf() >= _profile.chain_blind_chance
+	if misread.fuse_error != 0.0 or misread.short_range or not misread.seen.chains:
+		_misread[bomb.id] = misread
+
+
+# The bomb as this bot believes it is (the snapshot's own object when it reads it right).
+func _as_seen(bomb: BombInfo) -> BombInfo:
+	var misread: Misread = _misread.get(bomb.id)
+	if misread == null:
+		return bomb
+	var seen := misread.seen
+	seen.id = bomb.id
+	seen.cell = bomb.cell
+	seen.flame_range = bomb.flame_range - (1 if misread.short_range else 0)
+	seen.time_left = maxf(bomb.time_left + misread.fuse_error, 0.0)
+	seen.owner_id = bomb.owner_id
+	seen.drift_left = bomb.drift_left
+	return seen
 
 
 func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
@@ -379,6 +423,7 @@ func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 			wider.time_left = old.time_left
 			wider.owner_id = old.owner_id
 			wider.drift_left = old.drift_left
+			wider.chains = old.chains
 			result[pineapple.cell] = wider
 	return result
 
@@ -672,6 +717,8 @@ func _plan_escape() -> void:
 		reach = _search(true)
 		best = _best_stay(reach)
 		_margin = _profile.safety_margin
+	if best != NO_CELL and mistakes and _rng.randf() < _profile.bad_escape_chance:
+		best = _near_stay(reach, best)
 	var parents := reach.parents
 	if best == NO_CELL:
 		# No sure escape: run to the cell that burns last (or keep still).
@@ -700,6 +747,16 @@ func _best_stay(reach: Reach) -> Vector2i:
 			best = cell
 			best_cost = cost
 	return best
+
+
+# A worse escape: any cell it can stay on, reached at most BAD_ESCAPE_SLACK later than `best`.
+func _near_stay(reach: Reach, best: Vector2i) -> Vector2i:
+	var latest := reach.enters[best] + BAD_ESCAPE_SLACK
+	var cells: Array[Vector2i] = []
+	for cell: Vector2i in reach.parents:
+		if reach.enters[cell] <= latest and _can_stay(cell, reach.enters[cell]):
+			cells.append(cell)
+	return cells[_rng.randi_range(0, cells.size() - 1)] if not cells.is_empty() else best
 
 
 func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:

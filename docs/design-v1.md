@@ -20,7 +20,8 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Rocks | 20 (Jungle), 14 (River) |
 | Banana trees | 0-2; indestructible; flame or hammer on a ripe tree pops a random power-up on a free neighbour, then it regrows in 6 s (bananas grow green to yellow, ripe ones sway and shine) |
 | Power-up drop | 30 % per brick |
-| Round | Ends at <= 1 alive or when no human who plays is alive (an away player's autopilot counts like a bot); each survivor +1; all dead = draw |
+| Round | Ends at <= 1 alive; the survivor +1; all dead = draw |
+| Showdown | No human who plays is alive (an away player's autopilot counts like a bot) and 2+ players left: "SHOWDOWN!", sudden death starts at once (if not yet) and the game speeds up evenly from 1x to 3x over 4 real seconds (`Tuning.SHOWDOWN_SPEED`, `SHOWDOWN_RAMP`), then stays at 3x until the round ends. Normal speed again at once if an away player is back in control (a paused phone resumed) |
 | Round timer | 1:30 from "Go" (HUD top centre, red and pulsing in the last 10 s); then "HURRY UP!" and sudden death |
 | Sudden death | Stone blocks fill every playable cell in a clockwise spiral from the top-left corner inward, 1 every 0.3 s (~30 s); each cell warns 0.75 s before (growing, blinking shadow) |
 | Match | First to 3 points, alone in the lead (a tie plays another round) |
@@ -57,7 +58,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Mine: hidden, owner-only view; arms when owner leaves cell; any player's centre or a flame sets it off.
 - Hammer: wind-up 0.6 s, smashes the front cell (brick, rock; kills a player there). A ripe tree drops its item but stays. A bomb or buried mine in the cell explodes at once (also a sliding bomb).
 - Pineapple: owner sees a dotted arc and a target on the landing cell. Lands 3 cells ahead, over everything; a solid or outside cell moves it back toward the thrower (own cell if none; water is fine). Throw pose 0.25 s (no bomb or item meanwhile), flight 0.45 s, then a normal explosion with the thrower's flame range at throw time; not counted in bomb capacity. Still explodes if the thrower dies; cancelled at round end. A landing cell closed by sudden death during the flight is resolved again the same way.
-- Bots use all items; every bot treats a flying pineapple's blast as danger.
+- Bots use all items (Easy never throws a pineapple whose blast would reach a player); every bot treats a flying pineapple's blast as danger.
 - Bots may wait up to 1.5 s on a safe cell for a flame ahead to burn out.
 - Sudden death: bots treat cells closing within 2 s as deadly, cross later ones only before they close, dig toward the centre and shelter in the cells that close last.
 
@@ -66,6 +67,17 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Single player: you and up to 3 bots. Multiplayer: Start needs at least 2 humans; bots fill the free slots.
 - Lobby host cycles a slot: Easy, Normal, Hard, none. A slot set to none stays none after a human leaves it.
 - Run on the host (`rules/bot_brain.gd`); positions streamed to clients at 30 Hz.
+- Bots see what a player sees. Levels differ in reaction, aggression and judgement (`rules/bot_profile.gd`).
+- Misjudged bombs (Easy, Normal), rolled once per bomb, like a player's guesses:
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | Enemy fuse error | -0.2 to +0.8 s | -0.1 to +0.3 s | exact |
+  | Own fuse error | 0 to +0.3 s | exact | exact |
+  | Enemy range read 1 cell short, per cell past the first (1-cell blast: never) | 10 %, max 40 % | 4 %, max 15 % | never |
+  | Misses a chain reaction | always | 50 % | never |
+  | Runs to a worse safe cell (up to 1 s farther) | 25 % | never | never |
+  | Highest hunt chance | 15 % | 80 % | 90 % |
 - Autopilot: an away player's seat (app paused, or dropped) is played by a host bot at Easy (`Tuning.AUTOPILOT_LEVEL`): not a free kill, and going away never helps. Its points count for the player. The name shows `(away)` in grey.
 
 ## Controls
@@ -106,7 +118,7 @@ Menu gear -> Settings: music and sound volume, touch controls on/off, vibration 
 
 RPCs, host to all (`call_local`, reliable):
 - `Net`: `_rpc_start_match`, `_rpc_end_match`; remote only: `_rpc_sync_players`, `_rpc_host_away` (away, paused ms), `_rpc_host_closing`, `_rpc_refused`
-- Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`, `_rpc_hold` (round, holding, by; sent only to peers whose match screen is ready); remote only: `_rpc_handover` (one client), `_rpc_sync_scores` (after a seat changes peer id), `_rpc_round_break` (to a phone that joins during the round break: scores, hold state, time left)
+- Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`, `_rpc_showdown` (round, on, round time, host clock ms at the switch; every peer follows the same speed curve from there), `_rpc_hold` (round, holding, by; sent only to peers whose match screen is ready); remote only: `_rpc_handover` (one client), `_rpc_sync_scores` (after a seat changes peer id), `_rpc_round_break` (to a phone that joins during the round break: scores, hold state, time left)
 - Bombs: `_rpc_bomb_placed`, `_rpc_bomb_pushed`, `_rpc_bomb_drift`, `_rpc_explosion`; `_rpc_bomb_stopped` (remote only)
 - World: `_rpc_power_up_drift`, `_rpc_tree_regrown`, `_rpc_power_up_taken`
 - Items: `_rpc_item_used`, `_rpc_dart_shot` (shooter, from, direction, start time: a late peer skips up to 0.3 s of flight), `_rpc_dart_ended`, `_rpc_hammer_smash`, `_rpc_pineapple_thrown` (thrower, from, landing, range, start time); `_rpc_mine_buried` (remote only, owner)

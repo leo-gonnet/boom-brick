@@ -2,9 +2,17 @@ class_name Scoring
 extends RefCounted
 
 
-static func round_over(alive_ids: Array[int], human_ids: Array[int], player_count: int) -> bool:
-	if alive_ids.size() <= (1 if player_count > 1 else 0):
-		return true
+## The round ends at one survivor (none when playing alone). Bots alone do not end it: they
+## fight it out in the showdown.
+static func round_over(alive_ids: Array[int], player_count: int) -> bool:
+	return alive_ids.size() <= (1 if player_count > 1 else 0)
+
+
+## Showdown: no human who plays is alive (an away player's autopilot counts like a bot), but the
+## round goes on.
+static func showdown(alive_ids: Array[int], human_ids: Array[int], player_count: int) -> bool:
+	if player_count < 2 or round_over(alive_ids, player_count):
+		return false
 	for peer_id: int in alive_ids:
 		if human_ids.has(peer_id):
 			return false

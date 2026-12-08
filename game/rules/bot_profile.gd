@@ -52,6 +52,21 @@ var quick_items := false
 var mine_reach := 8
 var careful_mines := true
 var random_throw_chance := 0.0
+## Pineapples aimed at players (false: only at bricks and trees, never landing on a player).
+var pineapple_hunts := true
+## Misjudged bombs, rolled once per bomb (only with BotBrain.mistakes): the fuse error is
+## added to an enemy bomb's time left (positive: thinks it has more time).
+var fuse_error_min := -0.1
+var fuse_error_max := 0.3
+var own_fuse_error_max := 0.0
+## Chance to think an enemy bomb reaches 1 cell less than it does: per cell of range past
+## the first (a 1-cell blast is always read right), up to the max.
+var short_range_per_cell := 0.04
+var short_range_max := 0.15
+## Chance not to see that a bomb is set off early by another blast.
+var chain_blind_chance := 0.5
+## Chance to run to any safe cell nearly as close as the best one.
+var bad_escape_chance := 0.0
 
 
 static func for_level(level: BotBrain.Level) -> BotProfile:
@@ -71,7 +86,6 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.hunt_reach = 5
 			profile.hunt_chance = 0.05
 			profile.hunt_growth = 0.004
-			profile.hunt_max = 0.4
 			profile.tree_value = 1.0
 			profile.water_penalty = 0.0
 			profile.risky_bomb_chance = 0.15
@@ -83,6 +97,15 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.mine_reach = 3
 			profile.careful_mines = false
 			profile.random_throw_chance = 0.15
+			profile.hunt_max = 0.15
+			profile.pineapple_hunts = false
+			profile.fuse_error_min = -0.2
+			profile.fuse_error_max = 0.8
+			profile.own_fuse_error_max = 0.3
+			profile.short_range_per_cell = 0.1
+			profile.short_range_max = 0.4
+			profile.chain_blind_chance = 1.0
+			profile.bad_escape_chance = 0.25
 		BotBrain.Level.HARD:
 			profile.safety_margin = 0.25
 			profile.reaction_min = 0.05
@@ -109,4 +132,9 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.hammer_hunt = true
 			profile.quick_items = true
 			profile.mine_reach = 12
+			profile.fuse_error_min = 0.0
+			profile.fuse_error_max = 0.0
+			profile.short_range_per_cell = 0.0
+			profile.short_range_max = 0.0
+			profile.chain_blind_chance = 0.0
 	return profile

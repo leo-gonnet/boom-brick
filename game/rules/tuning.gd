@@ -55,6 +55,10 @@ const FAST_ROUND_TIME := 20.0
 const TIMER_ALERT := 10.0
 const CLOSE_INTERVAL := 0.3
 const CLOSE_WARNING := 0.75
+## Showdown (no human alive, 2+ players left): sudden death starts at once and the game speeds up
+## evenly from 1x to SHOWDOWN_SPEED over SHOWDOWN_RAMP real seconds.
+const SHOWDOWN_SPEED := 3.0
+const SHOWDOWN_RAMP := 4.0
 
 # Match flow
 const DEFAULT_TARGET_SCORE := 3

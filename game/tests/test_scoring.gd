@@ -2,19 +2,23 @@ extends "res://tests/test_case.gd"
 
 
 func test_round_ends_with_one_survivor() -> void:
-	check(Scoring.round_over([2], [1, 2], 4), "one alive")
-	check(Scoring.round_over([], [1], 4), "nobody alive")
-	check(not Scoring.round_over([1, -2], [1], 4), "a human still plays")
+	check(Scoring.round_over([2], 4), "one alive")
+	check(Scoring.round_over([], 4), "nobody alive")
+	check(not Scoring.round_over([1, -2], 4), "two alive")
 
 
-func test_round_ends_when_only_bots_are_left() -> void:
-	check(Scoring.round_over([-2, -3], [1], 4), "all humans dead")
-	check(Scoring.round_over([-1, -2, -3], [], 4), "all humans left")
+func test_bots_left_alone_fight_a_showdown() -> void:
+	check(not Scoring.round_over([-2, -3], 4), "all humans dead: two bots play on")
+	check(Scoring.showdown([-2, -3], [1], 4), "all humans dead: showdown")
+	check(Scoring.showdown([-1, -2, -3], [], 4), "all humans left or away: showdown")
+	check(not Scoring.showdown([1, -2], [1], 4), "a human still plays")
+	check(not Scoring.showdown([-2], [1], 4), "one bot left: round over, no showdown")
 
 
 func test_single_player_round_needs_death() -> void:
-	check(not Scoring.round_over([1], [1], 1), "alone and alive")
-	check(Scoring.round_over([], [1], 1), "alone and dead")
+	check(not Scoring.round_over([1], 1), "alone and alive")
+	check(Scoring.round_over([], 1), "alone and dead")
+	check(not Scoring.showdown([1], [], 1), "alone: never a showdown")
 
 
 func test_every_surviving_bot_scores() -> void:

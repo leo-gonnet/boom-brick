@@ -339,12 +339,13 @@ func _try_pineapple(intent: BotBrain.Intent, dump := false) -> bool:
 	var best := Vector2i.ZERO
 	var best_value := PINEAPPLE_MIN_VALUE - 0.01
 	var safe: Array[Vector2i] = []
+	var enemies := _enemy_cells()
 	for direction: Vector2i in BotBrain.DIRECTIONS:
 		var landing := Items.pineapple_landing(brain._snap.grid, brain._cell, direction)
-		if not _pineapple_safe(landing):
+		if not _pineapple_safe(landing) or not _pineapple_allowed(landing, enemies):
 			continue
 		safe.append(direction)
-		var value := _pineapple_value(landing, _enemy_cells())
+		var value := _pineapple_value(landing, enemies)
 		if value > best_value:
 			best_value = value
 			best = direction
@@ -363,6 +364,18 @@ func _pineapple_safe(landing: Vector2i) -> bool:
 	return not danger.has(brain._cell)
 
 
+# A bot that does not hunt with pineapples never throws one onto a player.
+func _pineapple_allowed(landing: Vector2i, enemies: Array[Vector2i]) -> bool:
+	if brain._profile.pineapple_hunts:
+		return true
+	var ranges: Dictionary[Vector2i, int] = {landing: brain._snap.flame_range}
+	var blast := Explosion.compute(brain._snap.grid, ranges, [landing], [], false)
+	for enemy: Vector2i in enemies:
+		if blast.has_flame(enemy):
+			return false
+	return true
+
+
 func _pineapple_value(landing: Vector2i, enemies: Array[Vector2i]) -> float:
 	var ranges: Dictionary[Vector2i, int] = {landing: brain._snap.flame_range}
 	var blast := Explosion.compute(brain._snap.grid, ranges, [landing], [], false)
@@ -377,7 +390,9 @@ func _pineapple_value(landing: Vector2i, enemies: Array[Vector2i]) -> float:
 
 
 func _pineapple_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
-	var enemies := _enemy_cells()
+	var enemies: Array[Vector2i] = []
+	if brain._profile.pineapple_hunts:
+		enemies = _enemy_cells()
 	var best := BotBrain.NO_CELL
 	var best_score := -INF
 	var best_follows := false
