@@ -1,12 +1,23 @@
 class_name Arena
 extends Node2D
 
-enum Tile { FLOOR, FLOOR_ALT, BORDER, WALL, BRICK, ROCK, TREE, TREE_EMPTY, BRICK_B, BRICK_C, BRICK_D, ROCK_B, STONE }
+enum Tile {
+	FLOOR, FLOOR_ALT, WALL, BRICK, ROCK, TREE, TREE_EMPTY, BRICK_B, BRICK_C, BRICK_D, ROCK_B, STONE,
+	BORDER_TOP, BORDER_BOTTOM, BORDER_LEFT, BORDER_RIGHT,
+	BORDER_TOP_LEFT, BORDER_TOP_RIGHT, BORDER_BOTTOM_LEFT, BORDER_BOTTOM_RIGHT,
+}
 
 const TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.FLOOR: preload("res://assets/sprites/floor.png"),
 	Tile.FLOOR_ALT: preload("res://assets/sprites/floor_alt.png"),
-	Tile.BORDER: preload("res://assets/sprites/border.png"),
+	Tile.BORDER_TOP: preload("res://assets/sprites/border_top.png"),
+	Tile.BORDER_BOTTOM: preload("res://assets/sprites/border_bottom.png"),
+	Tile.BORDER_LEFT: preload("res://assets/sprites/border_left.png"),
+	Tile.BORDER_RIGHT: preload("res://assets/sprites/border_right.png"),
+	Tile.BORDER_TOP_LEFT: preload("res://assets/sprites/border_top_left.png"),
+	Tile.BORDER_TOP_RIGHT: preload("res://assets/sprites/border_top_right.png"),
+	Tile.BORDER_BOTTOM_LEFT: preload("res://assets/sprites/border_bottom_left.png"),
+	Tile.BORDER_BOTTOM_RIGHT: preload("res://assets/sprites/border_bottom_right.png"),
 	Tile.WALL: preload("res://assets/sprites/wall.png"),
 	Tile.BRICK: preload("res://assets/sprites/brick.png"),
 	Tile.STONE: preload("res://assets/sprites/stone_block.png"),
@@ -24,7 +35,14 @@ const FALLBACK_TINTS: Dictionary[Tile, Color] = {
 const XMAS_TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.FLOOR: preload("res://assets/sprites/xmas_floor.png"),
 	Tile.FLOOR_ALT: preload("res://assets/sprites/xmas_floor_alt.png"),
-	Tile.BORDER: preload("res://assets/sprites/xmas_border.png"),
+	Tile.BORDER_TOP: preload("res://assets/sprites/xmas_border_top.png"),
+	Tile.BORDER_BOTTOM: preload("res://assets/sprites/xmas_border_bottom.png"),
+	Tile.BORDER_LEFT: preload("res://assets/sprites/xmas_border_left.png"),
+	Tile.BORDER_RIGHT: preload("res://assets/sprites/xmas_border_right.png"),
+	Tile.BORDER_TOP_LEFT: preload("res://assets/sprites/xmas_border_top_left.png"),
+	Tile.BORDER_TOP_RIGHT: preload("res://assets/sprites/xmas_border_top_right.png"),
+	Tile.BORDER_BOTTOM_LEFT: preload("res://assets/sprites/xmas_border_bottom_left.png"),
+	Tile.BORDER_BOTTOM_RIGHT: preload("res://assets/sprites/xmas_border_bottom_right.png"),
 	Tile.WALL: preload("res://assets/sprites/xmas_border.png"),
 	Tile.BRICK: preload("res://assets/sprites/xmas_brick_0.png"),
 	Tile.BRICK_B: preload("res://assets/sprites/xmas_brick_1.png"),
@@ -71,10 +89,15 @@ const SWAY_SPEED := 2.4
 const SHINE_PERIOD := 1.6
 const SHINE_TIME := 0.25
 const PIXEL_SIZE := Vector2(ArenaGrid.WIDTH, ArenaGrid.HEIGHT) * ArenaGrid.CELL_SIZE
+# Soft shadow the rim casts on the floor; light comes from the top, so none from the bottom wall.
+const RIM_SHADOW_TOP := 22.0
+const RIM_SHADOW_SIDE := 10.0
+const RIM_SHADOW_COLOR := Color(0.1, 0.12, 0.2, 0.42)
 
 var grid := ArenaGrid.new()
 
 var _floor := TileMapLayer.new()
+var _rim_shadow := Node2D.new()
 var _water := Node2D.new()
 var _blocks := TileMapLayer.new()
 var _effects := Node2D.new()
@@ -96,6 +119,9 @@ func _ready() -> void:
 	_trees.name = "Trees"
 	_water.name = "Water"
 	add_child(_floor)
+	_rim_shadow.name = "RimShadow"
+	_rim_shadow.draw.connect(_draw_rim_shadow)
+	add_child(_rim_shadow)
 	add_child(_water)
 	add_child(_blocks)
 	add_child(_trees)
@@ -132,7 +158,7 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 			_floor.set_cell(cell, Tile.FLOOR if (x + y) % 2 == 0 else Tile.FLOOR_ALT, Vector2i.ZERO)
 			var kind := grid.get_cell(cell)
 			if kind == ArenaGrid.Cell.WALL:
-				_blocks.set_cell(cell, Tile.BORDER if _is_border(cell) else Tile.WALL, Vector2i.ZERO)
+				_blocks.set_cell(cell, _wall_tile(cell), Vector2i.ZERO)
 			elif CELL_TILES.has(kind):
 				_blocks.set_cell(cell, _tile_for(kind, cell), Vector2i.ZERO)
 				if kind == ArenaGrid.Cell.TREE or kind == ArenaGrid.Cell.TREE_EMPTY:
@@ -281,8 +307,35 @@ func _burst(cell: Vector2i, color: Color, amount: int) -> void:
 	_effects.add_child(debris)
 
 
-static func _is_border(cell: Vector2i) -> bool:
-	return cell.x == 0 or cell.y == 0 or cell.x == ArenaGrid.WIDTH - 1 or cell.y == ArenaGrid.HEIGHT - 1
+func _draw_rim_shadow() -> void:
+	var cell := ArenaGrid.CELL_SIZE
+	var inner := Rect2(Vector2.ONE * cell, PIXEL_SIZE - Vector2.ONE * 2.0 * cell)
+	var clear := Color(RIM_SHADOW_COLOR, 0.0)
+	var top := Vector2(0.0, RIM_SHADOW_TOP)
+	var side := Vector2(RIM_SHADOW_SIDE, 0.0)
+	var top_right := Vector2(inner.end.x, inner.position.y)
+	var bottom_left := Vector2(inner.position.x, inner.end.y)
+	_rim_shadow.draw_polygon([inner.position, top_right, top_right + top, inner.position + top],
+			[RIM_SHADOW_COLOR, RIM_SHADOW_COLOR, clear, clear])
+	_rim_shadow.draw_polygon([inner.position, inner.position + side, bottom_left + side, bottom_left],
+			[RIM_SHADOW_COLOR, clear, clear, RIM_SHADOW_COLOR])
+	_rim_shadow.draw_polygon([top_right - side, top_right, inner.end, inner.end - side],
+			[clear, RIM_SHADOW_COLOR, RIM_SHADOW_COLOR, clear])
+
+
+# The border is one continuous rim. Top and bottom rows are only half on screen.
+static func _wall_tile(cell: Vector2i) -> Tile:
+	var left := cell.x == 0
+	var right := cell.x == ArenaGrid.WIDTH - 1
+	if cell.y == 0:
+		return Tile.BORDER_TOP_LEFT if left else Tile.BORDER_TOP_RIGHT if right else Tile.BORDER_TOP
+	if cell.y == ArenaGrid.HEIGHT - 1:
+		return Tile.BORDER_BOTTOM_LEFT if left else Tile.BORDER_BOTTOM_RIGHT if right else Tile.BORDER_BOTTOM
+	if left:
+		return Tile.BORDER_LEFT
+	if right:
+		return Tile.BORDER_RIGHT
+	return Tile.WALL
 
 
 func _make_water(cell: Vector2i) -> Node2D:

@@ -1493,6 +1493,130 @@ def draw_ice_wall():
     return down(img)
 
 
+EDGE_THEMES = {
+    "stone": {"cap": shade(PAL["stone_light"], 0.78), "face": shade(PAL["stone"], 0.78),
+              "seam": shade(PAL["stone_deep"], 0.78), "shine": shade(PAL["stone"], 0.92),
+              "lip": shade(PAL["stone_dark"], 0.78), "cap_seam": shade(PAL["stone"], 0.78)},
+    "ice": {"cap": rgba(XMAS["snow_white"]), "face": rgba(XMAS["ice"]),
+            "seam": rgba(XMAS["ice_dark"]), "shine": rgba(XMAS["ice_light"]),
+            "lip": rgba(XMAS["snow_shade"]), "cap_seam": rgba(XMAS["snow_shade"])},
+}
+EDGE_TOP_CAP = HI // 2 + 14     # top row: lower half shown, wall face below a thin cap
+EDGE_BOTTOM_CAP = OUTLINE + 30  # bottom row: upper half shown, wall cap above its face
+EDGE_INNER = HI - OUTLINE       # left column: where the cap meets the floor
+
+
+def edge_seams(d, theme, y0, y1):
+    """Running-bond masonry between y0 and y1; tiles seamlessly left to right."""
+    mid = (y0 + y1) // 2
+    d.line((0, mid, HI, mid), fill=theme["seam"], width=4)
+    d.line((0, mid + 4, HI, mid + 4), fill=theme["shine"], width=2)
+    for x in (32, 96):
+        d.line((x, y0, x, mid), fill=theme["seam"], width=4)
+    for x in (0, 64, HI):
+        d.line((x, mid, x, y1), fill=theme["seam"], width=4)
+
+
+def edge_drips(img, top):
+    drips, dd = mask((HI, HI))
+    for x in range(16, HI, 32):
+        dd.ellipse((x - 10, top - 6, x + 10, top + 8 + (x // 32 % 2) * 6), fill=255)
+    paint(img, drips, XMAS["snow_white"])
+    bottom_shade(img, drips, XMAS["snow_shade"], 4, alpha=255, blur=1)
+
+
+def edge_inner_side(d, theme, y0):
+    """The left wall's floor-side edge, from y0 down: lip then ink."""
+    d.rectangle((EDGE_INNER - 4, y0, EDGE_INNER - 1, HI), fill=theme["lip"])
+    d.rectangle((EDGE_INNER, y0, HI, HI), fill=rgba(PAL["ink"]))
+
+
+def draw_edge(side, kind):
+    """Arena rim tiles. One continuous wall around the arena, no gaps.
+
+    The camera shows only the lower half of the top row and the upper half of
+    the bottom row: the top strip shows a wall's front face, the bottom strip
+    its top lip. Side columns show the wall's top. Right tiles mirror left ones.
+    """
+    if side.endswith("right"):
+        return draw_edge(side.replace("right", "left"), kind).transpose(Image.FLIP_LEFT_RIGHT)
+    theme = EDGE_THEMES[kind]
+    img = Image.new("RGBA", (HI, HI), theme["face"])
+    d = ImageDraw.Draw(img)
+    if side == "top":
+        d.rectangle((0, HI // 2, HI, EDGE_TOP_CAP), fill=theme["cap"])
+        d.rectangle((0, EDGE_TOP_CAP, HI, EDGE_TOP_CAP + 3), fill=theme["lip"])
+        edge_seams(d, theme, EDGE_TOP_CAP + 4, HI - OUTLINE)
+        shadow, sd = mask((HI, HI))
+        sd.rectangle((0, HI - OUTLINE - 14, HI, HI), fill=255)
+        paint(img, soft(shadow, 4), theme["seam"], 120)
+        d.rectangle((0, HI - OUTLINE, HI, HI), fill=rgba(PAL["ink"]))
+    elif side == "bottom" or side == "bottom_left":
+        d.rectangle((0, 0, HI, EDGE_BOTTOM_CAP), fill=theme["cap"])
+        d.rectangle((0, EDGE_BOTTOM_CAP, HI, EDGE_BOTTOM_CAP + 3), fill=theme["lip"])
+        edge_seams(d, theme, EDGE_BOTTOM_CAP + 4, HI)
+        if side == "bottom":
+            d.rectangle((0, 0, HI, OUTLINE), fill=rgba(PAL["ink"]))
+        else:
+            d.rectangle((EDGE_INNER, 0, HI, OUTLINE), fill=rgba(PAL["ink"]))
+    else:  # "left" and "top_left": the wall's top, seen from above
+        d.rectangle((0, 0, HI, HI), fill=theme["cap"])
+        if side == "left":
+            for y in (0, HI // 2, HI):
+                d.line((0, y, EDGE_INNER - 4, y), fill=theme["cap_seam"], width=4)
+            d.line((EDGE_INNER // 2, 0, EDGE_INNER // 2, HI // 2), fill=theme["cap_seam"], width=4)
+            edge_inner_side(d, theme, 0)
+        else:
+            edge_inner_side(d, theme, EDGE_TOP_CAP)
+    if kind == "ice" and side in ("top", "bottom", "bottom_left"):
+        edge_drips(img, EDGE_TOP_CAP if side == "top" else EDGE_BOTTOM_CAP)
+    return down(img)
+
+
+POST_W = 68  # corner post, world pixels: 4 outside the arena edge + one wall cell (64) inside
+POST_H = 36  # 4 outside + the half row (32) the camera shows, so it lines up with the rim
+
+
+def draw_post(kind):
+    """Squat corner block over each arena corner: hides the joins, breaks the straight edge."""
+    theme = EDGE_THEMES[kind]
+    w, h = POST_W * S, POST_H * S
+    cap_end = int(h * 0.56)
+    img = new(w, h)
+    body, bd = mask((w, h))
+    bd.rounded_rectangle((OUTLINE, OUTLINE, w - 1 - OUTLINE, h - 1 - OUTLINE), radius=14, fill=255)
+    cap, cd = mask((w, h))
+    cd.rectangle((0, 0, w, cap_end), fill=255)
+    cap = inter(cap, body)
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, body, theme["face"])
+    d = ImageDraw.Draw(img)
+    for x in (w // 4, w // 2, 3 * w // 4):
+        d.line((x, cap_end, x, h - OUTLINE), fill=theme["seam"], width=4)
+    paint(img, cap, theme["cap"])
+    lip, ld = mask((w, h))
+    ld.rectangle((0, cap_end, w, cap_end + 4), fill=255)
+    paint(img, inter(lip, body), theme["lip"])
+    if kind == "ice":
+        drips, dd = mask((w, h))
+        for x in range(20, w, 30):
+            dd.ellipse((x - 11, cap_end - 6, x + 11, cap_end + 7 + (x // 30 % 2) * 5), fill=255)
+        paint(img, inter(drips, body), XMAS["snow_white"])
+        bottom_shade(img, inter(drips, body), XMAS["snow_shade"], 3, alpha=255, blur=1)
+    else:
+        inset, nd = mask((w, h))
+        nd.rounded_rectangle((22, 14, w - 23, cap_end - 10), radius=8, fill=255)
+        paint(img, dilate(inset, 3), theme["seam"])
+        paint(img, inset, shade(theme["cap"], 1.12))
+        top_highlight(img, inset, "#FFFFFF", 4, alpha=90)
+    bottom_shade(img, body, theme["seam"], 8, alpha=150)
+    top_highlight(img, cap, "#FFFFFF", 5, alpha=90)
+    return down(img)
+
+
+EDGE_SIDES = ("top", "bottom", "left", "right", "top_left", "top_right", "bottom_left", "bottom_right")
+
+
 def draw_ice_block():
     """Sudden-death block for the Christmas map: a clear ice cube with a snow cap."""
     img = new()
@@ -2191,10 +2315,37 @@ def blast_links(blasts):
     return links
 
 
+def edge_side(x, y, cols, rows):
+    """Which rim tile a border cell gets; the game's arena.gd picks the same way."""
+    vertical = "top" if y == 0 else "bottom" if y == rows - 1 else ""
+    horizontal = "left" if x == 0 else "right" if x == cols - 1 else ""
+    return "_".join(part for part in (vertical, horizontal) if part)
+
+
+RIM_SHADOW_TOP = 22   # arena.gd: RIM_SHADOW_TOP
+RIM_SHADOW_SIDE = 10  # arena.gd: RIM_SHADOW_SIDE
+RIM_SHADOW = (26, 31, 51, 107)  # arena.gd: RIM_SHADOW_COLOR
+
+
+def rim_shadow(cols, rows):
+    """The soft shadow the rim casts on the floor, as one arena-sized layer."""
+    w, h = cols * CELL, rows * CELL
+    alpha = Image.new("L", (w, h), 0)
+    px = alpha.load()
+    for y in range(CELL, h - CELL):
+        for x in range(CELL, w - CELL):
+            top = max(0.0, 1 - (y - CELL) / RIM_SHADOW_TOP)
+            side = max(0.0, 1 - min(x - CELL, w - CELL - 1 - x) / RIM_SHADOW_SIDE)
+            px[x, y] = int(RIM_SHADOW[3] * min(1.0, top + side))
+    layer = Image.new("RGBA", (w, h), RIM_SHADOW[:3] + (255,))
+    layer.putalpha(alpha)
+    return layer
+
+
 def build_arena():
     cols, rows = 13, 11
     img = Image.new("RGBA", (cols * CELL, rows * CELL))
-    names = ("floor", "floor_alt", "wall", "border", "brick", "bomb", "powerup_bomb",
+    names = ("floor", "floor_alt", "wall", *(f"border_{side}" for side in EDGE_SIDES), "brick", "bomb", "powerup_bomb",
              "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
              "powerup_blowgun", "powerup_mine", "powerup_hammer", "dart",
              "blowgun_held", "mine_marker", "skateboard_ride", "banana_tree",
@@ -2231,6 +2382,7 @@ def build_arena():
              (9, 9): "powerup_mine", (5, 7): "powerup_hammer", (8, 5): "dart"}
     special = {(6, 2): "rock", (10, 8): "rock", (10, 2): "banana_tree", (4, 8): "banana_tree_empty"}
     reserved = set(links) | set(items) | set(river) | forced_bricks | {(3, 9), (4, 9)}
+    rim = rim_shadow(cols, rows)
 
     def put(im, cx, cy, dx=0, dy=0):
         img.alpha_composite(im, (cx * CELL + dx, cy * CELL + dy))
@@ -2242,12 +2394,13 @@ def build_arena():
     for y in range(rows):
         for x in range(cols):
             put(t["floor"] if (x + y) % 2 == 0 else t["floor_alt"], x, y)
+            img.alpha_composite(rim, (x * CELL, y * CELL), (x * CELL, y * CELL, (x + 1) * CELL, (y + 1) * CELL))
             if (x, y) in river:
                 kind, rot = river[(x, y)]
                 tile = frame(water[kind], 0)
                 put(tile.rotate(rot) if rot else tile, x, y)
             elif x in (0, cols - 1) or y in (0, rows - 1):
-                put(t["border"], x, y)
+                put(t[f"border_{edge_side(x, y, cols, rows)}"], x, y)
             elif (x, y) in special:
                 put(t[special[(x, y)]], x, y)
             elif x % 2 == 0 and y % 2 == 0:
@@ -2274,11 +2427,33 @@ def build_arena():
     for (x, y), sides in links.items():
         row, rot = exp_pick(sides)
         put(exp_piece(sheet, row, f, rot), x, y)
-    return img.convert("RGB")
+    # The game shows only half of the top and bottom rows, framed like arena_frame.gd does.
+    shown = img.crop((0, CELL // 2, cols * CELL, rows * CELL - CELL // 2))
+    return frame_arena(shown, Image.open(OUT / "border_post.png").convert("RGBA")).convert("RGB")
+
+
+FRAME_OUTLINE = 3   # arena_frame.gd: OUTLINE
+FRAME_POST_OUT = 4  # arena_frame.gd: POST_OUT
+
+
+def frame_arena(shown, post, pad=24):
+    w, h = shown.size
+    out = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), rgba("#4F6B4F"))
+    shadow, sd = mask(out.size)
+    sd.rectangle((pad, pad + 6, pad + w, pad + h + 6), fill=255)
+    paint(out, soft(shadow, 8), "#000000", 110)
+    o = FRAME_OUTLINE
+    ImageDraw.Draw(out).rectangle((pad - o, pad - o, pad + w + o - 1, pad + h + o - 1), fill=rgba(PAL["ink"]))
+    out.alpha_composite(shown, (pad, pad))
+    left, top = pad - FRAME_POST_OUT, pad - FRAME_POST_OUT
+    right, bottom = pad + w + FRAME_POST_OUT - POST_W, pad + h + FRAME_POST_OUT - POST_H
+    for x, y in ((left, top), (right, top), (left, bottom), (right, bottom)):
+        out.alpha_composite(post, (x, y))
+    return out
 
 
 def build_previews():
-    names = ["floor", "floor_alt", "wall", "border", "brick", "bomb", "bomb_spark",
+    names = ["floor", "floor_alt", "wall", "border_left", "brick", "bomb", "bomb_spark",
              "player_red", "player_blue", "player_green", "player_yellow", "player_dead",
              "player_red_bot_easy", "player_blue_bot_normal", "player_green_bot_hard",
              "powerup_bomb", "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
@@ -2300,7 +2475,9 @@ def main():
     save(draw_floor(PAL["grass"], 1), "floor.png")
     save(draw_floor(PAL["grass_alt"], 2), "floor_alt.png")
     save(draw_wall(), "wall.png")
-    save(draw_wall(dark=True), "border.png")
+    for side in EDGE_SIDES:
+        save(draw_edge(side, "stone"), f"border_{side}.png")
+    save(draw_post("stone"), "border_post.png")
     save(draw_brick(), "brick.png")
     save(draw_stone_block(), "stone_block.png")
     save(draw_bomb(), "bomb.png")
@@ -2336,6 +2513,9 @@ def main():
     save(draw_snow_floor(XMAS["snow"], 11), "xmas_floor.png")
     save(draw_snow_floor(XMAS["snow_alt"], 12), "xmas_floor_alt.png")
     save(draw_ice_wall(), "xmas_border.png")
+    for side in EDGE_SIDES:
+        save(draw_edge(side, "ice"), f"xmas_border_{side}.png")
+    save(draw_post("ice"), "xmas_border_post.png")
     save(draw_ice_block(), "xmas_ice_block.png")
     for index, (body_key, ribbon_key) in enumerate(GIFTS):
         save(draw_gift(body_key, ribbon_key), f"xmas_brick_{index}.png")

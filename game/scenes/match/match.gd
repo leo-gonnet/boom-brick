@@ -72,6 +72,7 @@ var _frame_us := PackedInt64Array()
 @onready var _aim: PineappleAim = %Aim
 @onready var _closing: ClosingWalls = %ClosingWalls
 @onready var _hud: Hud = %Hud
+@onready var _frames: Array[ArenaFrame] = [%FrameBack, %FrameFront]
 
 
 func _init() -> void:
@@ -241,6 +242,8 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_scores.assign(scores)
 	_clear_round()
 	_arena.build(grid, _map_kind)
+	for frame: ArenaFrame in _frames:
+		frame.set_christmas(_map_kind == MapGen.Kind.CHRISTMAS)
 	_state.has_water = _arena.has_water()
 	_state.is_solid = Movement.solid_check(grid, _state.bombs)
 	_state.sudden_death_at = maxf(round_seconds, 0.0)
@@ -823,10 +826,12 @@ func _layout() -> void:
 		return
 	var safe := ScreenSafe.safe_rect(self, size)
 	var shown_size := VIEW_RECT.size
-	var side_scale := minf((safe.size.x - 2.0 * (SIDE_GUTTER + 2.0 * MARGIN)) / shown_size.x,
-			safe.size.y / shown_size.y)
-	var top_scale := minf(safe.size.x / shown_size.x,
-			(safe.size.y - 2.0 * (TOP_GUTTER + 2.0 * MARGIN)) / shown_size.y)
+	# Fit the arena with its frame, so the corner posts and outline are never cut by the screen edge.
+	var framed := shown_size + Vector2.ONE * 2.0 * ArenaFrame.POST_OUT
+	var side_scale := minf((safe.size.x - 2.0 * (SIDE_GUTTER + 2.0 * MARGIN)) / framed.x,
+			safe.size.y / framed.y)
+	var top_scale := minf(safe.size.x / framed.x,
+			(safe.size.y - 2.0 * (TOP_GUTTER + 2.0 * MARGIN)) / framed.y)
 	var side_mode := side_scale >= top_scale
 	var zoom := maxf(maxf(side_scale, top_scale), 0.05)
 	var shown := (shown_size * zoom).round()
@@ -835,6 +840,8 @@ func _layout() -> void:
 	_view.size = shown
 	_world.scale = Vector2.ONE * zoom
 	_world.position = -VIEW_RECT.position * zoom
+	for frame: ArenaFrame in _frames:
+		frame.place(Rect2(origin, shown), zoom)
 	_hud.place(Rect2(origin, shown), side_mode, safe, MARGIN)
 
 

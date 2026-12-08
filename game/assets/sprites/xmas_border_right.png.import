@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dogic0v40m808"
-path="res://.godot/imported/border.png-028f6ff701ca2715b394ffc8657a515b.ctex"
+uid="uid://btdyd8jtb0fd2"
+path="res://.godot/imported/xmas_border_right.png-f4cfa21a08935226273404c16ef750ba.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/border.png"
-dest_files=["res://.godot/imported/border.png-028f6ff701ca2715b394ffc8657a515b.ctex"]
+source_file="res://assets/sprites/xmas_border_right.png"
+dest_files=["res://.godot/imported/xmas_border_right.png-f4cfa21a08935226273404c16ef750ba.ctex"]
 
 [params]
 
