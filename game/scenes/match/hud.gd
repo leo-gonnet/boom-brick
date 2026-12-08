@@ -2,6 +2,8 @@ class_name Hud
 extends Control
 
 signal leave_confirmed()
+## The system safe-area insets changed (e.g. a 180 degree rotation); the owner must re-run its layout.
+signal safe_area_changed()
 
 const COUNTED_STATS: Array[PowerUp.Kind] = [PowerUp.Kind.BOMB, PowerUp.Kind.FLAME, PowerUp.Kind.SPEED]
 const GEAR: Array[PowerUp.Kind] = [PowerUp.Kind.GLOVE, PowerUp.Kind.SKATE]
@@ -14,6 +16,7 @@ const GOLD := Color(1.0, 0.82, 0.25)
 const ALERT := Color(1.0, 0.32, 0.25)
 const TIMER_FONT_SIZE := 28
 const TIMER_PULSE := 0.25
+const SAFE_AREA_POLL := 0.5
 const SUDDEN_DEATH_TEXT := "SUDDEN DEATH"
 
 var _target_score := 3
@@ -25,11 +28,16 @@ var _gear_icons: Dictionary[PowerUp.Kind, TextureRect] = {}
 var _item_icon: TextureRect
 var _item_label: Label
 var _banner_tween: Tween
+var _scoreboard_tween: Tween
 var _controls_wanted := false
 var _timer_panel := PanelContainer.new()
 var _timer_label := Label.new()
 var _timer_anchor := Vector2.ZERO
 var _timer_top := 0.0
+var _timer_alert := false
+var _timer_beat := 0.0
+var _safe_poll := 0.0
+var _announced_insets := Vector4.ZERO
 
 @onready var _players_panel: PanelContainer = %PlayersPanel
 @onready var _player_list: BoxContainer = %PlayerList
@@ -75,7 +83,7 @@ func _ready() -> void:
 	_stats_list.add_child(gear_row)
 	var item_row := HBoxContainer.new()
 	item_row.add_theme_constant_override("separation", 8)
-	_item_icon = _make_stat_icon(PowerUp.Kind.BANANA)
+	_item_icon = _make_stat_icon(PowerUp.Kind.BLOWGUN)
 	item_row.add_child(_item_icon)
 	_item_label = Label.new()
 	_item_label.add_theme_font_size_override("font_size", 26)
@@ -86,6 +94,18 @@ func _ready() -> void:
 	_scoreboard.hide()
 	_leave_dialog.hide()
 	_update_controls()
+
+
+func _process(delta: float) -> void:
+	_safe_poll += delta
+	if _safe_poll < SAFE_AREA_POLL:
+		return
+	_safe_poll = 0.0
+	var fresh := ScreenSafe.read_fresh(self)
+	if fresh != _announced_insets:
+		_announced_insets = fresh
+		_touch_controls.refresh_layout()
+		safe_area_changed.emit()
 
 
 func place(arena_rect: Rect2, side_mode: bool, safe: Rect2, margin: float) -> void:
@@ -180,12 +200,16 @@ func set_timer(seconds_left: float) -> void:
 		_timer_label.text = text
 		_place_timer()
 	var alert := seconds_left <= Tuning.TIMER_ALERT
-	_timer_label.add_theme_color_override("font_color", ALERT if alert else GOLD)
+	if alert != _timer_alert:
+		_timer_alert = alert
+		_timer_label.add_theme_color_override("font_color", ALERT if alert else GOLD)
 	var beat := 0.0
 	if alert and seconds_left > 0.0:
 		beat = clampf((seconds_left - floorf(seconds_left) - 0.6) / 0.4, 0.0, 1.0)
-	_timer_label.pivot_offset = _timer_label.size / 2.0
-	_timer_label.scale = Vector2.ONE * (1.0 + TIMER_PULSE * beat * beat)
+	if beat != _timer_beat:
+		_timer_beat = beat
+		_timer_label.pivot_offset = _timer_label.size / 2.0
+		_timer_label.scale = Vector2.ONE * (1.0 + TIMER_PULSE * beat * beat)
 
 
 func show_hurry_up() -> void:
@@ -231,7 +255,10 @@ func show_scoreboard(ids: Array[int], scores: Dictionary) -> void:
 	_scoreboard.show()
 	_scoreboard.pivot_offset = _scoreboard.size / 2.0
 	_scoreboard.scale = Vector2.ONE * 0.6
-	create_tween().tween_property(_scoreboard, "scale", Vector2.ONE, 0.3) \
+	if _scoreboard_tween != null:
+		_scoreboard_tween.kill()
+	_scoreboard_tween = create_tween()
+	_scoreboard_tween.tween_property(_scoreboard, "scale", Vector2.ONE, 0.3) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 

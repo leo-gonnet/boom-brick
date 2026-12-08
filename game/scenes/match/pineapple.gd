@@ -15,6 +15,11 @@ var _flying := true
 var _fruit := Sprite2D.new()
 
 
+func _ready() -> void:
+	# Flies in _process.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+
+
 func setup(from: Vector2, landing: Vector2i, elapsed: float) -> void:
 	_from = from
 	_to = ArenaGrid.cell_to_world(landing)

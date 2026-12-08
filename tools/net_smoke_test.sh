@@ -74,18 +74,18 @@ for name in Anna Bobby; do
 	run_godot "full_$name" --auto-join=127.0.0.1 --name="$name"
 	check "$name joins" "full_$name" "[Main] screen: lobby"
 done
-run_godot full_Cleo --auto-join=127.0.0.1 --name=Cleo --leave-after=4
+run_godot full_Cleo --auto-join=127.0.0.1 --name=Cleo --leave-after=15
 check "Cleo joins" full_Cleo "[Main] screen: lobby"
 run_godot full_extra --auto-join=127.0.0.1 --name=Extra
 check "fifth player refused" full_extra "[Main] message: The game is full"
-check "Cleo leaves" full_Cleo "[Net] leaving"
+check "Cleo leaves" full_Cleo "[Net] leaving" 25
 check "host sees Cleo leave" host2 "' left"
 
-if grep -l "SCRIPT ERROR" "$LOGS"/*.log >/dev/null 2>&1; then
-	echo "FAIL: script errors in $(grep -l "SCRIPT ERROR" "$LOGS"/*.log | xargs -n1 basename)"
+if grep -lE 'SCRIPT ERROR|^ERROR' "$LOGS"/*.log >/dev/null 2>&1; then
+	echo "FAIL: errors in $(grep -lE 'SCRIPT ERROR|^ERROR' "$LOGS"/*.log | xargs -n1 basename)"
 	FAILS=$((FAILS + 1))
 else
-	echo "PASS: no script errors"
+	echo "PASS: no errors"
 fi
 
 if ((FAILS == 0)); then

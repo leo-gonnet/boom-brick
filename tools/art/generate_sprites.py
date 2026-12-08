@@ -66,7 +66,7 @@ PAL = {
     "badge_speed": "#25B8E0",
     "badge_glove": "#F25AB4",
     "badge_skate": "#FFC233",
-    "badge_banana": "#1FC9A5",
+    "badge_blowgun": "#1FC9A5",
     "badge_mine": "#4E5BE0",
     "badge_hammer": "#D6304F",
     "badge_pineapple": "#9A5A34",
@@ -78,6 +78,11 @@ PAL = {
     "banana_light": "#FFEB85",
     "banana_dark": "#E0A416",
     "banana_tip": "#6B4A2B",
+    "bamboo": "#A8D65A",
+    "bamboo_light": "#D8F293",
+    "bamboo_dark": "#5F9A2E",
+    "fluff": "#FF5A7A",
+    "fluff_light": "#FFB3C2",
     "pine": "#F7B733",
     "pine_light": "#FFE07A",
     "pine_dark": "#C97A1A",
@@ -869,7 +874,7 @@ def paste_center(img, layer, cx, cy):
     img.alpha_composite(layer, (round(cx - layer.width / 2), round(cy - layer.height / 2)))
 
 
-def banana_layer(ow=5, peeled=False):
+def banana_layer(ow=5):
     """One banana on a 128 canvas, tips pointing up."""
     img = new()
     a, ad = mask((HI, HI))
@@ -880,42 +885,69 @@ def banana_layer(ow=5, peeled=False):
     nub, nd = mask((HI, HI))
     nd.ellipse((12, 31, 28, 47), fill=255)
     nd.polygon([(102, 42), (114, 24), (124, 30), (112, 48)], fill=255)
-    flaps = []
-    if peeled:
-        for ang in (118, 160):
-            flaps.append(leaf_mask((HI, HI), 56, 80, 34, 9, ang))
-    allm = union(body, nub)
-    for f in flaps:
-        allm = union(allm, f)
-    paint(img, dilate(allm, ow), PAL["ink"])
+    paint(img, dilate(union(body, nub), ow), PAL["ink"])
     paint(img, nub, PAL["banana_tip"])
     paint(img, body, PAL["banana"])
     top_highlight(img, body, PAL["banana_light"], 8, alpha=200, blur=2)
     bottom_shade(img, body, PAL["banana_dark"], 9, alpha=200, blur=2)
     d = ImageDraw.Draw(img)
     d.arc((27, 9, 101, 83), 25, 155, fill=rgba(PAL["banana_dark"]), width=3)
-    if peeled:
-        flesh, fd = mask((HI, HI))
-        fd.rectangle((0, 0, 56, HI), fill=255)
-        flesh = inter(flesh, body)
-        paint(img, flesh, PAL["cream"])
-        bottom_shade(img, flesh, PAL["smoke_light"], 9, alpha=255, blur=2)
-        for f in flaps:
-            paint(img, dilate(f, 3), PAL["ink"])
-            paint(img, f, PAL["banana"])
-            bottom_shade(img, f, PAL["banana_dark"], 5, alpha=200, blur=1)
     return img
 
 
-def draw_powerup_banana():
-    img = badge(PAL["badge_banana"])
-    ban = banana_layer(5).rotate(28, resample=Image.BICUBIC, expand=True)
-    paint(img, Image.new("L", (HI, HI), 0), "#FFFFFF", 0)
-    paste_center(img, fit(ban, 92), 64, 68)
+def blowgun_layer(length=112, ow=5):
+    """Bamboo blowgun on a 128 canvas, lying flat, mouthpiece on the left, muzzle on the right."""
+    img = new()
+    y0, y1 = 54, 74
+    x0 = (HI - length) // 2
+    x1 = x0 + length
+    tube, td = mask((HI, HI))
+    td.rounded_rectangle((x0, y0, x1, y1), radius=6, fill=255)
+    mouth, md = mask((HI, HI))
+    md.rounded_rectangle((x0 - 4, y0 - 3, x0 + 12, y1 + 3), radius=6, fill=255)
+    paint(img, dilate(union(tube, mouth), ow), PAL["ink"])
+    paint(img, tube, PAL["bamboo"])
+    top_highlight(img, tube, PAL["bamboo_light"], 7, alpha=230, blur=2)
+    bottom_shade(img, tube, PAL["bamboo_dark"], 7, alpha=220, blur=2)
+    paint(img, mouth, PAL["wood_light"])
+    bottom_shade(img, mouth, PAL["wood_dark"], 8, alpha=220, blur=2)
     d = ImageDraw.Draw(img)
-    for (x, y) in ((24, 36), (100, 90)):
-        d.polygon([(x, y - 9), (x + 3, y - 3), (x + 9, y), (x + 3, y + 3), (x, y + 9), (x - 3, y + 3), (x - 9, y), (x - 3, y - 3)],
-                  fill=rgba(PAL["white"]))
+    for x in range(x0 + 34, x1 - 8, 30):
+        d.line((x, y0 + 1, x, y1 - 1), fill=rgba(PAL["bamboo_dark"]), width=4)
+        d.line((x + 3, y0 + 4, x + 3, y0 + 9), fill=rgba(PAL["bamboo_light"]), width=2)
+    d.ellipse((x1 - 6, y0 + 5, x1 + 1, y1 - 5), fill=rgba(PAL["ink"]))
+    return img
+
+
+def dart_layer(ow=4):
+    """Blowgun dart on a 128 canvas, pointing right: steel tip, thin shaft, fluffy tail."""
+    img = new()
+    tip, td = mask((HI, HI))
+    td.polygon([(84, 58), (120, 64), (84, 70)], fill=255)
+    shaft, sd = mask((HI, HI))
+    sd.rounded_rectangle((30, 60, 90, 68), radius=3, fill=255)
+    fluff, fd = mask((HI, HI))
+    for (x, y, r) in ((24, 64, 16), (14, 54, 10), (14, 74, 10), (36, 64, 11)):
+        fd.ellipse((x - r, y - r, x + r, y + r), fill=255)
+    paint(img, dilate(union(union(tip, shaft), fluff), ow), PAL["ink"])
+    paint(img, shaft, PAL["wood_light"])
+    bottom_shade(img, shaft, PAL["wood_dark"], 3, alpha=200, blur=1)
+    paint(img, tip, PAL["stone_light"])
+    bottom_shade(img, tip, PAL["stone_dark"], 4, alpha=230, blur=1)
+    paint(img, fluff, PAL["fluff"])
+    top_highlight(img, fluff, PAL["fluff_light"], 9, alpha=230, blur=2)
+    return img
+
+
+def draw_powerup_blowgun():
+    img = badge(PAL["badge_blowgun"])
+    gun = blowgun_layer().rotate(28, resample=Image.BICUBIC, expand=True)
+    paste_center(img, fit(gun, 96), 60, 66)
+    dart = dart_layer().rotate(28, resample=Image.BICUBIC, expand=True)
+    paste_center(img, fit(dart, 44), 98, 34)
+    d = ImageDraw.Draw(img)
+    for (x0, y0, x1, y1) in ((74, 26, 82, 18), (72, 40, 82, 38)):
+        d.line((x0, y0, x1, y1), fill=rgba(PAL["white"]), width=4)
     return down(img)
 
 
@@ -1075,33 +1107,17 @@ def draw_hammer_swing():
     return sheet
 
 
-def draw_banana_peel():
-    S2 = 80
-    img = new(S2, S2)
-    petals = []
-    for (ang, L) in ((152, 30), (98, 33), (42, 30)):
-        petals.append((leaf_mask((S2, S2), 40, 38, L, 9, ang), leaf_mask((S2, S2), 40, 38, L - 8, 4.5, ang)))
-    stem, sd = mask((S2, S2))
-    sd.rounded_rectangle((35, 14, 45, 42), radius=4, fill=255)
-    allm = stem
-    for (p, _) in petals:
-        allm = union(allm, p)
-    paint(img, dilate(allm, 3), PAL["ink"])
-    for (p, inner) in petals:
-        paint(img, p, PAL["banana"])
-        bottom_shade(img, p, PAL["banana_dark"], 4, alpha=200, blur=1)
-        paint(img, inner, PAL["cream"], 255)
-    paint(img, stem, PAL["banana_tip"])
-    d = ImageDraw.Draw(img)
-    for (x0, y0, x1, y1) in ((10, 18, 20, 12), (6, 30, 16, 28), (62, 14, 72, 20)):
-        d.line((x0, y0, x1, y1), fill=rgba(PAL["white"]), width=3)
-    return down(img)
+def draw_dart():
+    """Flying dart, 40x16, pointing right."""
+    out = Image.new("RGBA", (40, 16), (0, 0, 0, 0))
+    paste_center(out, fit(dart_layer(6), 38), 20, 8)
+    return out
 
 
-def draw_banana_held():
-    ban = banana_layer(9, peeled=True).rotate(-35, resample=Image.BICUBIC, expand=True)
-    out = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
-    paste_center(out, fit(ban, 29), 16, 16)
+def draw_blowgun_held():
+    """Blowgun at the mouth, 44x12, mouthpiece on the left, pointing right."""
+    out = Image.new("RGBA", (44, 12), (0, 0, 0, 0))
+    paste_center(out, fit(blowgun_layer(length=116, ow=7), 43), 22, 6)
     return out
 
 
@@ -2047,6 +2063,18 @@ def draw_app_icon():
     return down(img, (256, 256))
 
 
+def save_adaptive_icons(icon):
+    """Android adaptive icon layers (432x432): art inside the central 66%, plus a plain background."""
+    size = 432
+    inner = round(size * 0.66)
+    fg = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    art = icon.resize((inner, inner), Image.LANCZOS)
+    fg.alpha_composite(art, ((size - inner) // 2, (size - inner) // 2))
+    fg.save(ROOT / "game" / "icon_adaptive_fg.png", optimize=True)
+    Image.new("RGBA", (size, size), rgba(PAL["hill_near"])).save(
+        ROOT / "game" / "icon_adaptive_bg.png", optimize=True)
+
+
 def copy_assets():
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -2094,8 +2122,8 @@ def build_arena():
     img = Image.new("RGBA", (cols * CELL, rows * CELL))
     names = ("floor", "floor_alt", "wall", "border", "brick", "bomb", "powerup_bomb",
              "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
-             "powerup_banana", "powerup_mine", "powerup_hammer", "banana_peel",
-             "banana_held", "mine_marker", "skateboard_ride", "banana_tree",
+             "powerup_blowgun", "powerup_mine", "powerup_hammer", "dart",
+             "blowgun_held", "mine_marker", "skateboard_ride", "banana_tree",
              "banana_tree_empty", "rock", "player_dead", "bomb_spark")
     t = {n: Image.open(OUT / f"{n}.png").convert("RGBA") for n in names}
     sheet = Image.open(OUT / "explosion.png").convert("RGBA")
@@ -2125,8 +2153,8 @@ def build_arena():
              (8, 7): ("h", 180), (7, 7): ("corner", 180),
              (7, 6): ("v", 180), (7, 5): ("v", 180), (7, 4): ("v", 180)}
     items = {(9, 1): "powerup_flame", (11, 3): "powerup_speed", (1, 3): "powerup_bomb",
-             (11, 5): "powerup_glove", (11, 7): "powerup_skate", (7, 1): "powerup_banana",
-             (9, 9): "powerup_mine", (5, 7): "powerup_hammer", (8, 5): "banana_peel"}
+             (11, 5): "powerup_glove", (11, 7): "powerup_skate", (7, 1): "powerup_blowgun",
+             (9, 9): "powerup_mine", (5, 7): "powerup_hammer", (8, 5): "dart"}
     special = {(6, 2): "rock", (10, 8): "rock", (10, 2): "banana_tree", (4, 8): "banana_tree_empty"}
     reserved = set(links) | set(items) | set(river) | forced_bricks | {(3, 9), (4, 9)}
 
@@ -2165,7 +2193,7 @@ def build_arena():
     put(frame(players["blue"], 3), 11, 1)
     put(frame(stars, 1, 48, 48), 11, 1, 8, -22)
     put(frame(players["green"], 0), 1, 9)
-    put(t["banana_held"], 1, 9, 12, 30)
+    put(t["blowgun_held"], 1, 9, 10, 42)
     put(frame(players["yellow"], 1), 11, 9)
     put(frame(swing, 2), 11, 9, 34, 0)
     f = 2   # peak frame
@@ -2179,8 +2207,8 @@ def build_previews():
     names = ["floor", "floor_alt", "wall", "border", "brick", "bomb", "bomb_spark",
              "player_red", "player_blue", "player_green", "player_yellow", "player_dead",
              "powerup_bomb", "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
-             "powerup_banana", "powerup_mine", "powerup_hammer", "powerup_pineapple", "pineapple",
-             "pineapple_target", "banana_peel", "banana_held", "mine_marker", "skateboard_ride", "banana_tree", "banana_tree_empty", "rock",
+             "powerup_blowgun", "powerup_mine", "powerup_hammer", "powerup_pineapple", "pineapple",
+             "pineapple_target", "dart", "blowgun_held", "mine_marker", "skateboard_ride", "banana_tree", "banana_tree_empty", "rock",
              "water_h", "water_v", "water_corner", "confused_stars", "hammer_swing",
              "explosion", "app_icon", "logo"]
     files = [str(OUT / f"{n}.png") for n in names]
@@ -2211,11 +2239,11 @@ def main():
     save(draw_powerup_glove(), "powerup_glove.png")
     save(draw_powerup_skate(), "powerup_skate.png")
     save(draw_explosion_sheet(), "explosion.png")
-    save(draw_powerup_banana(), "powerup_banana.png")
+    save(draw_powerup_blowgun(), "powerup_blowgun.png")
     save(draw_powerup_mine(), "powerup_mine.png")
     save(draw_powerup_hammer(), "powerup_hammer.png")
-    save(draw_banana_peel(), "banana_peel.png")
-    save(draw_banana_held(), "banana_held.png")
+    save(draw_dart(), "dart.png")
+    save(draw_blowgun_held(), "blowgun_held.png")
     save(draw_confused_stars(), "confused_stars.png")
     save(draw_mine_marker(), "mine_marker.png")
     save(draw_hammer_swing(), "hammer_swing.png")
@@ -2246,6 +2274,7 @@ def main():
     icon = draw_app_icon()
     save(icon, "app_icon.png")
     icon.save(ROOT / "game" / "icon.png", optimize=True)
+    save_adaptive_icons(icon)
     if "--no-preview" not in sys.argv:
         build_previews()
     print("done:", OUT)

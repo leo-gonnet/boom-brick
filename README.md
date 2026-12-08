@@ -31,14 +31,15 @@ Full rules and tuning: [`docs/design-v1.md`](docs/design-v1.md).
 Needs Godot **4.7.2** (standard build) with export templates. Android builds also need JDK 17 and the Android SDK (build-tools 36.1.0), set in Editor Settings > Export > Android.
 
 ```sh
-godot --path game                                   # run
-cd game && godot --headless -s tests/run_tests.gd   # rules unit tests
+godot --headless --path game --import               # once, and after adding assets
+cd game && godot --headless -s tests/run_tests.gd   # unit tests (a test that logs an engine error fails)
 tools/net_smoke_test.sh                             # headless host + clients
 tools/match_smoke_test.sh [clients=2] [target=2]    # full match with bots
-tools/build.sh Linux                                # -> builds/linux/boom-brick.x86_64
-tools/build.sh Android debug                        # -> builds/android/boom-brick.apk
+tools/test.sh                                       # all of the above (CI runs this)
 ```
-Smoke tests accept `PORT=N` (game port N, discovery N+1; default 24680). The match test also accepts `ITEM=kind` (item given at round start; default banana). Dev flags (after `--`) are listed in the design doc.
+Both smoke tests accept `PORT=N` (game port N, discovery N+1; default 24680).
+The match test also accepts `ITEM=kind` (item given at round start; default blowgun).
+Performance: `tools/profile_match.sh` profiles a match; `godot --headless -s tests/bench.gd` runs micro-benchmarks.
 
 **Assets** (run `godot --headless --path game --import` afterwards):
 ```sh
@@ -47,7 +48,12 @@ uv run --with numpy --with pillow tools/audio/generate_sounds.py     # sound eff
 uv run --with numpy python tools/audio/generate_music.py             # music (needs ffmpeg)
 ```
 
-**Conventions:** GDScript with static types, following the official style guide. `snake_case` files, functions and variables; `PascalCase` classes and nodes; `CONSTANT_CASE` constants. One folder per scene under `game/scenes/`, script beside it. Tuning values only in `game/rules/tuning.gd`.
+## Build
+```sh
+tools/build.sh Linux            # -> builds/linux/boom-brick.x86_64 (single file, PCK embedded)
+tools/build.sh Android debug    # -> builds/android/boom-brick.apk
+# Android release needs GODOT_ANDROID_KEYSTORE_RELEASE_PATH/_USER/_PASSWORD
+```
 
 ## License
 Code and assets on `main` are under the [MIT License](LICENSE). The fonts in `game/assets/fonts/` keep their own licenses (Apache 2.0 and OFL).

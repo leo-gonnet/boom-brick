@@ -13,18 +13,18 @@ static func _open_grid() -> ArenaGrid:
 
 
 func _trace(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bombs: Dictionary = {},
-		players: Dictionary[int, Vector2] = {}) -> Items.PeelHit:
-	return Items.trace_peel(grid, Items.peel_start(cell), direction, 100.0 * C, bombs, players, cell)
+		players: Dictionary[int, Vector2] = {}) -> Items.DartHit:
+	return Items.trace_dart(grid, ArenaGrid.cell_to_world(cell), direction, 100.0 * C, bombs, players, cell)
 
 
-func test_peel_stops_at_wall() -> void:
+func test_dart_stops_at_wall() -> void:
 	var grid := _open_grid()
 	var hit := _trace(grid, Vector2i(1, 1), Vector2i.RIGHT)
 	check(hit.blocked and hit.victim == 0, "border wall stops it")
-	check_near(hit.travelled, 12 * C - Items.PEEL_RADIUS - 1.5 * C, "stops at the wall face", Items.PEEL_STEP)
+	check_near(hit.travelled, 12 * C - Items.DART_RADIUS - 1.5 * C, "stops at the wall face", Items.DART_STEP)
 
 
-func test_peel_stops_at_brick_and_bomb() -> void:
+func test_dart_stops_at_brick_and_bomb() -> void:
 	var grid := _open_grid()
 	grid.set_cell(Vector2i(5, 3), ArenaGrid.Cell.BRICK)
 	var hit := _trace(grid, Vector2i(2, 3), Vector2i.RIGHT)
@@ -33,17 +33,17 @@ func test_peel_stops_at_brick_and_bomb() -> void:
 	var bombs := {Vector2i(2, 5): true}
 	hit = _trace(grid, Vector2i(2, 2), Vector2i.DOWN, bombs)
 	check(hit.blocked, "bomb stops it")
-	check(hit.travelled < 3 * C - Items.PEEL_RADIUS, "before the bomb cell")
+	check(hit.travelled < 3 * C - Items.DART_RADIUS, "before the bomb cell")
 
 
-func test_peel_ignores_its_start_cell() -> void:
+func test_dart_ignores_its_start_cell() -> void:
 	var grid := _open_grid()
 	var bombs := {Vector2i(3, 3): true}
 	var hit := _trace(grid, Vector2i(3, 3), Vector2i.LEFT, bombs)
 	check(hit.blocked and hit.travelled > C, "the thrower's own bomb does not stop it")
 
 
-func test_peel_hits_first_player() -> void:
+func test_dart_hits_first_player() -> void:
 	var grid := _open_grid()
 	var players: Dictionary[int, Vector2] = {
 		7: ArenaGrid.cell_to_world(Vector2i(8, 4)),
@@ -55,7 +55,7 @@ func test_peel_hits_first_player() -> void:
 	check(hit.travelled < 4 * C, "hit before reaching the player's centre")
 
 
-func test_peel_player_before_wall() -> void:
+func test_dart_player_before_wall() -> void:
 	var grid := _open_grid()
 	grid.set_cell(Vector2i(6, 4), ArenaGrid.Cell.ROCK)
 	var players: Dictionary[int, Vector2] = {3: ArenaGrid.cell_to_world(Vector2i(7, 4))}
@@ -66,7 +66,7 @@ func test_peel_player_before_wall() -> void:
 	check_eq(hit.victim, 3, "a player before the rock is hit")
 
 
-func test_peel_misses_other_lanes_and_players_behind() -> void:
+func test_dart_misses_other_lanes_and_players_behind() -> void:
 	var grid := _open_grid()
 	var players: Dictionary[int, Vector2] = {
 		4: ArenaGrid.cell_to_world(Vector2i(6, 5)),
@@ -79,19 +79,53 @@ func test_peel_misses_other_lanes_and_players_behind() -> void:
 	check_eq(hit.victim, 4, "half in the lane: hit by proximity")
 
 
-func test_peel_step_by_step() -> void:
+func test_dart_hits_player_standing_on_a_bomb() -> void:
+	var grid := _open_grid()
+	var bombs := {Vector2i(6, 4): true}
+	var players: Dictionary[int, Vector2] = {3: ArenaGrid.cell_to_world(Vector2i(6, 4))}
+	var hit := _trace(grid, Vector2i(2, 4), Vector2i.RIGHT, bombs, players)
+	check_eq(hit.victim, 3, "the bomb does not shield the player on it")
+	players[3] = ArenaGrid.cell_to_world(Vector2i(6, 4)) + Vector2(0.4 * C, 0.0)
+	hit = _trace(grid, Vector2i(2, 4), Vector2i.RIGHT, bombs, players)
+	check_eq(hit.victim, 3, "nor one stepping off it")
+	players[3] = ArenaGrid.cell_to_world(Vector2i(7, 4))
+	hit = _trace(grid, Vector2i(2, 4), Vector2i.RIGHT, bombs, players)
+	check(hit.blocked and hit.victim == 0, "a player behind the bomb is safe")
+
+
+func test_dart_start() -> void:
+	var cell := Vector2i(3, 5)
+	var shooter := ArenaGrid.cell_to_world(cell) + Vector2(0.3 * C, 0.1 * C)
+	check_eq(Items.dart_start(shooter, Vector2i.RIGHT), Vector2(shooter.x, ArenaGrid.cell_to_world(cell).y),
+			"along the row: level with the shooter, on the lane")
+	check_eq(Items.dart_start(shooter, Vector2i.UP), Vector2(ArenaGrid.cell_to_world(cell).x, shooter.y),
+			"along the column: level with the shooter, on the lane")
+
+
+func test_can_shoot() -> void:
+	var grid := _open_grid()
+	grid.set_cell(Vector2i(4, 3), ArenaGrid.Cell.BRICK)
+	var bombs := {Vector2i(3, 4): true}
+	check(not Items.can_shoot(grid, Vector2i(3, 3), Vector2i.RIGHT, bombs), "brick ahead")
+	check(not Items.can_shoot(grid, Vector2i(3, 3), Vector2i.DOWN, bombs), "bomb ahead")
+	check(not Items.can_shoot(grid, Vector2i(1, 1), Vector2i.UP, bombs), "border ahead")
+	check(Items.can_shoot(grid, Vector2i(3, 3), Vector2i.LEFT, bombs), "open floor ahead")
+	check(not Items.can_shoot(grid, Vector2i(3, 3), Vector2i.ZERO, bombs), "no direction")
+
+
+func test_dart_step_by_step() -> void:
 	var grid := _open_grid()
 	var players: Dictionary[int, Vector2] = {2: ArenaGrid.cell_to_world(Vector2i(1, 7))}
 	var start := Vector2i(1, 2)
-	var position := Items.peel_start(start)
+	var position := ArenaGrid.cell_to_world(start)
 	var frames := 0
-	var hit := Items.PeelHit.new()
+	var hit := Items.DartHit.new()
 	while not hit.is_over() and frames < 100:
-		hit = Items.trace_peel(grid, position, Vector2i.DOWN, Items.PEEL_SPEED_PIXELS / 60.0, {}, players, start)
+		hit = Items.trace_dart(grid, position, Vector2i.DOWN, Items.DART_SPEED_PIXELS / 60.0, {}, players, start)
 		position += Vector2.DOWN * hit.travelled
 		frames += 1
 	check_eq(hit.victim, 2, "hit after several frames")
-	check(frames > 20 and frames < 40, "about 4 cells at 9 cells/s: ~27 frames (got %d)" % frames)
+	check(frames > 15 and frames < 30, "about 4.4 cells at 12 cells/s: ~22 frames (got %d)" % frames)
 
 
 func test_mine_arms_when_owner_leaves() -> void:

@@ -71,7 +71,8 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	handle_event(event)
+	if handle_event(event):
+		get_viewport().set_input_as_handled()
 
 
 func set_active(value: bool) -> void:
@@ -116,6 +117,10 @@ func handle_event(event: InputEvent) -> bool:
 		_set_direction(dpad_direction(drag.position - dpad_center()))
 		return true
 	return false
+
+
+func refresh_layout() -> void:
+	queue_redraw()
 
 
 func safe_rect() -> Rect2:

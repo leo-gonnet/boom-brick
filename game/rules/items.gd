@@ -3,17 +3,17 @@ extends RefCounted
 
 enum Smash { NOTHING, BREAK_BRICK, CLEAR_BLOCK, SHAKE_TREE }
 
-const PEEL_SPEED_PIXELS := Tuning.PEEL_SPEED * ArenaGrid.CELL_SIZE
-const PEEL_RADIUS := 0.25 * ArenaGrid.CELL_SIZE
-const PEEL_HIT_DISTANCE := 0.6 * ArenaGrid.CELL_SIZE
-const PEEL_STEP := 4.0
-const PEEL_MAX_DISTANCE := ArenaGrid.WIDTH * ArenaGrid.CELL_SIZE
+const DART_SPEED_PIXELS := Tuning.DART_SPEED * ArenaGrid.CELL_SIZE
+const DART_RADIUS := 0.25 * ArenaGrid.CELL_SIZE
+const DART_HIT_DISTANCE := 0.6 * ArenaGrid.CELL_SIZE
+const DART_STEP := 4.0
+const DART_MAX_DISTANCE := ArenaGrid.WIDTH * ArenaGrid.CELL_SIZE
 const NO_CELL := Vector2i(-1000, -1000)
 const ARC_HEIGHT := 1.1 * ArenaGrid.CELL_SIZE
 const HAND_HEIGHT := 0.4 * ArenaGrid.CELL_SIZE
 
 
-class PeelHit:
+class DartHit:
 	extends RefCounted
 	var travelled := 0.0
 	var blocked := false
@@ -46,40 +46,53 @@ class Pineapple:
 	var time_left := 0.0
 
 
-static func peel_start(cell: Vector2i) -> Vector2:
-	return ArenaGrid.cell_to_world(cell)
+## Where a dart leaves the blowgun: on the shooter's lane, level with where they stand along it.
+static func dart_start(shooter: Vector2, direction: Vector2i) -> Vector2:
+	var centre := ArenaGrid.cell_to_world(ArenaGrid.world_to_cell(shooter))
+	return Vector2(shooter.x, centre.y) if direction.x != 0 else Vector2(centre.x, shooter.y)
 
 
-static func trace_peel(grid: ArenaGrid, from: Vector2, direction: Vector2i, distance: float,
-		bombs: Dictionary, players: Dictionary[int, Vector2], start_cell: Vector2i) -> PeelHit:
-	var hit := PeelHit.new()
+## False when the cell ahead is a wall, a block or a bomb: the dart could hit no one.
+static func can_shoot(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bombs: Dictionary) -> bool:
+	var ahead := cell + direction
+	return absi(direction.x) + absi(direction.y) == 1 and not grid.is_solid(ahead) and not bombs.has(ahead)
+
+
+static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, distance: float,
+		bombs: Dictionary, players: Dictionary[int, Vector2], start_cell: Vector2i) -> DartHit:
+	var hit := DartHit.new()
 	if absi(direction.x) + absi(direction.y) != 1:
 		hit.blocked = true
 		return hit
 	var forward := Vector2(direction)
-	var limit := minf(distance, PEEL_MAX_DISTANCE)
+	var limit := minf(distance, DART_MAX_DISTANCE)
 	var travelled := 0.0
 	while true:
 		var point := from + forward * travelled
-		var front := ArenaGrid.world_to_cell(point + forward * PEEL_RADIUS)
+		var front := ArenaGrid.world_to_cell(point + forward * DART_RADIUS)
+		# Players first: one standing on a bomb is hit before the bomb stops the dart.
+		hit.victim = _dart_victim(point, front, forward, players)
+		if hit.victim != 0:
+			break
 		if front != start_cell and (grid.is_solid(front) or bombs.has(front)):
 			hit.blocked = true
 			break
-		hit.victim = _peel_victim(point, forward, players)
-		if hit.victim != 0 or travelled >= limit:
+		if travelled >= limit:
 			break
-		travelled = minf(travelled + PEEL_STEP, limit)
+		travelled = minf(travelled + DART_STEP, limit)
 	hit.travelled = travelled
 	return hit
 
 
-static func _peel_victim(point: Vector2, forward: Vector2, players: Dictionary[int, Vector2]) -> int:
+static func _dart_victim(point: Vector2, front: Vector2i, forward: Vector2,
+		players: Dictionary[int, Vector2]) -> int:
 	var cell := ArenaGrid.world_to_cell(point)
 	for peer_id: int in players:
 		var position := players[peer_id]
-		var near := position.distance_to(point) <= PEEL_HIT_DISTANCE \
-				and (position - point).dot(forward) >= -PEEL_RADIUS
-		if near or ArenaGrid.world_to_cell(position) == cell:
+		var near := position.distance_to(point) <= DART_HIT_DISTANCE \
+				and (position - point).dot(forward) >= -DART_RADIUS
+		var player_cell := ArenaGrid.world_to_cell(position)
+		if near or player_cell == cell or player_cell == front:
 			return peer_id
 	return 0
 

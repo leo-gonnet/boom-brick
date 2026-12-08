@@ -38,6 +38,8 @@ func _process(delta: float) -> void:
 func start_responding() -> Error:
 	stop_responding()
 	_responder = PacketPeerUDP.new()
+	# Broadcast flag also makes Android keep receiving broadcast DISCOVER packets.
+	_responder.set_broadcast_enabled(true)
 	var error := _responder.bind(port())
 	if error != OK:
 		push_warning("LanDiscovery: cannot bind UDP port %d (error %d)." % [port(), error])

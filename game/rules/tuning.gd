@@ -15,6 +15,7 @@ const BOMB_SLIDE_SPEED := 7.0
 const CONVEYOR_SPEED := 1.0
 
 const ROCK_COUNT := 20
+const RIVER_ROCK_COUNT := ROCK_COUNT - 6
 const BRICK_RATIO := 0.75
 const MAX_BANANA_TREES := 2
 const TREE_REGROW_TIME := 6.0
@@ -25,24 +26,27 @@ const WEIGHT_FLAME := 26
 const WEIGHT_BOOTS := 16
 const WEIGHT_GLOVE := 8
 const WEIGHT_SKATE := 6
-const WEIGHT_BANANA := 6
+const WEIGHT_BLOWGUN := 6
 const WEIGHT_MINE := 6
 const WEIGHT_HAMMER := 6
 const WEIGHT_PINEAPPLE := 6
 
-const BANANA_USES := 1
+const BLOWGUN_USES := 1
 const MINE_USES := 1
 const HAMMER_USES := 2
 const PINEAPPLE_USES := 1
-const EAT_TIME := 0.35
-const PEEL_SPEED := 9.0
-const CONFUSE_TIME := 3.0
+const BLOW_TIME := 0.25
+const DART_SPEED := 12.0
+const CONFUSE_TIME := 4.0
+# Longest flight a late peer skips to catch up with the host's dart.
+const DART_MAX_CATCH_UP := 0.3
 const CONFUSED_SPEED := 0.5
 const HAMMER_WINDUP := 0.6
 const THROW_TIME := 0.25
 const PINEAPPLE_DISTANCE := 3
 const PINEAPPLE_FLIGHT := 0.45
 
+const PLAYER_RADIUS := 0.4
 const CORNER_ASSIST := 0.45
 const TURN_BUFFER := 0.2
 
@@ -51,3 +55,13 @@ const FAST_ROUND_TIME := 20.0
 const TIMER_ALERT := 10.0
 const CLOSE_INTERVAL := 0.3
 const CLOSE_WARNING := 0.75
+
+# Match flow
+const DEFAULT_TARGET_SCORE := 3
+const COUNTDOWN_TIME := 3.0
+const END_DELAY := 1.0
+const BANNER_TIME := 1.6
+const SCOREBOARD_TIME := 3.0
+const FAST_ROUNDS_PACE := 0.3
+const MAX_BOMB_DISTANCE := 1
+const PUSH_REQUEST_INTERVAL := 0.25

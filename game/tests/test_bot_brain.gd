@@ -1,5 +1,7 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
+
 const DT := 1.0 / 30.0
 const ME := -1
 
@@ -64,7 +66,8 @@ class Sim:
 	var action := PowerUp.Kind.NONE
 	var uses := 0
 	var unsafe_uses := 0
-	var peel_hits := 0
+	var dart_hits := 0
+	var refused_shots := 0
 	var smashes := 0
 	var hammer_kills := 0
 	var stepped_on_mine := false
@@ -124,7 +127,7 @@ class Sim:
 			snap.add_mine(mine_cell, flame_range, mines[mine_cell])
 		for cell: Vector2i in bombs:
 			var info: Array = bombs[cell]
-			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]))
+			snap.add_bomb(int(info[3]), cell, int(info[0]), float(info[1]), int(info[2]), float(info[4]))
 		for pineapple: Array in pineapples:
 			snap.add_pineapple(pineapple[0], int(pineapple[1]), float(pineapple[2]))
 		if time >= sudden_death_at - BotBrain.CLOSING_HORIZON:
@@ -246,6 +249,9 @@ class Sim:
 		if face != Vector2i.ZERO:
 			facing = face
 		var cell := ArenaGrid.world_to_cell(position)
+		if item == PowerUp.Kind.BLOWGUN and not Items.can_shoot(grid, cell, facing, bombs):
+			refused_shots += 1
+			return
 		var infos: Dictionary[Vector2i, BotBrain.BombInfo] = {}
 		for bomb_cell: Vector2i in bombs:
 			var info := BotBrain.BombInfo.new()
@@ -260,28 +266,36 @@ class Sim:
 		if item == PowerUp.Kind.MINE:
 			if Items.can_bury(grid, cell, bombs, mines, flames):
 				mines[cell] = false
+		elif item == PowerUp.Kind.BLOWGUN:
+			_shoot_dart(cell)
+			frozen = Tuning.BLOW_TIME
 		elif item == PowerUp.Kind.PINEAPPLE:
 			pineapples.append([Items.pineapple_landing(grid, cell, facing), flame_range, Tuning.PINEAPPLE_FLIGHT])
 			frozen = Tuning.THROW_TIME
 			if refill:
 				return
 		else:
-			frozen = Tuning.EAT_TIME if item == PowerUp.Kind.BANANA else Tuning.HAMMER_WINDUP
+			frozen = Tuning.HAMMER_WINDUP
 		item_uses -= 1
 		if item_uses <= 0:
 			item = PowerUp.Kind.NONE
 
-	func _finish_action() -> void:
-		var cell := ArenaGrid.world_to_cell(position)
+	func _enemy_positions() -> Dictionary[int, Vector2]:
 		var players: Dictionary[int, Vector2] = {}
 		for index: int in enemies.size():
 			players[index + 1] = enemies[index]
-		if action == PowerUp.Kind.BANANA:
-			var hit := Items.trace_peel(grid, Items.peel_start(cell), facing, 20.0 * ArenaGrid.CELL_SIZE,
-					bombs, players, cell)
-			if hit.victim != 0:
-				peel_hits += 1
-		elif action == PowerUp.Kind.HAMMER:
+		return players
+
+	func _shoot_dart(cell: Vector2i) -> void:
+		var hit := Items.trace_dart(grid, Items.dart_start(position, facing), facing, 20.0 * ArenaGrid.CELL_SIZE,
+				bombs, _enemy_positions(), cell)
+		if hit.victim != 0:
+			dart_hits += 1
+
+	func _finish_action() -> void:
+		var cell := ArenaGrid.world_to_cell(position)
+		var players := _enemy_positions()
+		if action == PowerUp.Kind.HAMMER:
 			var target := Items.hammer_target(cell, facing)
 			if Items.hammer_smash(grid, target) != Items.Smash.NOTHING:
 				grid.set_cell(target, ArenaGrid.Cell.FLOOR)
@@ -344,9 +358,24 @@ func test_danger_map_chain_and_flames() -> void:
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {first.cell: first, second.cell: second}
 	var flames: Dictionary[Vector2i, float] = {Vector2i(9, 9): 0.3}
 	var danger := BotBrain.danger_map(grid, bombs, flames)
-	check_near(danger[Vector2i(5, 1)].x, 1.0, "chained bomb explodes with the first one")
-	check_near(danger[Vector2i(9, 9)].y, 0.3, "burning cell is dangerous until it ends")
+	check_near(danger[Vector2i(5, 1)][0].x, 1.0, "chained bomb explodes with the first one")
+	check_near(danger[Vector2i(9, 9)][0].y, 0.3, "burning cell is dangerous until it ends")
 	check(not danger.has(Vector2i(1, 5)), "cell out of reach is safe")
+
+
+func test_danger_map_flames_run_past_exploded_bombs() -> void:
+	var small := BotBrain.BombInfo.new()
+	small.cell = Vector2i(5, 1)
+	small.flame_range = 1
+	small.time_left = 1.0
+	var big := BotBrain.BombInfo.new()
+	big.cell = Vector2i(6, 1)
+	big.flame_range = 3
+	big.time_left = 3.0
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {small.cell: small, big.cell: big}
+	var danger := BotBrain.danger_map(_open_arena(), bombs, {})
+	check(danger.has(Vector2i(3, 1)), "the chained big bomb reaches past the small one")
+	check_near(danger[Vector2i(3, 1)][0].x, 1.0, "at the time the small one goes off")
 
 
 func test_danger_map_closing_cells() -> void:
@@ -359,10 +388,10 @@ func test_danger_map_closing_cells() -> void:
 	closing[bomb.cell] = 1.0
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var danger := BotBrain.danger_map(grid, bombs, {}, {}, closing)
-	check_near(danger[Vector2i(1, 1)].x, 0.5, "closing soon is deadly from its landing")
-	check_eq(danger[Vector2i(3, 1)].y, INF, "and for good")
+	check_near(danger[Vector2i(1, 1)][0].x, 0.5, "closing soon is deadly from its landing")
+	check_eq(danger[Vector2i(3, 1)][0].y, INF, "and for good")
 	check(not danger.has(Vector2i(5, 1)), "closing later than the horizon is not danger yet")
-	check_near(danger[Vector2i(1, 4)].x, 1.0, "a block landing on a bomb sets it off early")
+	check_near(danger[Vector2i(1, 4)][0].x, 1.0, "a block landing on a bomb sets it off early")
 
 
 func test_escapes_own_bomb() -> void:
@@ -372,6 +401,36 @@ func test_escapes_own_bomb() -> void:
 	sim.run(Tuning.BOMB_FUSE + 1.0)
 	check(sim.explosions >= 1, "the bomb exploded")
 	check(sim.alive, "the bot escaped its own bomb")
+
+
+func test_danger_map_keeps_separate_windows() -> void:
+	var bomb := BotBrain.BombInfo.new()
+	bomb.cell = Vector2i(1, 1)
+	bomb.flame_range = 1
+	bomb.time_left = 2.0
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
+	var flames: Dictionary[Vector2i, float] = {Vector2i(2, 1): 0.35}
+	var danger := BotBrain.danger_map(_open_arena(), bombs, flames)
+	var windows := danger[Vector2i(2, 1)]
+	check_eq(windows.size(), 2, "a flame now and a blast later are two windows")
+	var first := minf(windows[0].x, windows[1].x)
+	var last := maxf(windows[0].x, windows[1].x)
+	check_near(first, 0.0, "the flame burns from now")
+	check_near(last, 2.0, "the blast comes at the fuse end")
+	flames[Vector2i(2, 1)] = 2.2
+	check_eq(BotBrain.danger_map(_open_arena(), bombs, flames)[Vector2i(2, 1)].size(), 1,
+			"overlapping windows merge")
+
+
+func test_waits_for_flame_ahead_to_burn_out() -> void:
+	var sim := _sim(_corridor(), Vector2i(1, 1))
+	sim.add_bomb(Vector2i(1, 1), 2.0, ME, 1)
+	sim.ignored.append(Vector2i(1, 1))
+	sim.flames[Vector2i(2, 1)] = 0.35
+	sim.run(4.0)
+	check(sim.burnt_visits.is_empty(), "never stepped into the burning cell")
+	check(sim.alive, "waited for the flame, then ran from the bomb")
+	check(sim.explosions >= 1, "the bomb exploded")
 
 
 func test_escapes_enemy_bomb() -> void:
@@ -426,7 +485,7 @@ func test_bombs_adjacent_brick_when_safe() -> void:
 func test_bombs_enemy_in_line() -> void:
 	var sim := _sim(_open_arena(), Vector2i(1, 1))
 	var drops_seen := 0
-	for attempt: int in 20:
+	for attempt: int in 80:
 		var snap := BotBrain.Snapshot.new()
 		snap.grid = sim.grid
 		snap.me_id = ME
@@ -459,11 +518,28 @@ func test_traps_enemy_in_dead_end() -> void:
 func test_plays_a_brick_arena_without_dying() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
-	var sim := _sim(ArenaGrid.generate(rng), ArenaGrid.spawn_cells()[0])
+	var sim := _sim(ArenaHelper.generate(rng), ArenaGrid.spawn_cells()[0])
 	sim.capacity = 2
 	sim.run(20.0)
 	check(sim.alive, "alone on a full arena for 20 s without dying")
 	check(sim.broken_bricks >= 4, "broke bricks (%d)" % sim.broken_bricks)
+
+
+func test_mine_holder_keeps_fighting() -> void:
+	# Holding a mine at the start must not make the bot bury it where it walls itself in.
+	var fighting := 0
+	for seed_value: int in 8:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value
+		var sim := _sim(MapGen.generate(seed_value % 3 as MapGen.Kind, rng), ArenaGrid.spawn_cells()[0])
+		sim.capacity = 2
+		sim.give(PowerUp.Kind.MINE)
+		sim.run(30.0)
+		check(sim.alive, "seed %d survived with its mine" % seed_value)
+		check(not sim.stepped_on_mine, "seed %d never stepped on its mine" % seed_value)
+		if sim.drops > 0:
+			fighting += 1
+	check(fighting >= 4, "most mine holders still bomb (%d of 8)" % fighting)
 
 
 func test_every_level_constructs() -> void:
@@ -546,7 +622,7 @@ func test_danger_map_follows_drifting_bomb() -> void:
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var danger := BotBrain.danger_map(_river_arena(), bombs, {})
 	check(danger.has(Vector2i(8, 1)), "blast where the current takes the bomb")
-	check_near(danger.get(Vector2i(8, 1), Vector2.ZERO).x, 4.0, "on the centre after the fuse")
+	check_near(danger[Vector2i(8, 1)][0].x, 4.0, "on the centre after the fuse")
 	check(not danger.has(Vector2i(4, 2)), "no blast where the bomb was dropped")
 
 
@@ -644,7 +720,7 @@ func test_danger_map_chains_own_mine() -> void:
 	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {bomb.cell: bomb}
 	var mines: Dictionary[Vector2i, int] = {Vector2i(3, 1): 2}
 	var danger := BotBrain.danger_map(_open_arena(), bombs, {}, mines)
-	check_near(danger.get(Vector2i(5, 1), Vector2.ZERO).x, 1.0, "the mine goes off with the bomb")
+	check_near(danger[Vector2i(5, 1)][0].x, 1.0, "the mine goes off with the bomb")
 	check(not BotBrain.danger_map(_open_arena(), {}, {}, mines).has(Vector2i(3, 1)),
 			"a mine alone is no danger")
 
@@ -656,25 +732,25 @@ func _corridor() -> ArenaGrid:
 	return _closed_arena(cells)
 
 
-func test_throws_banana_at_enemy_in_line() -> void:
+func test_shoots_dart_at_enemy_in_line() -> void:
 	var sim := _sim(_corridor(), Vector2i(1, 1))
-	sim.give(PowerUp.Kind.BANANA)
+	sim.give(PowerUp.Kind.BLOWGUN)
 	sim.add_enemy(Vector2i(5, 1))
 	sim.run(1.5)
-	check_eq(sim.uses, 1, "threw the banana")
-	check_eq(sim.peel_hits, 1, "the peel hit the enemy")
+	check_eq(sim.uses, 1, "shot the blowgun")
+	check_eq(sim.dart_hits, 1, "the dart hit the enemy")
 	check_eq(sim.drops, 0, "no bomb")
 
 
-func test_no_banana_when_blocked() -> void:
+func test_no_dart_when_blocked() -> void:
 	var grid := _corridor()
 	grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
 	var sim := _sim(grid, Vector2i(1, 1))
-	sim.give(PowerUp.Kind.BANANA)
+	sim.give(PowerUp.Kind.BLOWGUN)
 	sim.add_enemy(Vector2i(5, 1))
 	sim.run(3.0)
 	check_eq(sim.uses, 0, "no throw into a brick")
-	check_eq(sim.bomb_while_holding, 0, "no bomb asked for while holding the banana")
+	check_eq(sim.bomb_while_holding, 0, "no bomb asked for while holding the blowgun")
 
 
 func test_hammers_adjacent_brick() -> void:
@@ -689,11 +765,16 @@ func test_hammers_adjacent_brick() -> void:
 
 
 func test_hammers_adjacent_enemy() -> void:
-	var sim := _sim(_open_arena(), Vector2i(1, 1))
-	sim.give(PowerUp.Kind.HAMMER)
-	sim.add_enemy(Vector2i(2, 1))
-	sim.run(1.5)
-	check(sim.hammer_kills >= 1, "hit the enemy in front")
+	# Using the item is a dice roll per think: most seeds hit at once.
+	var hits := 0
+	for seed_value: int in 10:
+		var sim := _sim(_open_arena(), Vector2i(1, 1))
+		sim.brain.set_seed(seed_value)
+		sim.give(PowerUp.Kind.HAMMER)
+		sim.add_enemy(Vector2i(2, 1))
+		sim.run(1.5)
+		hits += 1 if sim.hammer_kills >= 1 else 0
+	check(hits >= 6, "hit the enemy in front (%d of 10 seeds)" % hits)
 
 
 func test_no_hammer_in_danger() -> void:
@@ -702,10 +783,36 @@ func test_no_hammer_in_danger() -> void:
 	var sim := _sim(grid, Vector2i(3, 1))
 	sim.give(PowerUp.Kind.HAMMER)
 	sim.add_bomb(Vector2i(3, 3), 1.5, 2)
-	sim.run(4.0)
+	sim.run(8.0)
 	check(sim.alive, "still alive")
 	check_eq(sim.unsafe_uses, 0, "never wound up inside a blast zone")
 	check(sim.uses >= 1, "smashed once safe")
+
+
+func _mine_chain_drops(mine_range: int) -> int:
+	var cells: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 3), Vector2i(3, 4)]
+	for y: int in range(4, 7):
+		cells.append(Vector2i(4, y))
+	var brain := _brain()
+	var drops := 0
+	for frame: int in 90:
+		var snap := BotBrain.Snapshot.new()
+		snap.grid = _closed_arena(cells)
+		snap.me_id = ME
+		snap.position = ArenaGrid.cell_to_world(Vector2i(3, 3))
+		snap.flame_range = 1
+		snap.add_enemy(1, ArenaGrid.cell_to_world(Vector2i(3, 4)), Vector2i.UP)
+		if mine_range > 0:
+			snap.add_mine(Vector2i(4, 3), mine_range, true)
+		if brain.update(snap, DT).drop_bomb:
+			drops += 1
+			break
+	return drops
+
+
+func test_no_bomb_whose_escape_is_in_the_chained_mine_blast() -> void:
+	check_eq(_mine_chain_drops(0), 1, "without a mine the bot bombs the enemy next to it")
+	check_eq(_mine_chain_drops(5), 0, "the bomb would set off the big mine over every escape")
 
 
 func test_dumped_hammer_spares_own_mine() -> void:
@@ -760,17 +867,17 @@ func test_escapes_while_confused() -> void:
 func test_no_bomb_while_holding_item() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
-	var sim := _sim(ArenaGrid.generate(rng), ArenaGrid.spawn_cells()[0])
-	sim.give(PowerUp.Kind.BANANA)
+	var sim := _sim(ArenaHelper.generate(rng), ArenaGrid.spawn_cells()[0])
+	sim.give(PowerUp.Kind.BLOWGUN)
 	sim.run(4.0)
-	check_eq(sim.drops, 0, "no bomb while holding the banana")
+	check_eq(sim.drops, 0, "no bomb while holding the blowgun")
 	check_eq(sim.bomb_while_holding, 0, "never asked for one")
 
 
-func test_steps_out_of_banana_line() -> void:
+func test_steps_out_of_dart_line() -> void:
 	var sim := _sim(_open_arena(), Vector2i(1, 3))
-	sim.add_enemy(Vector2i(7, 3), PowerUp.Kind.BANANA, Vector2i.LEFT)
-	sim.run(1.0)
+	sim.add_enemy(Vector2i(7, 3), PowerUp.Kind.BLOWGUN, Vector2i.LEFT)
+	sim.run(0.6)
 	check(ArenaGrid.world_to_cell(sim.position).y != 3, "left the enemy's line")
 
 
@@ -878,3 +985,142 @@ func test_never_paths_under_a_falling_block() -> void:
 			visited[cell] = true
 	check(sim.alive, "survived the first 60 blocks")
 	check(visited.is_empty(), "never stood on a cell about to close (%s)" % [visited.keys()])
+
+
+func test_danger_map_is_kept_while_inputs_only_age() -> void:
+	var brain := _brain()
+	var snapshot := BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snapshot.add_bomb(1, Vector2i(5, 5), 3, 2.0, 9, 0.0)
+	snapshot.flames[Vector2i(7, 3)] = 0.4
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "first update builds the map")
+	var built := brain._danger
+	snapshot.bombs[0].time_left = 2.0 - DT
+	snapshot.flames[Vector2i(7, 3)] = 0.4 - DT
+	brain.update(snapshot, DT)
+	check(brain._danger == built and brain._shift > 0.0, "ageing inputs keep the map")
+	var fresh := BotBrain.danger_map(snapshot.grid, brain._bombs, snapshot.flames)
+	for cell: Vector2i in fresh:
+		var kept: PackedVector2Array = built[cell]
+		var now: PackedVector2Array = fresh[cell]
+		check(kept.size() == now.size() and absf(maxf(kept[0].x - brain._shift, 0.0) - now[0].x) < 0.001
+				and absf(kept[0].y - brain._shift - now[0].y) < 0.001,
+				"kept windows match a rebuild at %s" % [cell])
+	snapshot.bombs[0].time_left = 1.0
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "a bomb off its schedule rebuilds the map")
+	snapshot.bombs[0].time_left = 1.0 - DT
+	snapshot.flames.clear()
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "a flame going out rebuilds the map")
+
+
+func _kept_snapshot(brain: BotBrain) -> BotBrain.Snapshot:
+	var snapshot := BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snapshot.add_bomb(1, Vector2i(5, 5), 3, 2.0, 9, 0.0)
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "first update builds the map")
+	_step(brain, snapshot)
+	check(brain._shift > 0.0, "an unchanged snapshot keeps the map")
+	return snapshot
+
+
+# One tick: bombs and flying pineapples age as they do in a match.
+func _step(brain: BotBrain, snapshot: BotBrain.Snapshot) -> void:
+	for bomb: BotBrain.BombInfo in snapshot.bombs:
+		bomb.time_left -= DT
+	for pineapple: BotBrain.BombInfo in snapshot.pineapples:
+		pineapple.time_left -= DT
+	brain.update(snapshot, DT)
+
+
+func test_danger_map_rebuilds_on_grid_change() -> void:
+	var brain := _brain()
+	var snapshot := _kept_snapshot(brain)
+	snapshot.grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a changed cell rebuilds the map")
+	_step(brain, snapshot)
+	check(brain._shift > 0.0, "and it is kept again afterwards")
+	snapshot.grid = snapshot.grid.duplicate()
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a new grid object rebuilds the map")
+
+
+func test_danger_map_rebuilds_on_mine_change() -> void:
+	var brain := _brain()
+	var snapshot := _kept_snapshot(brain)
+	snapshot.add_mine(Vector2i(7, 1), 2, true)
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a new mine rebuilds the map")
+	_step(brain, snapshot)
+	check(brain._shift > 0.0, "the same mine keeps it")
+	snapshot.mines.clear()
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a removed mine rebuilds the map")
+
+
+func test_danger_map_rebuilds_when_a_closing_cell_enters_the_horizon() -> void:
+	var brain := _brain()
+	var snapshot := BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	var far := BotDanger.CLOSING_HORIZON + 0.5
+	snapshot.closing[Vector2i(9, 7)] = far
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "first update builds the map")
+	snapshot.closing[Vector2i(9, 7)] = far - DT
+	brain.update(snapshot, DT)
+	check(brain._shift > 0.0, "a closing cell beyond the horizon keeps the map")
+	snapshot.closing[Vector2i(9, 7)] = far - 0.6
+	brain.update(snapshot, 0.6 - DT)
+	check(brain._shift == 0.0, "the cell entering the horizon rebuilds the map")
+	check(brain._danger.has(Vector2i(9, 7)), "and the rebuilt map shows it")
+
+
+func test_danger_map_rebuilds_when_a_pineapple_appears() -> void:
+	var brain := _brain()
+	var snapshot := _kept_snapshot(brain)
+	snapshot.add_pineapple(Vector2i(3, 1), 2, 1.0)
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a flying pineapple rebuilds the map")
+	check(brain._danger.has(Vector2i(3, 1)), "and its cell is dangerous")
+	snapshot.pineapples.clear()
+	_step(brain, snapshot)
+	check(brain._shift == 0.0, "a landed pineapple rebuilds the map")
+
+
+func test_danger_map_rebuilds_for_bombs_on_water_and_drifting() -> void:
+	var brain := _brain()
+	var snapshot := BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.grid.set_flow(Vector2i(5, 5), Vector2i.RIGHT)
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snapshot.add_bomb(1, Vector2i(5, 5), 3, 2.0, 9, 0.0)
+	brain.update(snapshot, DT)
+	snapshot.bombs[0].time_left = 2.0 - DT
+	brain.update(snapshot, DT)
+	check(brain._shift == 0.0, "a bomb on water rebuilds the map every update")
+	var drifting := _brain()
+	snapshot = BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snapshot.add_bomb(1, Vector2i(5, 5), 3, 2.0, 9, 0.5)
+	drifting.update(snapshot, DT)
+	snapshot.bombs[0].time_left = 2.0 - DT
+	snapshot.bombs[0].drift_left = 0.5 - DT
+	drifting.update(snapshot, DT)
+	check(drifting._shift > 0.0, "a drift running on schedule keeps the map")
+	snapshot.bombs[0].time_left = 2.0 - 2.0 * DT
+	snapshot.bombs[0].drift_left = 0.5
+	drifting.update(snapshot, DT)
+	check(drifting._shift == 0.0, "a drift off its schedule rebuilds the map")

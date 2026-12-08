@@ -21,8 +21,11 @@ func _ready() -> void:
 
 
 func aim(from: Vector2, landing: Vector2i) -> void:
+	var target := ArenaGrid.cell_to_world(landing)
+	if visible and from == _from and target == _to:
+		return
 	_from = from
-	_to = ArenaGrid.cell_to_world(landing)
+	_to = target
 	_marker.position = _to
 	show()
 	queue_redraw()

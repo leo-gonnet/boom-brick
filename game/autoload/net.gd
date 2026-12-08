@@ -20,8 +20,11 @@ const SLOT_CYCLE: Array[int] = [BotBrain.Level.EASY, BotBrain.Level.NORMAL,
 const HOST_ID := 1
 const CONNECT_TIMEOUT := 5.0
 const ENET_MAX_CLIENTS := MAX_PLAYERS + 4
+const PEER_TIMEOUT_MIN_MS := 3000
+const PEER_TIMEOUT_MAX_MS := 6000
 const AUTH_OK := "OK"
 const AUTH_REFUSED_PREFIX := "REFUSED:"
+const MATCH_STARTED_REFUSAL := "A match is in progress. Try again when it ends."
 const PLAYER_COLORS: Array[Color] = [
 	Color(0.91, 0.26, 0.22),
 	Color(0.22, 0.52, 0.93),
@@ -32,10 +35,12 @@ const COLOR_NAMES: Array[String] = ["Red", "Blue", "Green", "Yellow"]
 
 var players: Dictionary[int, Dictionary] = {}
 var match_running: bool = false
+var discoverable: bool = false
 var last_results: Dictionary = {}
 var game_version: String = str(ProjectSettings.get_setting("application/config/version", "0"))
 
 var _state: State = State.OFFLINE
+var _refusal := ""
 var _local_name: String = ""
 var _join_address: String = ""
 var _pending_joins: Dictionary[int, String] = {}
@@ -81,7 +86,7 @@ func host_game(player_name: String) -> Error:
 	_local_name = Settings.clean_name(player_name)
 	players = {HOST_ID: {"name": _local_name, "color": 0, "is_bot": false}}
 	_slot_mode.fill(SLOT_NONE if DevFlags.has("no-bots") else BotBrain.Level.NORMAL)
-	LanDiscovery.start_responding()
+	discoverable = LanDiscovery.start_responding() == OK
 	_log("hosting on port %d as '%s'" % [game_port(), _local_name])
 	_sync_bots()
 	joined.emit()
@@ -215,7 +220,8 @@ func get_color(peer_id: int) -> Color:
 
 
 func can_start_match() -> bool:
-	return is_host() and not match_running and players.size() >= 1
+	return is_host() and not match_running and players.size() >= 1 \
+			and _pending_joins.is_empty()
 
 
 func start_match() -> void:
@@ -301,6 +307,12 @@ func _rpc_sync_players(new_players: Dictionary, running: bool) -> void:
 	players_changed.emit()
 
 
+## Sent just before the host drops a peer that was admitted but arrived as a match started.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_refused(reason: String) -> void:
+	_refusal = reason
+
+
 func _on_peer_authenticating(peer_id: int) -> void:
 	if multiplayer.is_server():
 		return
@@ -328,13 +340,14 @@ func _check_join_request(peer_id: int, text: String) -> void:
 	if version != game_version:
 		reason = "Version mismatch: the host runs %s, you run %s." % [game_version, version]
 	elif match_running:
-		reason = "A match is in progress. Try again when it ends."
+		reason = MATCH_STARTED_REFUSAL
 	elif human_count() + _pending_joins.size() >= MAX_PLAYERS:
 		reason = "The game is full (%d players)." % MAX_PLAYERS
 	elif not Settings.is_valid_name(player_name):
 		reason = "Invalid player name."
 	if reason.is_empty():
 		_pending_joins[peer_id] = player_name
+		players_changed.emit()
 		scene_multiplayer.send_auth(peer_id, AUTH_OK.to_utf8_buffer())
 		scene_multiplayer.complete_auth(peer_id)
 		return
@@ -351,19 +364,29 @@ func _kick_pending(peer_id: int) -> void:
 
 
 func _on_peer_authentication_failed(peer_id: int) -> void:
-	_pending_joins.erase(peer_id)
+	if _pending_joins.erase(peer_id):
+		players_changed.emit()
 	if not multiplayer.is_server():
 		_fail("The host did not answer.")
 
 
 func _on_peer_connected(peer_id: int) -> void:
-	if not is_host() or not _pending_joins.has(peer_id):
+	if not is_host():
+		if peer_id == HOST_ID:
+			_set_peer_timeout(peer_id)
+		return
+	if not _pending_joins.has(peer_id):
 		return
 	var player_name: String = _pending_joins[peer_id]
 	_pending_joins.erase(peer_id)
+	if match_running:
+		_log("refusing peer %d: a match started meanwhile" % peer_id)
+		_rpc_refused.rpc_id(peer_id, MATCH_STARTED_REFUSAL)
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+		players_changed.emit()
+		return
+	_set_peer_timeout(peer_id)
 	var slot := _first_free_slot()
-	if _slot_mode[slot] == SLOT_NONE:
-		_slot_mode[slot] = BotBrain.Level.NORMAL
 	players[peer_id] = {"name": player_name, "color": slot, "is_bot": false}
 	_log("player %d '%s' joined" % [peer_id, player_name])
 	_sync_bots()
@@ -375,8 +398,10 @@ func _on_peer_connected(peer_id: int) -> void:
 func _on_peer_disconnected(peer_id: int) -> void:
 	if not is_host():
 		return
-	_pending_joins.erase(peer_id)
+	var was_pending := _pending_joins.erase(peer_id)
 	if not players.has(peer_id):
+		if was_pending:
+			players_changed.emit()
 		return
 	_log("player %d '%s' left" % [peer_id, get_player_name(peer_id)])
 	players.erase(peer_id)
@@ -385,6 +410,14 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_broadcast_players()
 	player_left.emit(peer_id)
 	players_changed.emit()
+
+
+# Detect dead peers in 3-6 s instead of ENet's default 30 s.
+func _set_peer_timeout(peer_id: int) -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var packet_peer := enet.get_peer(peer_id) if enet != null else null
+	if packet_peer != null:
+		packet_peer.set_timeout(0, PEER_TIMEOUT_MIN_MS, PEER_TIMEOUT_MAX_MS)
 
 
 func _on_connected_to_server() -> void:
@@ -402,9 +435,13 @@ func _on_server_disconnected() -> void:
 	if _state == State.CONNECTING:
 		_fail("The host closed the connection.")
 		return
-	_log("host left")
+	var refusal := _refusal
+	_log("host left" if refusal.is_empty() else "refused: " + refusal)
 	_close()
-	host_left.emit()
+	if refusal.is_empty():
+		host_left.emit()
+	else:
+		join_failed.emit(refusal)
 
 
 func _on_connect_timeout() -> void:
@@ -426,6 +463,7 @@ func _close() -> void:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_state = State.OFFLINE
+	_refusal = ""
 	_pending_joins.clear()
 	players.clear()
 	match_running = false

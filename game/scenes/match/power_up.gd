@@ -7,7 +7,7 @@ const TEXTURE_PATHS: Dictionary[PowerUp.Kind, String] = {
 	PowerUp.Kind.SPEED: "res://assets/sprites/powerup_speed.png",
 	PowerUp.Kind.GLOVE: "res://assets/sprites/powerup_glove.png",
 	PowerUp.Kind.SKATE: "res://assets/sprites/powerup_skate.png",
-	PowerUp.Kind.BANANA: "res://assets/sprites/powerup_banana.png",
+	PowerUp.Kind.BLOWGUN: "res://assets/sprites/powerup_blowgun.png",
 	PowerUp.Kind.MINE: "res://assets/sprites/powerup_mine.png",
 	PowerUp.Kind.HAMMER: "res://assets/sprites/powerup_hammer.png",
 	PowerUp.Kind.PINEAPPLE: "res://assets/sprites/powerup_pineapple.png",
@@ -24,6 +24,11 @@ var _elapsed := 0.0
 var _leaving := false
 
 @onready var _icon: Sprite2D = $Icon
+
+
+func _ready() -> void:
+	# Drifts in _process.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 
 
 func setup(item_cell: Vector2i, item_kind: PowerUp.Kind) -> void:

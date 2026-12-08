@@ -19,7 +19,7 @@ func test_roll_chance() -> void:
 		PowerUp.Kind.SPEED: 16.0 / 106.0,
 		PowerUp.Kind.GLOVE: 8.0 / 106.0,
 		PowerUp.Kind.SKATE: 6.0 / 106.0,
-		PowerUp.Kind.BANANA: 6.0 / 106.0,
+		PowerUp.Kind.BLOWGUN: 6.0 / 106.0,
 		PowerUp.Kind.MINE: 6.0 / 106.0,
 		PowerUp.Kind.HAMMER: 6.0 / 106.0,
 		PowerUp.Kind.PINEAPPLE: 6.0 / 106.0,
@@ -120,13 +120,13 @@ func test_item_slot_uses() -> void:
 	check_eq(stats.use_item(), PowerUp.Kind.HAMMER, "second swing")
 	check(not stats.has_item(), "slot empty after the last use")
 	check_eq(stats.item_uses, 0, "no uses left")
-	check(stats.apply(PowerUp.Kind.BANANA), "banana picked")
-	check_eq(stats.item_uses, 1, "banana: 1 use")
+	check(stats.apply(PowerUp.Kind.BLOWGUN), "blowgun picked")
+	check_eq(stats.item_uses, 1, "blowgun: 1 use")
 	check(stats.apply(PowerUp.Kind.PINEAPPLE), "pineapple picked")
 	check_eq(stats.item_uses, 1, "pineapple: 1 use")
 	check_eq(stats.use_item(), PowerUp.Kind.PINEAPPLE, "pineapple thrown")
 	check(not stats.has_item(), "slot empty after the throw")
-	stats.apply(PowerUp.Kind.BANANA)
+	stats.apply(PowerUp.Kind.BLOWGUN)
 	stats.reset()
 	check(not stats.has_item(), "reset empties the slot")
 

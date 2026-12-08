@@ -934,6 +934,8 @@ def measure_lufs(path: Path) -> float:
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128",
                         "-f", "null", "-"], capture_output=True, text=True)
     vals = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
+    if not vals:
+        raise SystemExit(f"ffmpeg ebur128 printed no loudness for {path} (ffmpeg missing or failed):\n{r.stderr[-500:]}")
     return float(vals[-1])
 
 

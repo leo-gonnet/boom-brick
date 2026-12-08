@@ -5,7 +5,6 @@ enum Kind { JUNGLE, RIVER, CHRISTMAS }
 
 const NAMES: Array[String] = ["Jungle", "River", "Christmas"]
 const RIVER_RECT := Rect2i(4, 3, 5, 5)
-const RIVER_ROCK_COUNT := Tuning.ROCK_COUNT - 6
 const SPAWN_ZONE := 2
 const MIN_SPAWN_EXITS := 2
 const MAX_RUN := 2
@@ -22,7 +21,7 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 	var rocks := Tuning.ROCK_COUNT
 	if kind == Kind.RIVER:
 		_add_river(grid)
-		rocks = RIVER_ROCK_COUNT
+		rocks = Tuning.RIVER_ROCK_COUNT
 	var mirror := kind == Kind.CHRISTMAS
 	_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks, mirror)
 	_add_blocks(grid, rng, ArenaGrid.Cell.TREE, rng.randi_range(0, Tuning.MAX_BANANA_TREES), mirror)
@@ -143,6 +142,8 @@ static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: Arena
 			if grid.get_cell(twin) != ArenaGrid.Cell.FLOOR or _open_neighbours(grid, twin) < 2:
 				continue
 			cells.append(twin)
+		if placed + cells.size() > count:
+			continue
 		for each: Vector2i in cells:
 			grid.set_cell(each, kind)
 		var ok := true
