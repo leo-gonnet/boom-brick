@@ -8,12 +8,13 @@ static var _cached: Vector4 = Vector4.ZERO
 static var _cached_at: int = -CACHE_MSEC
 
 
-## Cached for a short time: callers ask per input event. Use refresh() to poll for changes
-## (a 180 degree rotation changes the insets without resizing the viewport).
-static func refresh(item: CanvasItem) -> bool:
-	var previous := insets(item)
-	_cached_at = -CACHE_MSEC
-	return insets(item) != previous
+## Cached for a short time: callers ask per input event.
+## Use read_fresh() to poll for changes (a 180 degree rotation changes the insets without
+## resizing the viewport); it also refreshes the cache.
+static func read_fresh(item: CanvasItem) -> Vector4:
+	_cached = _read_insets(item)
+	_cached_at = Time.get_ticks_msec()
+	return _cached
 
 
 static func insets(item: CanvasItem) -> Vector4:
