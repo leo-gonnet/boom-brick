@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# Usage: tools/net_smoke_test.sh   (env PORT=N: game port N, discovery N+1; exit code 0 = all PASS)
+# Usage: tools/net_smoke_test.sh   (env PORT=N: the groups use ports N, N+10, N+20 (discovery +1); exit code 0 = all PASS)
+# Three independent groups run at the same time, each with its own host and port.
 set -u
 
-PORT="${PORT:-24680}"
+BASE_PORT="${PORT:-24680}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAME="$ROOT/game"
 LOGS="$(mktemp -d)"
-FAILS=0
-PIDS=()
 
 run_godot() {  # [SCALE=time scale LIMIT=seconds] run_godot <log name> <user args...>
 	local log="$LOGS/$1.log"
 	shift
-	timeout "${LIMIT:-240}" godot --headless --time-scale "${SCALE:-1}" --path "$GAME" -- --port="$PORT" "$@" >"$log" 2>&1 &
+	timeout "${LIMIT:-120}" godot --headless --time-scale "${SCALE:-1}" --path "$GAME" -- --port="$PORT" "$@" >"$log" 2>&1 &
 	PIDS+=($!)
 }
 
@@ -21,13 +20,12 @@ cleanup() {
 	for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null; done
 	wait 2>/dev/null
 }
-trap cleanup EXIT
 
 wait_for() {  # wait_for <log name> <fixed text> <seconds>
 	local deadline=$((SECONDS + $3))
 	while ((SECONDS < deadline)); do
 		grep -qF -- "$2" "$LOGS/$1.log" 2>/dev/null && return 0
-		sleep 0.2
+		sleep 0.1
 	done
 	return 1
 }
@@ -41,45 +39,84 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 	fi
 }
 
+# A full 1v1 match over the network: discovery, join, late join refused, results, host leaving.
+group_match() {
+	# One round is enough to reach the results (--max-rounds=1: ties and draws would add rounds).
+	SCALE=3 LIMIT=120 run_godot host --auto-host --name=Hosty --auto-start=2 --bot --fast-rounds \
+		--sudden-death=5 --max-rounds=1 --quit-after-results
+	check "host is hosting" host "[Net] hosting on port $PORT" 15
+
+	SCALE=3 LIMIT=120 run_godot client --auto-discover --name=Clienty --bot --fast-rounds
+	check "discovery finds the host" client "[Join] discovered 'Hosty's game'"
+	check "client joins the lobby" client "[Main] screen: lobby"
+	check "host sees the client" host "'Clienty' joined"
+	check "host switches to the match" host "[Main] screen: match"
+	check "client switches to the match" client "[Main] screen: match"
+
+	run_godot late --auto-join=127.0.0.1 --name=Latey
+	check "join during match refused" late "[Main] message: A match is in progress"
+
+	check "host shows results" host "rows=4" 90
+	check "client shows results" client "rows=4" 15
+	check "client told the host left" client "[Main] message: The host left the game." 15
+}
+
+# Lobby rules: wrong version refused, four players fill the game, a fifth is refused, a leaver is seen.
+group_lobby() {
+	run_godot host2 --auto-host --name=Hosty
+	check "second host is hosting" host2 "[Net] hosting on port $PORT" 15
+
+	run_godot badver --auto-join=127.0.0.1 --name=Badver --fake-version=9.9.9
+	check "version mismatch refused" badver "[Main] message: Can't join: different game version"
+	check "refused client back on menu" badver "[Main] screen: menu"
+
+	for name in Anna Bobby; do
+		run_godot "full_$name" --auto-join=127.0.0.1 --name="$name"
+		check "$name joins" "full_$name" "[Main] screen: lobby"
+	done
+	run_godot full_Cleo --auto-join=127.0.0.1 --name=Cleo --leave-after=5
+	check "Cleo joins" full_Cleo "[Main] screen: lobby"
+	run_godot full_extra --auto-join=127.0.0.1 --name=Extra
+	check "fifth player refused" full_extra "[Main] message: The game is full"
+	check "Cleo leaves" full_Cleo "[Net] leaving" 15
+	check "host sees Cleo leave" host2 "' left"
+}
+
+# Nobody answers: the client gives up and says so.
+group_no_host() {
+	run_godot nohost --auto-join=127.0.0.1 --name=Lonely --connect-timeout=1
+	check "join without host times out" nohost "[Main] message: No answer from 127.0.0.1" 10
+}
+
+run_group() {  # run_group <name> <port offset>: prints its checks, exit code = its failures
+	PORT=$((BASE_PORT + $2))
+	FAILS=0
+	PIDS=()
+	trap cleanup EXIT
+	trap "exit 130" TERM
+	"group_$1"
+	exit "$FAILS"
+}
+
+GROUP_PIDS=()
+# Ctrl-C or a kill stops every group and its game copies (background jobs ignore Ctrl-C on their own).
+stop_groups() {
+	for pid in "${GROUP_PIDS[@]}"; do pkill -TERM -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null; done
+}
+trap 'stop_groups; exit 130' INT TERM
+
 echo "Logs: $LOGS"
-
-SCALE=3 LIMIT=360 run_godot host --auto-host --name=Hosty --no-bots --auto-start=2 --bot --target-score=1 --quit-after-results
-check "host is hosting" host "[Net] hosting on port $PORT" 15
-
-run_godot badver --auto-join=127.0.0.1 --name=Badver --fake-version=9.9.9
-check "version mismatch refused" badver "[Main] message: Can't join: different game version"
-check "refused client back on menu" badver "[Main] screen: menu"
-
-SCALE=3 LIMIT=360 run_godot client --auto-discover --name=Clienty --bot
-check "discovery finds the host" client "[Join] discovered 'Hosty's game'"
-check "client joins the lobby" client "[Main] screen: lobby"
-check "host sees the client" host "'Clienty' joined"
-check "host switches to the match" host "[Main] screen: match"
-check "client switches to the match" client "[Main] screen: match"
-
-run_godot late --auto-join=127.0.0.1 --name=Latey
-check "join during match refused" late "[Main] message: A match is in progress"
-
-check "host shows results" host "rows=2" 300
-check "client shows results" client "rows=2" 15
-
-check "client told the host left" client "[Main] message: The host left the game." 15
-
-run_godot nohost --auto-join=127.0.0.1 --name=Lonely
-check "join without host times out" nohost "[Main] message: No answer from 127.0.0.1" 12
-
-run_godot host2 --auto-host --name=Hosty
-check "second host is hosting" host2 "[Net] hosting on port $PORT" 15
-for name in Anna Bobby; do
-	run_godot "full_$name" --auto-join=127.0.0.1 --name="$name"
-	check "$name joins" "full_$name" "[Main] screen: lobby"
+GROUPS_RUN=(match:0 lobby:10 no_host:20)
+for entry in "${GROUPS_RUN[@]}"; do
+	(run_group "${entry%%:*}" "${entry##*:}") >"$LOGS/group_${entry%%:*}.out" 2>&1 &
+	GROUP_PIDS+=($!)
 done
-run_godot full_Cleo --auto-join=127.0.0.1 --name=Cleo --leave-after=15
-check "Cleo joins" full_Cleo "[Main] screen: lobby"
-run_godot full_extra --auto-join=127.0.0.1 --name=Extra
-check "fifth player refused" full_extra "[Main] message: The game is full"
-check "Cleo leaves" full_Cleo "[Net] leaving" 25
-check "host sees Cleo leave" host2 "' left"
+FAILS=0
+for index in "${!GROUP_PIDS[@]}"; do
+	wait "${GROUP_PIDS[$index]}"
+	FAILS=$((FAILS + $?))
+	cat "$LOGS/group_${GROUPS_RUN[$index]%%:*}.out"
+done
 
 if grep -lE 'SCRIPT ERROR|^ERROR' "$LOGS"/*.log >/dev/null 2>&1; then
 	echo "FAIL: errors in $(grep -lE 'SCRIPT ERROR|^ERROR' "$LOGS"/*.log | xargs -n1 basename)"

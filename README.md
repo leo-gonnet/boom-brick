@@ -34,13 +34,13 @@ Needs Godot **4.7.2** (standard build) with export templates. Android builds als
 ```sh
 godot --headless --path game --import               # once, and after adding assets
 cd game && godot --headless -s tests/run_tests.gd   # unit tests (a test that logs an engine error fails)
-tools/net_smoke_test.sh                             # headless host + clients
-tools/match_smoke_test.sh [clients=2] [target=2]    # full match with bots
-tools/test.sh                                       # all of the above (CI runs this)
+tools/net_smoke_test.sh                             # headless host + clients (3 groups at once)
+tools/match_smoke_test.sh [clients=2] [target=2]    # full match with bots (0 clients: single player at full CPU speed)
+tools/test.sh                                       # everything at once, under 30 s (CI runs this)
 ```
-Both smoke tests accept `PORT=N` (game port N, discovery N+1; default 24680).
+Both smoke tests accept `PORT=N` (game port N, discovery N+1; default 24680; the network test also uses N+10 and N+20, `tools/test.sh` uses N to N+51).
 The match test also accepts `ITEM=kind` (item given at round start; default blowgun).
-Performance: `tools/profile_match.sh` profiles a match; `godot --headless -s tests/bench.gd` runs micro-benchmarks.
+Performance: `tools/profile_match.sh` profiles bot matches at full CPU speed (only compare runs made this way); `godot --headless -s tests/bench.gd` runs micro-benchmarks.
 
 **Assets** (run `godot --headless --path game --import` afterwards):
 ```sh

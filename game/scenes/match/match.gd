@@ -33,6 +33,10 @@ var _scores: Dictionary[int, int] = {}
 
 var _go_ms := 0.0
 var _host_go_ms := 0.0
+## Tests only (--sim-clock, single player): the round clock counts physics steps, not the wall clock,
+## so a run with --fixed-fps goes as fast as the CPU allows.
+var _sim_clock := DevFlags.has("sim-clock") and Net.solo
+var _sim_time := 0.0
 
 var _pace := 1.0
 
@@ -80,7 +84,9 @@ func _ready() -> void:
 		_pace = Tuning.FAST_ROUNDS_PACE
 	print("[Match] ready with %d players" % Net.players.size())
 	if Net.is_host():
-		_state.rng.randomize()
+		# One seed drives the maps, drops and host bots: --seed=N replays a single player match exactly.
+		_state.rng.seed = int(DevFlags.get_value("seed", str(randi())))
+		print("[Match] seed=%d (replay a single player match with --seed=%d)" % [_state.rng.seed, _state.rng.seed])
 		_target_score = maxi(1, int(DevFlags.get_value("target-score", str(Tuning.DEFAULT_TARGET_SCORE))))
 		_started_with_several = Net.players.size() > 1
 		_ready_peers[Net.HOST_ID] = true
@@ -127,6 +133,7 @@ func _tick(delta: float) -> void:
 		item_system.tick_timers(delta)
 	pilot_controller.control_local(delta)
 	if _state.is_live():
+		_sim_time += delta
 		_sync_round_clock()
 		_advance_sudden_death()
 		if Net.is_host():
@@ -187,10 +194,15 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 		_state.stats[peer_id] = PlayerStats.new()
 		if driven_here:
 			_state.pilots[peer_id] = PilotController.Pilot.new()
+		var brain: BotBrain = null
 		if Net.is_host() and Net.is_bot(peer_id):
-			bot_driver.add_brain(peer_id, BotBrain.new(Net.get_bot_level(peer_id) as BotBrain.Level))
+			brain = BotBrain.new(Net.get_bot_level(peer_id) as BotBrain.Level)
 		elif peer_id == Net.my_id() and DevFlags.has("bot"):
-			bot_driver.add_brain(peer_id, BotBrain.new())
+			brain = BotBrain.new()
+		if brain != null:
+			if Net.is_host():
+				brain.set_seed(_state.rng.randi())
+			bot_driver.add_brain(peer_id, brain)
 	_state.round_player_count = ids.size()
 
 	_hud.set_players(ids, Net.my_id(), _target_score)
@@ -214,6 +226,7 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 	_state.phase = Phase.PLAYING
 	_host_go_ms = float(host_time_ms)
 	_go_ms = float(Time.get_ticks_msec())
+	_sim_time = 0.0
 	_sync_round_clock()
 	_hud.show_big_text("GO!", 140, 0.35)
 	Audio.play("countdown_go", 0.0)
@@ -449,6 +462,9 @@ func _host_go() -> void:
 
 # Wall clock, aligned to the host's: lost frames (a stall, the app paused) do not shift the closing.
 func _sync_round_clock() -> void:
+	if _sim_clock:
+		_state.round_time = _sim_time
+		return
 	var host: Player = _state.players.get(Net.HOST_ID)
 	if not Net.is_host() and host != null and host.clock_offset() != INF:
 		_go_ms = minf(_go_ms, _host_go_ms + host.clock_offset())
@@ -579,6 +595,11 @@ func _host_finish_round() -> void:
 	if not match_over and _started_with_several and Net.players.size() < 2:
 		match_over = true
 		winner = Net.get_player_ids()[0] if Net.players.size() == 1 else 0
+	# Tests only: --max-rounds=N ends the match after round N; the leader wins, a tie is a draw.
+	var max_rounds := int(DevFlags.get_value("max-rounds", "0"))
+	if not match_over and max_rounds > 0 and _state.round_number >= max_rounds:
+		match_over = true
+		winner = Scoring.match_winner(_scores, 1)
 	if match_over:
 		winners.clear()
 		if winner != 0:

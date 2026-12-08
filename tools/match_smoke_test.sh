@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (env PORT=N: game port N, discovery N+1; ITEM=kind; exit code 0 = all PASS)
+# Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (env PORT=N: game port N, discovery N+1; ITEM=kind;
+#   ROUND=seconds before sudden death, default the 20 s fast round; MAX_ROUNDS=N ends the match after round N,
+#   the leader wins or it is a draw; exit code 0 = all PASS)
+# With 0 clients it is single player and runs as fast as the CPU allows (--fixed-fps, --sim-clock).
 set -u
 
 PORT="${PORT:-24680}"
@@ -11,14 +14,26 @@ LOGS="$(mktemp -d)"
 CLIENTS="${1:-2}"
 TARGET="${2:-2}"
 TIME_SCALE="${TIME_SCALE:-3}"
+ROUND="${ROUND:-}"
 MATCH_TIMEOUT=$((90 * (TARGET + 2)))  # tied rounds add rounds
 FAILS=0
 PIDS=()
 
+# Several processes must share the wall clock; a single player match needs no wall clock at all.
+CLOCK=(--time-scale "$TIME_SCALE")
+SIM=()
+if [[ "$CLIENTS" -eq 0 ]]; then
+	CLOCK=(--fixed-fps 60)
+	SIM=(--sim-clock)
+fi
+[[ -z "$ROUND" ]] || SIM+=(--sudden-death="$ROUND")
+MAX_ROUNDS="${MAX_ROUNDS:-}"
+[[ -z "$MAX_ROUNDS" ]] || SIM+=(--max-rounds="$MAX_ROUNDS")
+
 run_godot() {  # run_godot <log name> <user args...>
 	local log="$LOGS/$1.log"
 	shift
-	timeout "$MATCH_TIMEOUT" godot --headless --time-scale "$TIME_SCALE" --path "$GAME" -- --port="$PORT" "$@" >"$log" 2>&1 &
+	timeout "$MATCH_TIMEOUT" godot --headless "${CLOCK[@]}" --path "$GAME" -- --port="$PORT" "$@" >"$log" 2>&1 &
 	PIDS+=($!)
 }
 
@@ -27,12 +42,13 @@ cleanup() {
 	wait 2>/dev/null
 }
 trap cleanup EXIT
+trap "exit 130" INT TERM
 
 wait_for() {  # wait_for <log name> <fixed text> <seconds>
 	local deadline=$((SECONDS + $3))
 	while ((SECONDS < deadline)); do
 		grep -qF -- "$2" "$LOGS/$1.log" 2>/dev/null && return 0
-		sleep 0.5
+		sleep 0.1
 	done
 	return 1
 }
@@ -49,11 +65,13 @@ PEERS=(host)
 # With no clients the host plays alone: a multiplayer match needs 2 humans, so host solo.
 SOLO=()
 [[ "$CLIENTS" -gt 0 ]] || SOLO=(--solo)
-run_godot host --auto-host "${SOLO[@]}" --name=Hosty --auto-start=$((CLIENTS + 1)) --bot --fast-rounds \
+run_godot host --auto-host "${SOLO[@]}" --name=Hosty --auto-start=$((CLIENTS + 1)) --bot --fast-rounds "${SIM[@]}" \
 	--target-score="$TARGET" --give-item="$ITEM" --quit-after-results
 check "host is hosting" host "[Net] hosting on port $PORT"
 for index in $(seq 1 "$CLIENTS"); do
-	run_godot "client$index" --auto-join=127.0.0.1 --name="Bot$index" --bot --fast-rounds --quit-after-results
+	# Clients stay open and the script closes them: when several clients quit at the same instant, the
+	# host's ENet can log an error while it tells one leaver about the other.
+	run_godot "client$index" --auto-join=127.0.0.1 --name="Bot$index" --bot --fast-rounds
 	PEERS+=("client$index")
 done
 for peer in "${PEERS[@]}"; do
@@ -63,7 +81,8 @@ done
 for peer in "${PEERS[@]}"; do
 	check "$peer reaches the results" "$peer" "[Results] winner=" "$MATCH_TIMEOUT"
 done
-sleep 2
+# The host quits on its own after the results; once it has, every log line it writes is there.
+wait "${PIDS[0]}" 2>/dev/null
 
 host_grids="$(grep -o 'round [0-9]* grid hash=[0-9a-f]*' "$LOGS/host.log")"
 if [[ -z "$host_grids" ]]; then
@@ -111,6 +130,7 @@ else
 fi
 
 host_rounds="$(grep -o 'round [0-9]* over winner=-\?[0-9]* winners=\[[^]]*\]' "$LOGS/host.log")"
+echo "Seed: $(grep -o 'seed=[0-9]*' "$LOGS/host.log") (single player: replay with --seed)"
 echo "Rounds: $(grep -o 'round [0-9]* over winner=-\?[0-9]* .*' "$LOGS/host.log" | sed 's/scores=.*after/after/' | tr '\n' ';')"
 for peer in "${PEERS[@]:1}"; do
 	if [[ "$(grep -o 'round [0-9]* over winner=-\?[0-9]* winners=\[[^]]*\]' "$LOGS/$peer.log")" == "$host_rounds" ]]; then
@@ -122,8 +142,11 @@ done
 winner_id="$(grep -o 'match over winner=-\?[0-9]*' "$LOGS/host.log" | grep -o -- '-\?[0-9]*$')"
 final_scores="$(grep -o 'scores={[^}]*}' "$LOGS/host.log" | tail -n 1)"
 wins="$(echo "$final_scores" | grep -oE -- "[{ ]$winner_id: [0-9]+" | grep -oE '[0-9]+$')"
+round_count="$(grep -c 'round [0-9]* over' "$LOGS/host.log")"
 if [[ -n "$winner_id" && "$winner_id" != 0 && "${wins:-0}" -ge "$TARGET" ]]; then
 	pass "winner $winner_id scored $wins points (target $TARGET)"
+elif [[ -n "$MAX_ROUNDS" && -n "$winner_id" && "$round_count" -eq "$MAX_ROUNDS" ]]; then
+	pass "match ended after the last allowed round $MAX_ROUNDS (winner '$winner_id', 0 = draw)"
 else
 	fail "no valid match winner (winner '$winner_id', $wins wins)"
 fi
@@ -131,7 +154,7 @@ fi
 host_result="$(grep -o '\[Results\] winner=.*' "$LOGS/host.log")"
 for peer in "${PEERS[@]}"; do
 	result="$(grep -o '\[Results\] winner=.*' "$LOGS/$peer.log")"
-	if [[ -n "$result" && "$result" == "$host_result" && "$result" != "[Results] winner= "* ]]; then
+	if [[ -n "$result" && "$result" == "$host_result" && ("$result" != "[Results] winner= "* || "$winner_id" == 0) ]]; then
 		pass "$peer shows the winner: ${result#\[Results\] }"
 	else
 		fail "$peer results '$result' differ from the host's '$host_result'"

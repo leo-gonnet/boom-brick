@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Usage: tools/profile_match.sh [matches=4]
-# Runs host-only matches (host + 3 bots, all bot-driven, --time-scale 3) in parallel and prints
+# Runs host-only matches (host + 3 bots, all bot-driven, as fast as the CPU allows: --fixed-fps 60 --sim-clock) in parallel and prints
 # match.gd's physics frame cost while a round is playing. Matches are random: compare the mean.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${PORT:-24700}"
 LOGS="$(mktemp -d)"
 for index in $(seq 1 "${1:-4}"); do
-	timeout 600 godot --headless --time-scale 3 --path "$ROOT/game" -- --port=$((PORT + 2 * index)) \
-		--auto-host --solo --auto-start=1 --bot --target-score=2 --quit-after-results --profile \
+	timeout 600 godot --headless --fixed-fps 60 --path "$ROOT/game" -- --port=$((PORT + 2 * index)) \
+		--auto-host --solo --sim-clock --auto-start=1 --bot --target-score=2 --quit-after-results --profile \
 		>"$LOGS/$index.log" 2>&1 &
 done
 wait

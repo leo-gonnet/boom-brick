@@ -3,16 +3,28 @@ extends "res://tests/test_case.gd"
 const SEEDS := 60
 
 
+## Read-only maps shared by the seed loops: each test runs on a new instance, so the cache is static.
+static var _shared: Dictionary[Vector2i, ArenaGrid] = {}
+
+
 func _make(kind: MapGen.Kind, seed_value: int) -> ArenaGrid:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	return MapGen.generate(kind, rng)
 
 
+## Same map as _make, generated once per kind and seed. Never change the returned grid.
+func _shared_map(kind: MapGen.Kind, seed_value: int) -> ArenaGrid:
+	var key := Vector2i(kind, seed_value)
+	if not _shared.has(key):
+		_shared[key] = _make(kind, seed_value)
+	return _shared[key]
+
+
 func test_every_map_follows_the_rules() -> void:
 	for kind: MapGen.Kind in MapGen.Kind.values():
 		for seed_value: int in SEEDS:
-			var grid := _make(kind, seed_value)
+			var grid := _shared_map(kind, seed_value)
 			var label := "%s seed %d" % [MapGen.NAMES[kind], seed_value]
 			check(MapGen.fits(grid), "%s: layout rules" % label)
 			check(not MapGen.has_solid_square(grid), "%s: no 2x2 rocks" % label)
@@ -31,7 +43,7 @@ func test_counts() -> void:
 		var rocks := 0
 		var trees := 0
 		for seed_value: int in SEEDS:
-			var grid := _make(kind, seed_value)
+			var grid := _shared_map(kind, seed_value)
 			var label := "%s seed %d" % [MapGen.NAMES[kind], seed_value]
 			var seed_rocks := grid.count(ArenaGrid.Cell.ROCK)
 			check(seed_rocks <= expected, "%s: at most %d rocks (%d)" % [label, expected, seed_rocks])
@@ -57,7 +69,7 @@ func test_river_loop() -> void:
 	var loop := MapGen.river_cells()
 	check_eq(loop.size(), 16, "5 x 5 ring")
 	for seed_value: int in SEEDS:
-		var grid := _make(MapGen.Kind.RIVER, seed_value)
+		var grid := _shared_map(MapGen.Kind.RIVER, seed_value)
 		for index: int in loop.size():
 			var cell := loop[index]
 			check(grid.get_cell(cell) == ArenaGrid.Cell.FLOOR, "water is bare floor %s" % cell)
@@ -75,13 +87,13 @@ func test_river_loop() -> void:
 					exits += 1
 		check_eq(water, loop.size(), "only the loop is water")
 		check(exits >= 2, "loop opens on the rest of the map")
-	check_eq(_make(MapGen.Kind.JUNGLE, 1).to_array().slice(ArenaGrid.WIDTH * ArenaGrid.HEIGHT).count(0),
+	check_eq(_shared_map(MapGen.Kind.JUNGLE, 1).to_array().slice(ArenaGrid.WIDTH * ArenaGrid.HEIGHT).count(0),
 			ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "no water in the jungle")
 
 
 func test_christmas_is_symmetric() -> void:
 	for seed_value: int in SEEDS:
-		var grid := _make(MapGen.Kind.CHRISTMAS, seed_value)
+		var grid := _shared_map(MapGen.Kind.CHRISTMAS, seed_value)
 		check(grid.count(ArenaGrid.Cell.TREE) <= Tuning.MAX_BANANA_TREES, "christmas: at most %d trees" % Tuning.MAX_BANANA_TREES)
 		check(grid.count(ArenaGrid.Cell.ROCK) >= Tuning.ROCK_COUNT - 4, "christmas: about as many rocks as the jungle")
 		for y: int in ArenaGrid.HEIGHT:

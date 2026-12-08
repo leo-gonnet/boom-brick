@@ -79,6 +79,11 @@ func _exit_tree() -> void:
 	_close()
 
 
+## --connect-timeout=SECONDS shortens the wait for a host that never answers (tests).
+func _connect_timeout() -> float:
+	return float(DevFlags.get_value("connect-timeout", str(CONNECT_TIMEOUT)))
+
+
 func game_port() -> int:
 	return int(DevFlags.get_value("port", str(PORT)))
 
@@ -118,7 +123,7 @@ func join_game(address: String, player_name: String) -> Error:
 	multiplayer.multiplayer_peer = peer
 	_state = State.CONNECTING
 	_local_name = Settings.clean_name(player_name)
-	_connect_timer.start(CONNECT_TIMEOUT)
+	_connect_timer.start(_connect_timeout())
 	_log("joining %s as '%s'" % [_join_address, _local_name])
 	return OK
 
@@ -473,7 +478,7 @@ func _on_server_disconnected() -> void:
 
 
 func _on_connect_timeout() -> void:
-	_fail("No answer from %s after %d seconds." % [_join_address, int(CONNECT_TIMEOUT)])
+	_fail("No answer from %s after %d seconds." % [_join_address, int(_connect_timeout())])
 
 
 func _fail(reason: String) -> void:

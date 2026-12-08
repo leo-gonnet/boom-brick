@@ -90,6 +90,7 @@ Menu gear -> Settings: music and sound volume, touch controls on/off, vibration 
 - Sudden death: the timer comes with `_rpc_start_round`; `_rpc_go` carries the host clock, so each peer aligns its round clock (snapshot clock offset). Every peer closes cells on the same schedule (`rules/sudden_death.gd`) and pushes out its own players; the host kills, explodes bombs and removes power-ups and mines (`_rpc_player_died`, `_rpc_explosion`).
 - Single player hosts on 127.0.0.1 only, is not discoverable, and refuses every join (`Net.solo`).
 - Host leaves: clients go to the menu. Client leaves: its player counts as dead.
+- Known issue: when two clients leave in the same instant, the host may log `Unable to send packet on channel 0` (ENet). The server relay (which forwards client positions to the other clients) tells one leaver about the other. Harmless; fixing it would mean relaying positions through the host by hand.
 
 RPCs, host to all (`call_local`, reliable):
 - `Net`: `_rpc_start_match`, `_rpc_end_match`; `_rpc_sync_players` (remote only)
@@ -122,7 +123,7 @@ RPCs, client to host (`any_peer`):
 - Physics interpolation is on; remote players, power-ups and flying pineapples are positioned in `_process` with it off.
 
 ## Dev flags (`game/scenes/main/dev_flags.gd`, after `--`)
-`--auto-host` (with `--solo`: single player), `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=blowgun|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--profile` (prints the match physics frame cost at match end)
+`--auto-host` (with `--solo`: single player), `--auto-join=IP`, `--auto-discover`, `--auto-start=N`, `--name=`, `--bot`, `--no-bots`, `--fast-rounds` (also 20 s timer), `--sudden-death=SECONDS` (timer, host), `--target-score=N`, `--quit-after-results`, `--leave-after`, `--map=Jungle|River|Christmas`, `--give-item=blowgun|mine|hammer|pineapple`, `--give-skate`, `--touch`, `--safe-inset=PX`, `--screenshot=SECONDS:PATH`, `--fake-version`, `--port=N`, `--connect-timeout=SECONDS` (join gives up sooner), `--max-rounds=N` (tests, host: the match ends after round N; the leader wins, a tie is a draw), `--seed=N` (host: maps, drops and host bots; every match prints `[Match] seed=N`, so a single player run can be replayed exactly), `--sim-clock` (single player only, ignored otherwise; tests: the round clock counts physics steps instead of the wall clock, for `godot --fixed-fps 60` runs at full CPU speed), `--profile` (prints the match physics frame cost at match end)
 
 ## Later
 More weapons, online play.

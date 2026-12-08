@@ -8,11 +8,12 @@ Guide for coding agents working on Boom Brick, a LAN multiplayer bomb game (Godo
 ```sh
 godot --headless --path game --import          # once per fresh clone/worktree (.godot/ is not committed)
 cd game && godot --headless -s tests/run_tests.gd   # unit tests (rules layer), must stay green
-tools/test.sh                                  # import + unit tests + both smoke tests (what CI runs)
+tools/test.sh                                  # import + unit tests + all smoke tests in parallel (what CI runs)
 cd game && godot --headless -s tests/bench.gd  # micro benchmarks (bots, danger map, movement, map gen)
 tools/profile_match.sh                         # bot-only matches, prints match physics frame cost
 ```
 Smoke tests and the profiler take `PORT=N`; use distinct ports when several run at once.
+`tools/test.sh` must stay under 30 s; if it gets slower, fix it or ask. It warns over 30 s and fails over 60 s.
 
 ## Layout
 - `game/rules/`: pure logic, no nodes, unit tested. Put game rules here, not in scenes.
