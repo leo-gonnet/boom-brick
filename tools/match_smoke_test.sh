@@ -3,7 +3,7 @@
 set -u
 
 PORT="${PORT:-24680}"
-ITEM="${ITEM:-banana}"
+ITEM="${ITEM:-blowgun}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAME="$ROOT/game"

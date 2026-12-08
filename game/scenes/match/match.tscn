@@ -59,7 +59,7 @@ unique_name_in_owner = true
 unique_name_in_owner = true
 y_sort_enabled = true
 
-[node name="Peels" type="Node2D" parent="View/World"]
+[node name="Darts" type="Node2D" parent="View/World"]
 unique_name_in_owner = true
 
 [node name="Aim" type="Node2D" parent="View/World"]

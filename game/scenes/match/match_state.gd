@@ -24,7 +24,7 @@ var mine_layer: Node2D
 var bomb_layer: Node2D
 var flame_layer: Node2D
 var player_layer: Node2D
-var peel_layer: Node2D
+var dart_layer: Node2D
 var pineapple_layer: Node2D
 
 var players: Dictionary[int, Player] = {}
@@ -38,11 +38,11 @@ var tree_timers: Dictionary[Vector2i, float] = {}
 var mines: Dictionary[Vector2i, Items.Mine] = {}
 var mine_markers: Dictionary[int, Sprite2D] = {}
 var item_actions: Dictionary[int, ItemSystem.ItemAction] = {}
-var peels: Dictionary[int, BananaPeel] = {}
+var darts: Dictionary[int, Dart] = {}
 var pineapples: Dictionary[int, Items.Pineapple] = {}
 var pineapple_origins: Dictionary[int, Vector2i] = {}
 var next_bomb_id := 1
-var next_peel_id := 1
+var next_dart_id := 1
 var next_pineapple_id := 1
 
 
@@ -129,7 +129,7 @@ func clear_round() -> void:
 	tree_timers.clear()
 	mines.clear()
 	mine_markers.clear()
-	peels.clear()
+	darts.clear()
 	pineapples.clear()
 	pineapple_origins.clear()
 	item_actions.clear()

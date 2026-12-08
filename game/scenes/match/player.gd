@@ -2,7 +2,7 @@ class_name Player
 extends Node2D
 
 enum Facing { DOWN, UP, LEFT, RIGHT }
-enum Action { NONE, EAT, WIND_UP, SMASH, THROW }
+enum Action { NONE, BLOW, WIND_UP, SMASH, THROW }
 
 const SHEETS: Array[Texture2D] = [
 	preload("res://assets/sprites/player_red.png"),
@@ -20,7 +20,7 @@ const SKATE_ROLL_FPS := 12.0
 const RIDE_LIFT := 5.0
 const DIRECTIONS: Array[Vector2i] = [Vector2i.DOWN, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT]
 const STARS_TEXTURE := preload("res://assets/sprites/confused_stars.png")
-const BANANA_TEXTURE := preload("res://assets/sprites/banana_held.png")
+const BLOWGUN_TEXTURE := preload("res://assets/sprites/blowgun_held.png")
 const HAMMER_TEXTURE := preload("res://assets/sprites/hammer_swing.png")
 const STARS_FRAMES := 4
 const STARS_FPS := 10.0
@@ -29,7 +29,9 @@ const BADGE_OFFSET := Vector2(27.0, -20.0)
 const BADGE_SIZE := 24.0
 const MOUTH_OFFSETS: Array[Vector2] = [Vector2(0.0, 6.0), Vector2(0.0, -4.0), Vector2(-16.0, 4.0),
 		Vector2(16.0, 4.0)]
-const CHOMPS_PER_SECOND := 9.0
+# The blowgun sticks out this far from the mouth, and kicks back this much as the dart leaves.
+const BLOWGUN_REACH := 18.0
+const BLOWGUN_KICK := 5.0
 const HAMMER_FRAMES := 3
 const HAMMER_REACH := 30.0
 const SMASH_SHOW_TIME := 0.25
@@ -62,7 +64,7 @@ var _badge: Node2D
 var _badge_icon: Sprite2D
 var _badge_uses: Label
 var _stars: Sprite2D
-var _banana: Sprite2D
+var _blowgun: Sprite2D
 var _hammer: Sprite2D
 
 @onready var _body: Sprite2D = $Body
@@ -117,9 +119,10 @@ func start_item_action(kind: PowerUp.Kind, direction: Vector2i, duration: float)
 	_action_facing = maxi(DIRECTIONS.find(direction), 0) as Facing
 	_action_time = 0.0
 	_action_length = duration
-	if kind == PowerUp.Kind.BANANA:
-		_action = Action.EAT
-		_banana.show()
+	if kind == PowerUp.Kind.BLOWGUN:
+		_action = Action.BLOW
+		_place_blowgun()
+		_blowgun.show()
 	elif kind == PowerUp.Kind.HAMMER:
 		_action = Action.WIND_UP
 		_place_hammer()
@@ -143,7 +146,7 @@ func smash() -> void:
 
 func stop_item_action() -> void:
 	_action = Action.NONE
-	_banana.hide()
+	_blowgun.hide()
 	_hammer.hide()
 	_body.rotation = 0.0
 	_body.position.x = 0.0
@@ -244,13 +247,13 @@ func _animate_item_action(delta: float) -> void:
 	var progress := clampf(_action_time / maxf(_action_length, 0.001), 0.0, 1.0)
 	_body.position.y = -RIDE_LIFT if _skate != null and _skate.visible else 0.0
 	match _action:
-		Action.EAT:
+		Action.BLOW:
+			# The dart is already off: cheeks puffed, the tube kicks back and settles.
 			_body.frame = _action_facing
-			var chomp := absf(sin(_action_time * CHOMPS_PER_SECOND * PI))
-			_body.scale = Vector2(1.0 + 0.05 * chomp, 1.0 - 0.05 * chomp)
-			_banana.position = MOUTH_OFFSETS[_action_facing] + Vector2(0.0, -2.0 * chomp)
-			_banana.visible = _action_facing != Facing.UP
-			_banana.scale = Vector2.ONE * (1.0 + 0.25 * chomp) * (1.0 - 0.45 * progress)
+			var puff := 1.0 - progress
+			_body.scale = Vector2(1.0 + 0.08 * puff, 1.0 - 0.05 * puff)
+			var direction := Vector2(DIRECTIONS[_action_facing])
+			_blowgun.position = MOUTH_OFFSETS[_action_facing] + direction * (BLOWGUN_REACH - BLOWGUN_KICK * puff)
 			if progress >= 1.0:
 				stop_item_action()
 		Action.WIND_UP:
@@ -273,6 +276,14 @@ func _animate_item_action(delta: float) -> void:
 				stop_item_action()
 
 
+func _place_blowgun() -> void:
+	var direction := Vector2(DIRECTIONS[_action_facing])
+	_blowgun.position = MOUTH_OFFSETS[_action_facing] + direction * BLOWGUN_REACH
+	_blowgun.rotation = direction.angle()
+	# Facing away, the tube is drawn behind the body.
+	move_child(_blowgun, _body.get_index() if _action_facing == Facing.UP else get_child_count() - 1)
+
+
 func _place_hammer() -> void:
 	var direction := Vector2(DIRECTIONS[_action_facing])
 	_hammer.position = direction * HAMMER_REACH + Vector2(0.0, -6.0)
@@ -286,12 +297,12 @@ func _make_item_nodes() -> void:
 	_badge_icon = Sprite2D.new()
 	_badge_uses = Label.new()
 	_stars = Sprite2D.new()
-	_banana = Sprite2D.new()
+	_blowgun = Sprite2D.new()
 	_hammer = Sprite2D.new()
 	_stars.texture = STARS_TEXTURE
 	_stars.hframes = STARS_FRAMES
 	_stars.position = STARS_OFFSET
-	_banana.texture = BANANA_TEXTURE
+	_blowgun.texture = BLOWGUN_TEXTURE
 	_hammer.texture = HAMMER_TEXTURE
 	_hammer.hframes = HAMMER_FRAMES
 	_badge.position = BADGE_OFFSET
@@ -301,7 +312,7 @@ func _make_item_nodes() -> void:
 	_badge_uses.add_theme_constant_override("outline_size", 5)
 	_badge.add_child(_badge_icon)
 	_badge.add_child(_badge_uses)
-	for node: CanvasItem in [_stars, _banana, _hammer, _badge]:
+	for node: CanvasItem in [_stars, _blowgun, _hammer, _badge]:
 		node.hide()
 		add_child(node)
 

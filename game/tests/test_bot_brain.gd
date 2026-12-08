@@ -66,7 +66,8 @@ class Sim:
 	var action := PowerUp.Kind.NONE
 	var uses := 0
 	var unsafe_uses := 0
-	var peel_hits := 0
+	var dart_hits := 0
+	var refused_shots := 0
 	var smashes := 0
 	var hammer_kills := 0
 	var stepped_on_mine := false
@@ -248,6 +249,9 @@ class Sim:
 		if face != Vector2i.ZERO:
 			facing = face
 		var cell := ArenaGrid.world_to_cell(position)
+		if item == PowerUp.Kind.BLOWGUN and not Items.can_shoot(grid, cell, facing, bombs):
+			refused_shots += 1
+			return
 		var infos: Dictionary[Vector2i, BotBrain.BombInfo] = {}
 		for bomb_cell: Vector2i in bombs:
 			var info := BotBrain.BombInfo.new()
@@ -262,28 +266,36 @@ class Sim:
 		if item == PowerUp.Kind.MINE:
 			if Items.can_bury(grid, cell, bombs, mines, flames):
 				mines[cell] = false
+		elif item == PowerUp.Kind.BLOWGUN:
+			_shoot_dart(cell)
+			frozen = Tuning.BLOW_TIME
 		elif item == PowerUp.Kind.PINEAPPLE:
 			pineapples.append([Items.pineapple_landing(grid, cell, facing), flame_range, Tuning.PINEAPPLE_FLIGHT])
 			frozen = Tuning.THROW_TIME
 			if refill:
 				return
 		else:
-			frozen = Tuning.EAT_TIME if item == PowerUp.Kind.BANANA else Tuning.HAMMER_WINDUP
+			frozen = Tuning.HAMMER_WINDUP
 		item_uses -= 1
 		if item_uses <= 0:
 			item = PowerUp.Kind.NONE
 
-	func _finish_action() -> void:
-		var cell := ArenaGrid.world_to_cell(position)
+	func _enemy_positions() -> Dictionary[int, Vector2]:
 		var players: Dictionary[int, Vector2] = {}
 		for index: int in enemies.size():
 			players[index + 1] = enemies[index]
-		if action == PowerUp.Kind.BANANA:
-			var hit := Items.trace_peel(grid, Items.peel_start(cell), facing, 20.0 * ArenaGrid.CELL_SIZE,
-					bombs, players, cell)
-			if hit.victim != 0:
-				peel_hits += 1
-		elif action == PowerUp.Kind.HAMMER:
+		return players
+
+	func _shoot_dart(cell: Vector2i) -> void:
+		var hit := Items.trace_dart(grid, Items.dart_start(position, facing), facing, 20.0 * ArenaGrid.CELL_SIZE,
+				bombs, _enemy_positions(), cell)
+		if hit.victim != 0:
+			dart_hits += 1
+
+	func _finish_action() -> void:
+		var cell := ArenaGrid.world_to_cell(position)
+		var players := _enemy_positions()
+		if action == PowerUp.Kind.HAMMER:
 			var target := Items.hammer_target(cell, facing)
 			if Items.hammer_smash(grid, target) != Items.Smash.NOTHING:
 				grid.set_cell(target, ArenaGrid.Cell.FLOOR)
@@ -720,25 +732,25 @@ func _corridor() -> ArenaGrid:
 	return _closed_arena(cells)
 
 
-func test_throws_banana_at_enemy_in_line() -> void:
+func test_shoots_dart_at_enemy_in_line() -> void:
 	var sim := _sim(_corridor(), Vector2i(1, 1))
-	sim.give(PowerUp.Kind.BANANA)
+	sim.give(PowerUp.Kind.BLOWGUN)
 	sim.add_enemy(Vector2i(5, 1))
 	sim.run(1.5)
-	check_eq(sim.uses, 1, "threw the banana")
-	check_eq(sim.peel_hits, 1, "the peel hit the enemy")
+	check_eq(sim.uses, 1, "shot the blowgun")
+	check_eq(sim.dart_hits, 1, "the dart hit the enemy")
 	check_eq(sim.drops, 0, "no bomb")
 
 
-func test_no_banana_when_blocked() -> void:
+func test_no_dart_when_blocked() -> void:
 	var grid := _corridor()
 	grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
 	var sim := _sim(grid, Vector2i(1, 1))
-	sim.give(PowerUp.Kind.BANANA)
+	sim.give(PowerUp.Kind.BLOWGUN)
 	sim.add_enemy(Vector2i(5, 1))
 	sim.run(3.0)
 	check_eq(sim.uses, 0, "no throw into a brick")
-	check_eq(sim.bomb_while_holding, 0, "no bomb asked for while holding the banana")
+	check_eq(sim.bomb_while_holding, 0, "no bomb asked for while holding the blowgun")
 
 
 func test_hammers_adjacent_brick() -> void:
@@ -856,15 +868,15 @@ func test_no_bomb_while_holding_item() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
 	var sim := _sim(ArenaHelper.generate(rng), ArenaGrid.spawn_cells()[0])
-	sim.give(PowerUp.Kind.BANANA)
+	sim.give(PowerUp.Kind.BLOWGUN)
 	sim.run(4.0)
-	check_eq(sim.drops, 0, "no bomb while holding the banana")
+	check_eq(sim.drops, 0, "no bomb while holding the blowgun")
 	check_eq(sim.bomb_while_holding, 0, "never asked for one")
 
 
-func test_steps_out_of_banana_line() -> void:
+func test_steps_out_of_dart_line() -> void:
 	var sim := _sim(_open_arena(), Vector2i(1, 3))
-	sim.add_enemy(Vector2i(7, 3), PowerUp.Kind.BANANA, Vector2i.LEFT)
+	sim.add_enemy(Vector2i(7, 3), PowerUp.Kind.BLOWGUN, Vector2i.LEFT)
 	sim.run(0.6)
 	check(ArenaGrid.world_to_cell(sim.position).y != 3, "left the enemy's line")
 

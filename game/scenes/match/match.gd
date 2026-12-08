@@ -72,7 +72,7 @@ func _ready() -> void:
 	_state.bomb_layer = %Bombs
 	_state.flame_layer = %Flames
 	_state.player_layer = %Players
-	_state.peel_layer = %Peels
+	_state.dart_layer = %Darts
 	_state.pineapple_layer = %Pineapples
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
 	_closing.setup(_arena, _state.closing_order)
@@ -133,7 +133,7 @@ func _tick(delta: float) -> void:
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
 		bomb_system.advance(delta)
-		item_system.advance_peels(delta)
+		item_system.advance_darts(delta)
 		item_system.advance_pineapples(delta)
 		if Net.is_host():
 			bomb_system.host_drift_items()
@@ -390,13 +390,13 @@ func _rpc_mine_buried(mine_id: int, cell: Vector2i) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_peel_thrown(peel_id: int, owner_id: int, cell: Vector2i, direction: Vector2i) -> void:
-	item_system.apply_peel_thrown(peel_id, owner_id, cell, direction)
+func _rpc_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vector2i, start_time: float) -> void:
+	item_system.apply_dart_shot(dart_id, owner_id, from, direction, start_time)
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_peel_ended(peel_id: int, end: Vector2, victim_id: int) -> void:
-	item_system.apply_peel_ended(peel_id, end, victim_id)
+func _rpc_dart_ended(dart_id: int, end: Vector2, victim_id: int) -> void:
+	item_system.apply_dart_ended(dart_id, end, victim_id)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -544,10 +544,10 @@ func _host_give_dev_item() -> void:
 		for peer_id: int in _state.stats:
 			_state.stats[peer_id].apply(PowerUp.Kind.SKATE)
 			_host_send_stats(peer_id, Vector2i(-1, -1))
-	var name_index := ["banana", "mine", "hammer", "pineapple"].find(DevFlags.get_value("give-item"))
+	var name_index := ["blowgun", "mine", "hammer", "pineapple"].find(DevFlags.get_value("give-item"))
 	if name_index < 0:
 		return
-	var kind: PowerUp.Kind = [PowerUp.Kind.BANANA, PowerUp.Kind.MINE, PowerUp.Kind.HAMMER,
+	var kind: PowerUp.Kind = [PowerUp.Kind.BLOWGUN, PowerUp.Kind.MINE, PowerUp.Kind.HAMMER,
 			PowerUp.Kind.PINEAPPLE][name_index]
 	for peer_id: int in _state.stats:
 		_state.stats[peer_id].apply(kind)
@@ -658,7 +658,7 @@ func _on_player_left(peer_id: int) -> void:
 
 func _clear_round() -> void:
 	for layer: Node2D in [_state.power_up_layer, _state.mine_layer, _state.bomb_layer, _state.flame_layer,
-			_state.player_layer, _state.peel_layer, _state.pineapple_layer]:
+			_state.player_layer, _state.dart_layer, _state.pineapple_layer]:
 		for child: Node in layer.get_children():
 			child.queue_free()
 	_state.clear_round()
