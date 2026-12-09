@@ -161,6 +161,8 @@ var _pending_time := 0.0
 var _pending_range := 0
 var _bad_spots: Dictionary[Vector2i, float] = {}
 var _blocked_cells: Dictionary[Vector2i, float] = {}
+## Bomb cells whose push was already rolled for (once per bomb, not once per frame).
+var _push_rolled: Dictionary[Vector2i, bool] = {}
 var _still_time := 0.0
 var _last_position := Vector2.INF
 var _correcting := Vector2i.ZERO
@@ -266,6 +268,9 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_think_left = 0.0
 
 	if _threatened():
+		# A bomb next to the bot always threatens it: the kick toward an enemy is decided here.
+		if _snap.can_push and _try_push(intent):
+			return intent
 		if _goal != Goal.ESCAPE or not _path_is_safe(_path, true):
 			_plan_escape()
 	elif not _path.is_empty() and not _path_is_safe(_path, _goal == Goal.ESCAPE):
@@ -1051,14 +1056,21 @@ func _try_push(intent: Intent) -> bool:
 	var enemy_cells: Array[Vector2i] = []
 	for position: Vector2 in _snap.enemies:
 		enemy_cells.append(ArenaGrid.world_to_cell(position))
+	for cell: Vector2i in _push_rolled.keys():
+		if not _bombs.has(cell):
+			_push_rolled.erase(cell)
 	for direction: Vector2i in DIRECTIONS:
-		if not _bombs.has(_cell + direction):
+		var bomb_cell := _cell + direction
+		if not _bombs.has(bomb_cell):
 			continue
 		for step: int in range(2, PUSH_REACH + 2):
 			var target := _cell + direction * step
 			if _is_blocked(target):
 				break
 			if enemy_cells.has(target):
+				if _push_rolled.has(bomb_cell):
+					return false
+				_push_rolled[bomb_cell] = true
 				if _rng.randf() < _profile.push_chance:
 					intent.push_direction = direction
 					return true

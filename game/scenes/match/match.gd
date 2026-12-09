@@ -565,8 +565,8 @@ func _rpc_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vecto
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_dart_ended(dart_id: int, end: Vector2, victim_id: int) -> void:
-	item_system.apply_dart_ended(dart_id, end, victim_id)
+func _rpc_dart_ended(dart_id: int, end: Vector2, victim_id: int, from_keeper: bool) -> void:
+	item_system.apply_dart_ended(dart_id, end, victim_id, from_keeper)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1158,6 +1158,9 @@ func _rpc_handover(round_number: int, at: Vector2, facing: int) -> void:
 	var pilot: PilotController.Pilot = _state.pilots.get(Net.my_id())
 	if pilot != null:
 		pilot.ignored = _bombs_under(place)
+		# A slide or move from before the pause would carry the player off on its own.
+		pilot.slide = Vector2i.ZERO
+		pilot.intent.stop()
 	print("[Match] back in control")
 
 
@@ -1276,21 +1279,27 @@ func _freeze() -> void:
 	print("[Match] paused")
 
 
-## shift_ms: how far the round clock moves on (-1: as long as the freeze lasted here).
-func _unfreeze(shift_ms: int = -1) -> void:
+## The round clock skips the freeze as timed here. host_paused_ms: the host's own count of its pause
+## (-1: none). Its clock can stop while the phone sleeps, so it only moves the host's clock, and its
+## positions are timed afresh (see _sync_round_clock).
+func _unfreeze(host_paused_ms: int = -1) -> void:
 	if _frozen_since == 0:
 		return
 	var frozen := Time.get_ticks_msec() - _frozen_since
 	_frozen_since = 0
 	get_tree().paused = false
-	_shift_round_clock(frozen if shift_ms < 0 else shift_ms)
+	_shift_round_clock(frozen, frozen if host_paused_ms < 0 else host_paused_ms)
+	if host_paused_ms >= 0:
+		var host: Player = _state.players.get(Net.HOST_ID)
+		if host != null:
+			host.reset_snapshots()
 	print("[Match] resumed after %d ms" % frozen)
 
 
 # The round clock follows the wall clock (see _sync_round_clock): skip a pause so no time is lost.
-func _shift_round_clock(paused_ms: int) -> void:
+func _shift_round_clock(paused_ms: int, host_paused_ms: int = paused_ms) -> void:
 	_go_ms += paused_ms
-	_host_go_ms += paused_ms
+	_host_go_ms += host_paused_ms
 	_showdown_ms += paused_ms
 
 

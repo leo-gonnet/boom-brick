@@ -96,6 +96,19 @@ func test_deactivate_releases_everything() -> void:
 	check_eq(_pressed(), [] as Array[StringName], "leaving the tree releases")
 
 
+func test_thumb_held_through_deactivation_takes_the_dpad() -> void:
+	var controls := _make_controls()
+	var centre := controls.dpad_center()
+	controls.active = false
+	_touch(controls, 0, centre, true)
+	controls.active = true
+	_drag(controls, 0, centre + Vector2(-80, 0))
+	check_eq(_pressed(), [&"move_left"] as Array[StringName], "a thumb already down steers once it moves")
+	_touch(controls, 0, centre, false)
+	check_eq(_pressed(), [] as Array[StringName], "lifting it releases")
+	_free(controls)
+
+
 func _make_controls() -> TouchControls:
 	var controls := SCENE.instantiate() as TouchControls
 	var tree := Engine.get_main_loop() as SceneTree

@@ -155,7 +155,7 @@ func _fly_dart(dart: Dart, distance: float) -> void:
 	if Net.is_host():
 		if hit.victim != 0 and dart.owner_id != Keeper.OWNER_ID:
 			_state.record.line(dart.owner_id).dart_hits += 1
-		_match._rpc_dart_ended.rpc(dart.id, dart.position, hit.victim)
+		_match._rpc_dart_ended.rpc(dart.id, dart.position, hit.victim, dart.owner_id == Keeper.OWNER_ID)
 	else:
 		_state.darts.erase(dart.id)
 		dart.land(dart.position)
@@ -267,9 +267,9 @@ func apply_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vect
 		dart.reset_physics_interpolation()
 
 
-func apply_dart_ended(dart_id: int, end: Vector2, victim_id: int) -> void:
+## from_keeper comes from the host: a peer may have stopped and dropped its own dart already.
+func apply_dart_ended(dart_id: int, end: Vector2, victim_id: int, from_keeper: bool) -> void:
 	var dart: Dart = _state.darts.get(dart_id)
-	var from_keeper := dart != null and dart.owner_id == Keeper.OWNER_ID
 	if dart != null:
 		_state.darts.erase(dart_id)
 		dart.land(end)
