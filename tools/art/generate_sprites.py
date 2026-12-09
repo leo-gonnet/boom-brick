@@ -462,14 +462,15 @@ def draw_bot_eye(d, cx, cy, hk, far, inner, level):
     d.ellipse((hx - 2 * hk, cy + 1 * hk, hx + 2 * hk, cy + 5 * hk), fill=glow_l)
 
 
-def draw_monkey(color, facing, sz=HI, head_only=False, bot=None):
+def draw_monkey(color, facing, sz=HI, head_only=False, bot=None, head_r=46):
     """facing: down, up, left, right. Coordinates are written for a 128 canvas.
 
     Left is the mirror of right. The head is ~72 % of the sprite height.
     bot: None for a human, or a BOT_LEVELS name for a robot monkey (antenna, ear bolts, LED eyes).
+    head_r: head radius when head_only; 41 or less keeps the ears and headband knot inside the canvas.
     """
     if facing == "left":
-        return draw_monkey(color, "right", sz, head_only, bot).transpose(Image.FLIP_LEFT_RIGHT)
+        return draw_monkey(color, "right", sz, head_only, bot, head_r).transpose(Image.FLIP_LEFT_RIGHT)
     body_c, light_c, dark_c = PLAYERS[color] if isinstance(color, str) else color
     fur, fur_l, fur_d = FUR
     skin, skin_l, skin_d = SKIN
@@ -484,7 +485,7 @@ def draw_monkey(color, facing, sz=HI, head_only=False, bot=None):
     ow = max(2, round(OUTLINE * k))
     img = new(sz, sz)
     side = facing == "right"
-    hx, hy, hr = 64, (60 if head_only else 50), (46 if head_only else 41)
+    hx, hy, hr = 64, (60 if head_only else 50), (head_r if head_only else 41)
     hk = hr / 41.0                       # head features scale with the head
 
     def H(x, y):                        # head-local -> canvas
@@ -2092,11 +2093,20 @@ def draw_explosion_sheet():
     return sheet
 
 
+LOGO_MONKEY_H = 212   # height of the monkey and bomb in the 220 px tall logo
+
+
 def draw_logo():
     W, H = 600 * S, 220 * S
     img = new(W, H)
+    # The app icon's monkey with its bomb, so the menu matches the launcher.
+    art = icon_canvas()
+    draw_icon_monkey(art, logo=True)
+    art = art.crop(art.getbbox())
+    k = LOGO_MONKEY_H * S / art.height
+    art = art.resize((round(art.width * k), round(art.height * k)), Image.LANCZOS)
     text = "BOOM BRICK"
-    left = 150 * S
+    left = art.width + 4 * S
     size = 120 * S
     while True:
         font = ImageFont.truetype(str(LOGO_FONT), size)
@@ -2109,9 +2119,12 @@ def draw_logo():
     y = (H - th) // 2 - bb[1] + 6 * S
     tm = Image.new("L", (W, H), 0)
     ImageDraw.Draw(tm).text((x, y), text, font=font, fill=255)
+    # A round stroke, not dilate(): the square filter gave the letters flat, cut-looking corners.
+    outline = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(outline).text((x, y), text, font=font, fill=255, stroke_width=7 * S, stroke_fill=255)
 
-    paint(img, shift(dilate(tm, 7 * S), 0, 7 * S), PAL["ink"], 120)
-    paint(img, dilate(tm, 7 * S), PAL["ink"])
+    paint(img, shift(outline, 0, 7 * S), PAL["ink"], 120)
+    paint(img, outline, PAL["ink"])
     grad = Image.new("RGBA", (W, H))
     top = rgba(PAL["spark"])
     bot = rgba(PAL["spark_out"])
@@ -2126,9 +2139,7 @@ def draw_logo():
     paint(img, band, PAL["cream"], 200)
     bottom_shade(img, tm, "#C2410C", 5 * S, alpha=170, blur=S)
 
-    sq = draw_monkey("red", "down", sz=156 * S, head_only=True)
-    sq = sq.rotate(8, resample=Image.BICUBIC, expand=False)
-    img.alpha_composite(sq, (2 * S, 28 * S))
+    img.alpha_composite(art, (0, (H - art.height) // 2))
     return down(img, (600, 220))
 
 
@@ -2236,63 +2247,306 @@ def draw_menu_background():
     return down(img, (1152, 648))
 
 
-def draw_app_icon(dev=False):
-    SZ = 256 * S
-    img = new(SZ, SZ)
-    m, md = mask((SZ, SZ))
-    md.rounded_rectangle((8 * S, 8 * S, SZ - 8 * S, SZ - 8 * S), radius=56 * S, fill=255)
-    paint(img, dilate(m, 5 * S), PAL["ink"])
-    bg = Image.new("RGBA", (SZ, SZ), rgba(PAL["hill_near"]))
-    glow = Image.new("L", (SZ, SZ), 0)
-    ImageDraw.Draw(glow).ellipse((40 * S, 30 * S, 216 * S, 206 * S), fill=255)
-    paint(bg, glow.filter(ImageFilter.GaussianBlur(30 * S)), PAL["moss_light"], 255)
-    bd = ImageDraw.Draw(bg)
-    rnd = random.Random(11)
-    vein = rgba(shade(PAL["jungle_dark"], 0.85))
-    for (x, y, ang) in ((0, 30, 20), (0, 200, -30), (256, 50, 160), (256, 220, 200), (40, 256, -70), (220, 256, -110)):
-        leaf(bd, x * S, y * S, 90 * S, 28 * S, ang, rgba(PAL["jungle_dark"]), vein)
-    bg.putalpha(m)
-    img.alpha_composite(bg)
-    gl, gd = mask((SZ, SZ))
-    gd.rounded_rectangle((20 * S, 16 * S, SZ - 20 * S, 110 * S), radius=44 * S, fill=255)
-    paint(img, inter(soft(gl, 6 * S), m), "#FFFFFF", 40)
-    sq = draw_monkey("red", "down", sz=240 * S, head_only=True)
-    img.alpha_composite(sq, (int(8 * S), int(6 * S)))
-    if dev:
-        draw_dev_label(img)
-    return down(img, (256, 256))
+ICON = 256          # app icon size; the art is drawn in these units
+ICON_BLEED = 64     # margin around it: Android adaptive layers are 108 dp for a 72 dp view
+ICON_BG = ("#5CC8FF", "#1F7FE0", "#0A2A7A")     # background: centre, middle, edge (deep and saturated, to set off the warm monkey)
+ICON_RAYS = 14                  # faint light rays behind the head
+SPARK_GLOW_ON_MONKEY = "#E0A82A"   # the spark's yellow glow where it lands on the monkey: darker, as he is in shade
+# Rim lights on the icon bomb: colour, shift away from the lit side, blur, alpha.
+# A light steel edge on the lower left keeps the dark bomb apart from the brown monkey at small sizes;
+# a faint sky rim on the lower right faces the blue background.
+ICON_BOMB_RIMS = [("#A9A6C4", 5, -6, 2.5, 200), ("#8BE6FF", -5, -6, 2.5, 110)]
+FINGER_CUT = 0.35   # share of each finger's length removed from its base (icon and logo)
+ICON_ZOOM = (0.98, -2, -24)       # scale of the drawn monkey around the centre, then its shift: a close-up, the tuft runs off the top
+
+
+def icon_canvas():
+    return new((ICON + 2 * ICON_BLEED) * S, (ICON + 2 * ICON_BLEED) * S)
+
+
+def ix(*v):
+    """Icon units -> canvas pixels (the canvas includes the bleed)."""
+    return tuple((x + ICON_BLEED) * S for x in v)
+
+
+def icon_background():
+    """Radial gradient, brightest behind the spark side of the face."""
+    side = (ICON + 2 * ICON_BLEED) * S
+    centre, mid, edge = (Image.new("RGBA", (side, side), rgba(c)) for c in ICON_BG)
+    r = 230 * S
+    g = Image.new("L", (side, side), 255)
+    g.paste(Image.radial_gradient("L").resize((2 * r, 2 * r), Image.BICUBIC),
+            tuple(int(v - r) for v in ix(150, 110)))
+    out = Image.composite(mid, centre, g.point(lambda v: min(255, v * 2)))
+    out = Image.composite(edge, out, g.point(lambda v: max(0, v * 2 - 255)))
+    rays, rd = mask(out.size)
+    ox, oy = ix(150, 110)
+    for i in range(ICON_RAYS):
+        a, w = 2 * math.pi * i / ICON_RAYS, math.pi / ICON_RAYS * 0.55
+        rd.polygon([(ox, oy)] + [(ox + side * math.cos(a + t), oy + side * math.sin(a + t)) for t in (-w, w)], fill=255)
+    paint(out, inter(soft(rays, 3 * S), g.point(lambda v: 255 - v)), "#FFFFFF", 40)   # rays fade out toward the edge
+    return out
+
+
+def soft_light(img, m, color, dx, dy, blur, alpha=255):
+    """Light (or shade) the side of m facing (-dx, -dy) with a smooth falloff: a soft volume, no band."""
+    far = soft(shift(m, round(dx), round(dy)), blur)
+    paint(img, minus(m, far), color, alpha)
+
+
+def draw_icon_monkey(fg, logo=False):
+    """Monkey head turned and tilted toward the bomb it holds up, with a sly toothy grin.
+
+    logo: for the menu logo, no palm or forearm (the icon cuts the arm at its edge) and a dark ink drop shadow like the letters,
+    and a neutral rim on the bomb instead of the blue sky light.
+
+    Key light from the top left, a warm rim from the spark on the right, soft contact shadows.
+    Thick ink on the outer silhouette, thinner brown lines inside."""
+    fur, fur_l, fur_d = FUR
+    fur_l, fur_d = shade(fur_l, 1.15), shade(fur_d, 0.68)       # stronger contrast than the sprites
+    skin, skin_l, skin_d = SKIN
+    band_c, band_l, band_d = PLAYERS["red"]
+    ink, line = PAL["ink"], "#4A2A1A"
+    ow, thin = 6 * S, 3 * S        # thick outer ink so the shape holds at 32 px
+    size = fg.size
+
+    def ell(cx, cy, rx, ry):
+        m, d = mask(size)
+        d.ellipse(ix(cx - rx, cy - ry, cx + rx, cy + ry), fill=255)
+        return m
+
+    def poly(*pts):
+        m, d = mask(size)
+        d.polygon([ix(*p) for p in pts], fill=255)
+        return m
+
+    def stroke(pts, width):
+        m, d = mask(size)
+        d.line([ix(*p) for p in pts], fill=255, width=round(width * S), joint="curve")
+        for p in (pts[0], pts[-1]):
+            x, y = ix(*p)
+            d.ellipse((x - width * S / 2, y - width * S / 2, x + width * S / 2, y + width * S / 2), fill=255)
+        return m
+
+    def lit(img, m, base, light, dark, depth, alpha_l=230, alpha_d=220, edge=None):
+        """Fill m with base, a soft top-left light, a soft bottom-right shade, and a thin bright edge."""
+        paint(img, m, base)
+        soft_light(img, m, light, depth, depth, depth * 1.2, alpha_l)
+        soft_light(img, m, dark, -depth, -depth * 1.4, depth * 1.4, alpha_d)
+        if edge:
+            soft_light(img, m, edge, 3 * S, 3 * S, 2 * S, 150)
+
+    # ---- Head layer: drawn upright, then tilted toward the bomb.
+    hl = icon_canvas()
+    head = union(ell(108, 130, 100, 104), ell(110, 180, 84, 80))
+    tuft = poly((78, 40), (88, 2), (102, 30), (114, -4), (126, 30), (146, 8), (140, 44))
+    cheeks = union(poly((30, 190), (2, 204), (34, 214)), poly((40, 220), (16, 238), (48, 236)))
+    skull = union(union(head, tuft), cheeks)
+    ears = union(ell(6, 146, 30, 32), ell(214, 128, 24, 28))
+    inner_ears = union(ell(10, 148, 15, 17), ell(215, 130, 11, 15))
+    paint(hl, dilate(union(skull, ears), ow), ink)
+    lit(hl, ears, fur, fur_l, fur_d, 10 * S)
+    paint(hl, inner_ears, skin_d)
+    soft_light(hl, inner_ears, line, 4 * S, 4 * S, 4 * S, 140)
+    paint(hl, minus(dilate(skull, thin), skull), ink)
+    lit(hl, skull, fur, fur_l, fur_d, 30 * S, edge="#E9B98A")
+
+    # Face mask, turned a little to the right: the far (right) side is narrower.
+    face = inter(union(union(ell(80, 136, 42, 46), ell(146, 136, 36, 44)), ell(116, 192, 64, 48)), head)
+    paint(hl, soft(dilate(face, 2 * S), 3 * S), fur_d, 120)
+    paint(hl, minus(dilate(face, S), face), line, 160)
+    lit(hl, face, skin, skin_l, skin_d, 16 * S, alpha_l=240, alpha_d=225)
+
+    # Brows (with a little shadow) and half-closed eyes looking at the bomb.
+    brows = union(stroke([(56, 104), (80, 104), (102, 114)], 10), stroke([(124, 106), (144, 84), (166, 86)], 9))
+    paint(hl, inter(soft(shift(brows, 0, 5 * S), 3 * S), face), skin_d, 220)
+    paint(hl, brows, shade(FUR[2], 0.85))
+    for cx, rx, lid in ((82, 21, ((58, 119), (106, 124))), (146, 18, ((126, 124), (166, 117)))):
+        eye = ell(cx, 143, rx, 28)
+        (x0, y0), (x1, y1) = lid
+        eye = minus(eye, poly((x0 - 10, y0 - 60), (x1 + 10, y1 - 60), (x1 + 10, y1), (x0 - 10, y0)))
+        paint(hl, eye, ink)
+        paint(hl, inter(soft(ell(cx - 2, 164, 13, 9), 3 * S), eye), "#5A4A6E", 210)   # soft bounce light
+        paint(hl, stroke([(x0 - 2, y0), (x1 + 2, y1)], 6), ink)
+        paint(hl, ell(cx - 4, 138, 8.5, 8.5), PAL["white"])                        # looks at the player
+        paint(hl, ell(cx + 6, 152, 3, 3), PAL["white"], 200)
+
+    # Nostrils and a wide, lopsided toothy grin.
+    paint(hl, union(ell(110, 170, 3.5, 2.8), ell(124, 170, 3.5, 2.8)), line)
+    mouth, md = mask(size)
+    md.chord(ix(52, 152, 176, 242), 0, 180, fill=255)
+    mouth = mouth.rotate(14, resample=Image.BICUBIC, center=ix(115, 194))
+    paint(hl, dilate(mouth, S), ink)
+    inside = erode(mouth, 3 * S)
+    paint(hl, inside, "#4A1E2A")
+    paint(hl, inter(inside, soft(ell(120, 230, 30, 18), 2 * S)), BLUSH)          # tongue
+    teeth = minus(inside, shift(mouth, 0, 14 * S))                               # the top band of the mouth
+    paint(hl, teeth, PAL["white"])
+    soft_light(hl, teeth, "#D8D2E0", 0, -4 * S, 2 * S, 200)
+
+    # Headband, tilted up to the right; the knot and tails fly out on the left.
+    band = inter(poly((-30, 62), (260, 36), (260, 68), (-30, 94)), head)
+    paint(hl, inter(soft(shift(band, 0, 7 * S), 5 * S), head), fur_d, 190)   # shadow on the forehead
+    tails = union(poly((20, 66), (-6, 12), (14, 18), (40, 50)), poly((8, 82), (-40, 44), (-28, 34), (16, 66)))
+    knot = ell(12, 78, 13, 14)
+    paint(hl, dilate(union(tails, knot), ow), ink)
+    paint(hl, minus(dilate(band, thin), band), ink)
+    lit(hl, tails, band_d, band_c, shade(band_d, 0.75), 8 * S)
+    lit(hl, band, band_c, band_l, shade(band_d, 0.85), 10 * S, edge="#FFC2B8")
+    lit(hl, knot, band_c, band_l, band_d, 7 * S)
+
+    hl = hl.rotate(-8, resample=Image.BICUBIC, center=ix(112, 150))
+    head_m = erode(hl.getchannel("A"), ow)
+
+    # ---- Bomb, fist and spark.
+    sx, sy = 227, 150                          # spark, kept inside the round mask
+    glow = soft(ell(sx, sy, 72, 72), 26 * S)   # where the spark's warm light reaches
+
+    def spark_rim(img, m, alpha, color=PAL["spark"]):
+        rim = minus(m, soft(shift(m, -7 * S, 4 * S), 4 * S))
+        paint(img, inter(rim, glow), color, alpha)
+
+    bx, by = -10, 24                          # the bomb and the hand, in close under the cheek
+    cx, cy, r = 192 + bx, 208 + by, 53
+    body = ell(cx, cy, r, r)
+    cap = poly(*((x + bx, y + by) for x, y in ((206, 152), (228, 162), (220, 178), (198, 168))))
+    fuse = stroke([(218 + bx, 158 + by), (sx + 4, sy + 16), (sx - 2, sy + 4)], 7)
+    # The hand cups the bomb from behind and below: the bomb hides the palm,
+    # only the thumb and fingertips wrap over its edge onto the front.
+    hk, hx, hy = 0.86, 192, 262                # the hand, shrunk toward the bottom of the bomb so it reads as a detail
+
+    def at(*pts, turn=0.0):
+        """Hand points: shrunk, then turned by `turn` degrees about the first point, so no two fingers match."""
+        pts = [(hx + (x - hx) * hk, hy + (y - hy) * hk) for x, y in pts]
+        a = math.radians(turn)
+        x0, y0 = pts[0]
+        return [(x0 + (x - x0) * math.cos(a) - (y - y0) * math.sin(a) + bx,
+                 y0 + (x - x0) * math.sin(a) + (y - y0) * math.cos(a) + by) for x, y in pts]
+
+    def digit(pts, w0, w1):
+        """A finger along a smooth curve (base, bend, tip) that narrows from w0 at the base to w1 at the tip.
+
+        Fingers start part way up the curve: same tips, shorter at the bottom."""
+        m, d = mask(size)
+        (x0, y0), (x1, y1), (x2, y2) = pts
+        t0 = FINGER_CUT
+        for j in range(61):
+            t = t0 + (1 - t0) * j / 60
+            x, y = ix((1 - t) ** 2 * x0 + 2 * t * (1 - t) * x1 + t * t * x2,
+                      (1 - t) ** 2 * y0 + 2 * t * (1 - t) * y1 + t * t * y2)
+            h = (w0 + (w1 - w0) * t) * hk * S / 2
+            d.ellipse((x - h, y - h, x + h, y + h), fill=255)
+        return m
+
+    palm = ell(166 + bx + (166 - hx) * (hk - 1), 266 + by + (266 - hy) * (hk - 1), 32 * hk, 22 * hk)   # behind the bomb
+    arm = mask(size)[0] if logo else union(stroke(at((106, 352), (156, 270)), 36 * hk), palm)   # the logo shows only the fingers
+    fingers = [digit(at((208, 280), (213, 263), (206, 247), turn=3), 15, 12),       # front to back: each a bit
+               digit(at((186, 284), (190, 266), (184, 250), turn=-1), 16, 13),      # shorter, tilted its own way
+               digit(at((164, 280), (167, 266), (161, 254), turn=-4), 14, 11)]
+    thumb = digit(at((132, 258), (137, 238), (152, 225), turn=2), 16, 12)
+    skin_h, line_h = shade(skin, 0.95), shade(line, 0.9)   # the hand sits in the bomb's shadow: darker than the face
+
+    lift = union(union(hl.getchannel("A"), body), arm)
+    if logo:
+        paint(fg, shift(dilate(lift, ow), 0, 7 * S), PAL["ink"], 120)           # same drop shadow as the letters
+    else:
+        paint(fg, soft(shift(lift, 6 * S, 8 * S), 10 * S), "#0B1E5A", 130)   # lifts it off the background
+    fg.alpha_composite(hl)
+    spark_rim(fg, head_m, 150, SPARK_GLOW_ON_MONKEY)
+    grip = union(union(body, thumb), union(union(*fingers[:2]), fingers[2]))
+    paint(fg, inter(soft(shift(grip, -12 * S, 6 * S), 10 * S), head_m), ink, 100)  # shadow on the face
+
+    paint(fg, dilate(union(union(body, cap), union(fuse, arm)), ow), ink)
+    lit(fg, arm, fur, fur_l, fur_d, 12 * S)
+    paint(fg, fuse, PAL["fuse"])
+    lit(fg, cap, PAL["bomb_light"], shade(PAL["bomb_light"], 1.3), PAL["bomb"], 4 * S)
+    lit(fg, body, PAL["bomb"], shade(PAL["bomb_light"], 1.1), "#121019", 20 * S)
+    spark_rim(fg, body, 240)
+    if logo:   # no blue sky behind the logo: a soft neutral rim keeps the bomb round
+        soft_light(fg, body, shade(PAL["bomb_light"], 1.5), 6 * S, -7 * S, 3 * S, 150)
+    else:
+        for color, dx, dy, blur, alpha in ICON_BOMB_RIMS:
+            soft_light(fg, body, color, dx * S, dy * S, blur * S, alpha)
+    paint(fg, soft(ell(cx - 18, cy - 21, 24, 17), 5 * S), shade(PAL["bomb_light"], 1.6), 230)
+    paint(fg, soft(ell(cx - 21, cy - 26, 13, 8), S), PAL["white"], 255)
+    for part in fingers + [thumb]:                 # each finger outlined, the top one drawn last
+        paint(fg, soft(shift(part, 2 * S, 4 * S), 3 * S), "#000000", 90)
+    for part in reversed(fingers):
+        paint(fg, dilate(part, thin), line_h)
+        lit(fg, part, skin_h, skin, shade(skin_d, 0.85), 6 * S, alpha_l=150, alpha_d=235)
+    paint(fg, dilate(thumb, thin), line_h)
+    lit(fg, thumb, skin_h, skin, shade(skin_d, 0.85), 6 * S, alpha_l=170, alpha_d=235)
+    paint(fg, inter(soft(shift(body, 0, -10 * S), 8 * S), union(union(thumb, fingers[0]), union(fingers[1], fingers[2]))), "#2A1A14", 90)  # bomb's shadow on the tips
+
+    # The halo: bright around the spark, darker where it falls on the shaded monkey and bomb.
+    halo, solid = soft(ell(sx, sy, 36, 36), 10 * S), union(lift, grip)
+    paint(fg, minus(halo, solid), PAL["spark"], 120)
+    paint(fg, inter(halo, solid), SPARK_GLOW_ON_MONKEY, 120)
+    spark = icon_canvas()
+    px, py = ix(sx, sy)
+    draw_spark(spark.size[0], px, py, 36 * S, spark)
+    fg.alpha_composite(spark)
+    paint(fg, soft(ell(sx, sy, 10, 10), 3 * S), PAL["white"])                   # white-hot core
+
+
+DEV_LETTER_GAP = 7   # space between the D, E and V of the dev icon label, in icon pixels
 
 
 def draw_dev_label(img):
     """Orange "DEV" pill for the debug build icon, kept inside the round launcher safe zone."""
-    box = (64 * S, 178 * S, 192 * S, 228 * S)
+    box = ix(52, 170, 204, 228)   # larger, and moved up to stay inside the round launcher safe zone
     pill, pd = mask(img.size)
-    pd.rounded_rectangle(box, radius=25 * S, fill=255)
+    pd.rounded_rectangle(box, radius=29 * S, fill=255)
     paint(img, dilate(pill, 4 * S), PAL["ink"])
     paint(img, pill, PAL["spark_out"])
-    font = ImageFont.truetype(str(LOGO_FONT), 40 * S)
-    bb = font.getbbox("DEV")
-    x = (box[0] + box[2] - (bb[2] - bb[0])) // 2 - bb[0]
-    y = (box[1] + box[3] - (bb[3] - bb[1])) // 2 - bb[1]
+    font = ImageFont.truetype(str(LOGO_FONT), 50 * S)
+    gap = DEV_LETTER_GAP * S
+    boxes = [font.getbbox(c) for c in "DEV"]   # each letter drawn alone, so the font cannot squeeze them together
+    width = sum(b[2] - b[0] for b in boxes) + gap * (len(boxes) - 1)
+    top, bottom = min(b[1] for b in boxes), max(b[3] for b in boxes)
+    x = (box[0] + box[2] - width) // 2
+    y = (box[1] + box[3] - (bottom - top)) // 2 - top
     tm = Image.new("L", img.size, 0)
-    ImageDraw.Draw(tm).text((x, y), "DEV", font=font, fill=255)
+    td = ImageDraw.Draw(tm)
+    for c, b in zip("DEV", boxes):
+        td.text((x - b[0], y), c, font=font, fill=255)
+        x += b[2] - b[0] + gap
     paint(img, tm, PAL["white"])
 
 
-def save_adaptive_icons(icon, suffix=""):
-    """Android adaptive icon layers (432x432): art inside the central 66%, plus a plain background.
+def draw_icon_layers(dev=False):
+    """Background and foreground at full bleed (hi-res)."""
+    art = icon_canvas()
+    draw_icon_monkey(art)
+    k, dx, dy = ICON_ZOOM
+    cx, cy = ix(ICON / 2, ICON / 2)
+    fg = art.transform(art.size, Image.AFFINE, (1 / k, 0, cx - (cx + dx * S) / k, 0, 1 / k, cy - (cy + dy * S) / k),
+                       Image.BICUBIC)
+    if dev:
+        draw_dev_label(fg)
+    return icon_background(), fg
+
+
+def draw_app_icon(bg, fg):
+    """256 px icon for desktop: the centre of the layers in a rounded square, no frame."""
+    img = bg.copy()
+    img.alpha_composite(fg)
+    box = ix(0, 0, ICON, ICON)
+    img = img.crop(box)
+    m, md = mask(img.size)
+    md.rounded_rectangle((0, 0, img.size[0] - 1, img.size[1] - 1), radius=56 * S, fill=255)
+    img.putalpha(m)
+    return down(img, (ICON, ICON))
+
+
+def save_adaptive_icons(bg, fg, suffix=""):
+    """Android adaptive icon layers (432x432). The launcher shows the centre 2/3 through its own mask.
 
     Variants (suffix) only write the foreground: the background is shared."""
     size = 432
-    inner = round(size * 0.66)
-    fg = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    art = icon.resize((inner, inner), Image.LANCZOS)
-    fg.alpha_composite(art, ((size - inner) // 2, (size - inner) // 2))
-    fg.save(ROOT / "game" / f"icon{suffix}_adaptive_fg.png", optimize=True)
-    if suffix:
-        return
-    Image.new("RGBA", (size, size), rgba(PAL["hill_near"])).save(
-        ROOT / "game" / "icon_adaptive_bg.png", optimize=True)
+    down(fg, (size, size)).save(ROOT / "game" / f"icon{suffix}_adaptive_fg.png", optimize=True)
+    if not suffix:
+        down(bg, (size, size)).save(ROOT / "game" / "icon_adaptive_bg.png", optimize=True)
 
 
 # ---------------------------------------------------------------- Pirate map
@@ -2860,13 +3114,14 @@ def main():
     save(draw_logo(), "logo.png")
     save(draw_ui_gear(), "ui_gear.png")
     save(draw_menu_background(), "menu_background.png")
-    icon = draw_app_icon()
+    bg, fg = draw_icon_layers()
+    icon = draw_app_icon(bg, fg)
     save(icon, "app_icon.png")
     icon.save(ROOT / "game" / "icon.png", optimize=True)
-    save_adaptive_icons(icon)
-    dev_icon = draw_app_icon(dev=True)
-    dev_icon.save(ROOT / "game" / "icon_dev.png", optimize=True)
-    save_adaptive_icons(dev_icon, "_dev")
+    save_adaptive_icons(bg, fg)
+    bg, fg = draw_icon_layers(dev=True)
+    draw_app_icon(bg, fg).save(ROOT / "game" / "icon_dev.png", optimize=True)
+    save_adaptive_icons(bg, fg, "_dev")
     if "--no-preview" not in sys.argv:
         build_previews()
     print("done:", OUT)
