@@ -11,6 +11,8 @@ const REJOIN := "res://scenes/rejoin/rejoin.tscn"
 const BACKGROUND_PATH := "res://assets/sprites/menu_background.png"
 ## Button types of the theme whose hover look phones drop (see _drop_hover_on_touch).
 const HOVER_TYPES: Array[StringName] = [&"Button", &"SecondaryButton"]
+## The app opens on the boot splash colour (the clear colour): the first screen fades in over it.
+const STARTUP_FADE_TIME := 0.3
 
 var _current_screen: Node
 var _current_path := ""
@@ -37,6 +39,12 @@ func _ready() -> void:
 	Net.match_started.connect(show_screen.bind(MATCH))
 	Net.match_ended.connect(show_screen.bind(RESULTS))
 	_apply_dev_flags()
+	_fade_in_from_splash()
+
+
+func _fade_in_from_splash() -> void:
+	modulate = Color.TRANSPARENT
+	create_tween().tween_property(self, "modulate", Color.WHITE, STARTUP_FADE_TIME)
 
 
 func _input(event: InputEvent) -> void:
