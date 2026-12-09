@@ -1294,9 +1294,10 @@ func _unfreeze(host_paused_ms: int = -1) -> void:
 	get_tree().paused = false
 	_shift_round_clock(frozen, frozen if host_paused_ms < 0 else host_paused_ms)
 	if host_paused_ms >= 0:
-		var host: Player = _state.players.get(Net.HOST_ID)
-		if host != null:
-			host.reset_snapshots()
+		# Everyone the host drives (itself, bots, autopilot seats) is stamped with its clock.
+		for peer_id: int in _state.players:
+			if peer_id == Net.HOST_ID or Net.is_bot(peer_id) or Net.is_away(peer_id):
+				_state.players[peer_id].reset_snapshots()
 	print("[Match] resumed after %d ms" % frozen)
 
 

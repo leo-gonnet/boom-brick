@@ -115,7 +115,7 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 	for bomb: Bomb in _state.bombs.values():
 		# Clients do not count fuses; the bomb's age gives the same value.
 		var left := bomb.fuse_left if Net.is_host() else Bomb.FUSE_TIME - bomb.age()
-		var cell := _slide_stop(bomb, left) if bomb.sliding else bomb.cell
+		var cell := slide_stop(bomb, left) if bomb.sliding else bomb.cell
 		var drift_left := 0.0
 		if bomb.drifting:
 			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / Conveyor.SPEED_PIXELS
@@ -144,9 +144,11 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 
 
 # A glove-pushed bomb whose fuse runs out goes off on the next cell centre, not at the slide's end.
-static func _slide_stop(bomb: Bomb, fuse_left: float) -> Vector2i:
+static func slide_stop(bomb: Bomb, fuse_left: float) -> Vector2i:
+	# bomb.cell is the centre it is heading to: the fuse must outlast that first stretch.
+	var to_centre := bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / BombSlide.SPEED_PIXELS
 	var cell := bomb.cell
-	for step: int in ceili(maxf(fuse_left, 0.0) * BombSlide.SPEED):
+	for step: int in ceili(maxf(fuse_left - to_centre, 0.0) * BombSlide.SPEED):
 		if cell == bomb.slide_end:
 			break
 		cell += bomb.slide_direction

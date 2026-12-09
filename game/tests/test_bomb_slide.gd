@@ -62,3 +62,18 @@ func test_is_valid_push() -> void:
 	check(not BombSlide.is_valid_push(Vector2i(4, 1), Vector2i(3, 1), Vector2i.RIGHT), "wrong side")
 	check(not BombSlide.is_valid_push(Vector2i(3, 1), Vector2i(3, 1), Vector2i.RIGHT), "on the bomb")
 	check(not BombSlide.is_valid_push(Vector2i(2, 2), Vector2i(3, 1), Vector2i(1, -1)), "diagonal")
+
+
+func test_bots_see_a_slide_stop_where_the_fuse_ends() -> void:
+	var bomb := Bomb.new()
+	bomb.cell = Vector2i(2, 5)
+	bomb.sliding = true
+	bomb.slide_direction = Vector2i.RIGHT
+	bomb.slide_end = Vector2i(9, 5)
+	# Half a cell short of the centre it heads to.
+	bomb.position = ArenaGrid.cell_to_world(bomb.cell) - Vector2(ArenaGrid.CELL_SIZE / 2.0, 0.0)
+	check_eq(BotDriver.slide_stop(bomb, 0.01), Vector2i(2, 5), "fuse out: the next centre")
+	var to_centre := 0.5 / BombSlide.SPEED
+	check_eq(BotDriver.slide_stop(bomb, to_centre + 1.5 / BombSlide.SPEED), Vector2i(4, 5), "1.5 cells more: 2 cells on")
+	check_eq(BotDriver.slide_stop(bomb, 10.0), Vector2i(9, 5), "a long fuse: the slide's end")
+	bomb.free()
