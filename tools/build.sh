@@ -37,6 +37,14 @@ restore() {
 trap restore EXIT
 printf '%s' "$net_version" >"$root/game/version.txt"
 sed -i -e "s/^version\/code=.*/version\/code=$code/" -e "s/^version\/name=.*/version\/name=\"$version\"/" "$presets"
+# The Android preset is the dev app (package id, name and icon), so editor deploys and debug APKs
+# install beside the release app. Release builds switch to the release id, name and icon.
+if [[ "$mode" == release ]]; then
+  sed -i -e 's/^package\/unique_name="\(.*\)\.dev"$/package\/unique_name="\1"/' \
+    -e 's/^package\/name="\(.*\) Dev"$/package\/name="\1"/' \
+    -e 's/^\(launcher_icons\/[a-z_0-9]*="res:\/\/icon\)_dev\(.*\)"$/\1\2"/' \
+    "$presets"
+fi
 
 mkdir -p "$(dirname "$root/game/$path")"
 godot --headless --path "$root/game" --export-"$mode" "$preset"

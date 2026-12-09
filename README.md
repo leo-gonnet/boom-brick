@@ -55,12 +55,14 @@ Get the latest Android APK or Linux file from the [Releases page](https://github
 ## Build
 ```sh
 tools/build.sh Linux            # -> builds/linux/boom-brick.x86_64 (single file, PCK embedded)
-tools/build.sh Android debug    # -> builds/android/boom-brick.apk
+tools/build.sh Android debug    # -> builds/android/boom-brick.apk ("Boom Brick Dev")
 # Android release needs GODOT_ANDROID_KEYSTORE_RELEASE_PATH/_USER/_PASSWORD
 ```
 Release builds need a clean work tree.
 
 **Versions come from git, never from a file.** `tools/version.sh` prints `0.2.0` on the commit tagged `v0.2.0`, `0.2.0-5-g630c9d4` five commits later, and adds `-dirty` for uncommitted changes. The Android version code is the commit count. Players can join only with the exact same version. Editor runs and debug builds are all `dev`, so test copies on your phone and laptop can play together.
+
+**Dev app beside the release app.** The Android export preset is the dev app, so the Godot editor deploy and debug APKs use the package id `org.boombrick.game.dev`, the name "Boom Brick Dev" and an icon with a "DEV" label (drawn by `tools/art`). They install next to the release app and never replace it. `tools/build.sh Android release` switches to the release id, name and icon.
 
 **Releasing:** tag a commit and push the tag. CI builds Linux and a signed Android APK and publishes them on the Releases page.
 ```sh

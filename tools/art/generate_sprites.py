@@ -2236,7 +2236,7 @@ def draw_menu_background():
     return down(img, (1152, 648))
 
 
-def draw_app_icon():
+def draw_app_icon(dev=False):
     SZ = 256 * S
     img = new(SZ, SZ)
     m, md = mask((SZ, SZ))
@@ -2258,17 +2258,39 @@ def draw_app_icon():
     paint(img, inter(soft(gl, 6 * S), m), "#FFFFFF", 40)
     sq = draw_monkey("red", "down", sz=240 * S, head_only=True)
     img.alpha_composite(sq, (int(8 * S), int(6 * S)))
+    if dev:
+        draw_dev_label(img)
     return down(img, (256, 256))
 
 
-def save_adaptive_icons(icon):
-    """Android adaptive icon layers (432x432): art inside the central 66%, plus a plain background."""
+def draw_dev_label(img):
+    """Orange "DEV" pill for the debug build icon, kept inside the round launcher safe zone."""
+    box = (64 * S, 178 * S, 192 * S, 228 * S)
+    pill, pd = mask(img.size)
+    pd.rounded_rectangle(box, radius=25 * S, fill=255)
+    paint(img, dilate(pill, 4 * S), PAL["ink"])
+    paint(img, pill, PAL["spark_out"])
+    font = ImageFont.truetype(str(LOGO_FONT), 40 * S)
+    bb = font.getbbox("DEV")
+    x = (box[0] + box[2] - (bb[2] - bb[0])) // 2 - bb[0]
+    y = (box[1] + box[3] - (bb[3] - bb[1])) // 2 - bb[1]
+    tm = Image.new("L", img.size, 0)
+    ImageDraw.Draw(tm).text((x, y), "DEV", font=font, fill=255)
+    paint(img, tm, PAL["white"])
+
+
+def save_adaptive_icons(icon, suffix=""):
+    """Android adaptive icon layers (432x432): art inside the central 66%, plus a plain background.
+
+    Variants (suffix) only write the foreground: the background is shared."""
     size = 432
     inner = round(size * 0.66)
     fg = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     art = icon.resize((inner, inner), Image.LANCZOS)
     fg.alpha_composite(art, ((size - inner) // 2, (size - inner) // 2))
-    fg.save(ROOT / "game" / "icon_adaptive_fg.png", optimize=True)
+    fg.save(ROOT / "game" / f"icon{suffix}_adaptive_fg.png", optimize=True)
+    if suffix:
+        return
     Image.new("RGBA", (size, size), rgba(PAL["hill_near"])).save(
         ROOT / "game" / "icon_adaptive_bg.png", optimize=True)
 
@@ -2842,6 +2864,9 @@ def main():
     save(icon, "app_icon.png")
     icon.save(ROOT / "game" / "icon.png", optimize=True)
     save_adaptive_icons(icon)
+    dev_icon = draw_app_icon(dev=True)
+    dev_icon.save(ROOT / "game" / "icon_dev.png", optimize=True)
+    save_adaptive_icons(dev_icon, "_dev")
     if "--no-preview" not in sys.argv:
         build_previews()
     print("done:", OUT)
