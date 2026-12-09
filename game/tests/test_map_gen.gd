@@ -204,6 +204,34 @@ func test_pick_kind_never_repeats() -> void:
 		previous = kind
 
 
+func test_pick_kind_only_allowed_maps() -> void:
+	var rng := RandomNumberGenerator.new()
+	var allowed: Array[int] = [MapGen.Kind.RIVER, MapGen.Kind.PIRATE]
+	var previous := -1
+	for round_index: int in 20:
+		var kind := MapGen.pick_kind(rng, previous, allowed)
+		check(allowed.has(kind), "only maps the host left on")
+		check(kind != previous, "still a new map each round")
+		previous = kind
+
+
+func test_pick_kind_single_map_repeats() -> void:
+	var rng := RandomNumberGenerator.new()
+	var allowed: Array[int] = [MapGen.Kind.CHRISTMAS]
+	check_eq(MapGen.pick_kind(rng, -1, allowed), MapGen.Kind.CHRISTMAS, "first round")
+	check_eq(MapGen.pick_kind(rng, MapGen.Kind.CHRISTMAS, allowed), MapGen.Kind.CHRISTMAS,
+			"the only map plays again")
+
+
+func test_toggle_kind_keeps_one_map() -> void:
+	var allowed := MapGen.toggle_kind(MapGen.all_kinds(), MapGen.Kind.JUNGLE)
+	check(not allowed.has(MapGen.Kind.JUNGLE), "a tap turns a map off")
+	check_eq(MapGen.toggle_kind(allowed, MapGen.Kind.JUNGLE), MapGen.all_kinds(), "a second tap turns it back on")
+	var single: Array[int] = [MapGen.Kind.ZOO]
+	check_eq(MapGen.toggle_kind(single, MapGen.Kind.ZOO), single, "the last map stays on")
+	check_eq(MapGen.toggle_kind(single, 99), single, "an unknown map is ignored")
+
+
 func test_rules_detect_bad_maps() -> void:
 	var grid := _make(MapGen.Kind.JUNGLE, 3)
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):

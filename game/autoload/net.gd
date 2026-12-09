@@ -75,6 +75,10 @@ var game_version: String = _read_version()
 var host_away := false
 ## Host, set by the match between two rounds: a join during the match is let in at once, not held.
 var admit_now := false
+## Lobby match settings: the host picks them, clients get them with the player list. Never saved:
+## each new game starts with the defaults.
+var target_score: int = Tuning.DEFAULT_TARGET_SCORE
+var map_kinds: Array[int] = MapGen.all_kinds()
 
 var _state: State = State.OFFLINE
 var _refusal := ""
@@ -237,6 +241,7 @@ func host_game(player_name: String, as_solo: bool = false) -> Error:
 	var color := posmod(int(DevFlags.get_value("seed", str(randi()))), MAX_PLAYERS)
 	players = {HOST_ID: {"name": _local_name, "color": color, "is_bot": false}}
 	_slot_mode.fill(SLOT_NONE if DevFlags.has("no-bots") else BotBrain.Level.NORMAL)
+	_reset_match_settings()
 	discoverable = not solo and LanDiscovery.start_responding() == OK
 	_log("hosting on port %d as '%s'%s" % [game_port(), _local_name, " (solo)" if solo else ""])
 	_sync_bots()
@@ -467,6 +472,39 @@ func cycle_bot_slot(slot: int) -> void:
 	players_changed.emit()
 
 
+func can_change_match_settings() -> bool:
+	return is_host() and not match_running
+
+
+func cycle_target_score() -> void:
+	if not can_change_match_settings():
+		push_warning("Net.cycle_target_score: only the host, in the lobby.")
+		return
+	target_score = Scoring.next_target_score(target_score)
+	_log("points to win: %d" % target_score)
+	_broadcast_players()
+	players_changed.emit()
+
+
+func toggle_map(kind: int) -> void:
+	if not can_change_match_settings():
+		push_warning("Net.toggle_map: only the host, in the lobby.")
+		return
+	map_kinds = MapGen.toggle_kind(map_kinds, kind)
+	_log("maps: %s" % ", ".join(map_kinds.map(func(k: int) -> String: return MapGen.NAMES[k])))
+	_broadcast_players()
+	players_changed.emit()
+
+
+func _reset_match_settings() -> void:
+	target_score = Tuning.DEFAULT_TARGET_SCORE
+	map_kinds = MapGen.all_kinds()
+
+
+func _match_settings() -> Dictionary:
+	return {"target_score": target_score, "maps": map_kinds}
+
+
 func get_bot_level(peer_id: int) -> int:
 	if not is_bot(peer_id):
 		return SLOT_NONE
@@ -593,12 +631,18 @@ func _broadcast_players() -> void:
 			continue
 		if enet != null and enet.get_peer(peer_id).get_state() != ENetPacketPeer.STATE_CONNECTED:
 			continue
-		_rpc_sync_players.rpc_id(peer_id, players, match_running)
+		_rpc_sync_players.rpc_id(peer_id, players, match_running, _match_settings())
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_sync_players(new_players: Dictionary, running: bool) -> void:
+func _rpc_sync_players(new_players: Dictionary, running: bool, settings: Dictionary) -> void:
 	match_running = running
+	target_score = maxi(1, int(settings.get("target_score", Tuning.DEFAULT_TARGET_SCORE)))
+	var maps: Array[int] = []
+	for kind: Variant in settings.get("maps", []):
+		if typeof(kind) == TYPE_INT and MapGen.Kind.values().has(kind):
+			maps.append(kind)
+	map_kinds = maps if not maps.is_empty() else MapGen.all_kinds()
 	if not running:
 		Settings.clear_rejoin()
 	var old_away: Dictionary[int, bool] = {}
@@ -969,6 +1013,7 @@ func _close() -> void:
 	_host_closing = false
 	_late_join = false
 	_held = false
+	_reset_match_settings()
 
 
 ## A newcomer's color: any slot without a human (empty or a bot's), at random.

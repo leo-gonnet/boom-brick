@@ -40,23 +40,94 @@ layout_mode = 2
 theme_type_variation = &"SubtitleLabel"
 horizontal_alignment = 1
 
-[node name="PlayerList" type="VBoxContainer" parent="Center/Panel/VBox"]
+[node name="Front" type="VBoxContainer" parent="Center/Panel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="PlayerList" type="VBoxContainer" parent="Center/Panel/VBox/Front"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Hint" type="Label" parent="Center/Panel/VBox"]
+[node name="Hint" type="Label" parent="Center/Panel/VBox/Front"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
 text = " "
 horizontal_alignment = 1
 
-[node name="StartButton" type="Button" parent="Center/Panel/VBox"]
+[node name="Back" type="VBoxContainer" parent="Center/Panel/VBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 0)
+visible = false
 layout_mode = 2
-size_flags_horizontal = 4
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="PointsRow" type="PanelContainer" parent="Center/Panel/VBox/Back"]
+layout_mode = 2
+theme_type_variation = &"RowPanel"
+
+[node name="HBox" type="HBoxContainer" parent="Center/Panel/VBox/Back/PointsRow"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="PointsLabel" type="Label" parent="Center/Panel/VBox/Back/PointsRow/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Points to win"
+
+[node name="PointsButton" type="Button" parent="Center/Panel/VBox/Back/PointsRow/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "3"
+
+[node name="MapsRow" type="PanelContainer" parent="Center/Panel/VBox/Back"]
+layout_mode = 2
+theme_type_variation = &"RowPanel"
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel/VBox/Back/MapsRow"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MapsLabel" type="Label" parent="Center/Panel/VBox/Back/MapsRow/VBox"]
+layout_mode = 2
+text = "Maps"
+
+[node name="MapList" type="HFlowContainer" parent="Center/Panel/VBox/Back/MapsRow/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+alignment = 1
+
+[node name="BackHint" type="Label" parent="Center/Panel/VBox/Back"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = " "
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="FlipButton" type="Button" parent="Center/Panel/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "Match settings"
+
+[node name="StartButton" type="Button" parent="Center/Panel/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
 text = "Start!"
 
 [node name="LeaveButton" type="Button" parent="."]

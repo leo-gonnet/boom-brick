@@ -132,7 +132,7 @@ func _ready() -> void:
 		# One seed drives the maps, drops and host bots: --seed=N replays a single player match exactly.
 		_state.rng.seed = int(DevFlags.get_value("seed", str(randi())))
 		print("[Match] seed=%d (single player: add --seed=%d to the same flags to replay)" % [_state.rng.seed, _state.rng.seed])
-		_target_score = maxi(1, int(DevFlags.get_value("target-score", str(Tuning.DEFAULT_TARGET_SCORE))))
+		_target_score = maxi(1, int(DevFlags.get_value("target-score", str(Net.target_score))))
 		_started_with_several = Net.players.size() > 1
 		_ready_peers[Net.HOST_ID] = true
 		get_tree().create_timer(READY_TIMEOUT).timeout.connect(_host_start_first_round)
@@ -599,7 +599,7 @@ func _host_start_first_round() -> void:
 
 
 func _host_start_round() -> void:
-	var kind := MapGen.pick_kind(_state.rng, _map_kind if _state.round_number > 0 else -1)
+	var kind := MapGen.pick_kind(_state.rng, _map_kind if _state.round_number > 0 else -1, Net.map_kinds)
 	var forced := MapGen.NAMES.find(DevFlags.get_value("map").capitalize())
 	if forced >= 0:
 		kind = forced as MapGen.Kind

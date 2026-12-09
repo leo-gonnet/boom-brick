@@ -52,12 +52,37 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 	return grid
 
 
-static func pick_kind(rng: RandomNumberGenerator, previous: int) -> Kind:
+## A random map among `allowed` (the lobby's maps; empty: every map), never `previous` again unless it
+## is the only one allowed.
+static func pick_kind(rng: RandomNumberGenerator, previous: int, allowed: Array[int] = []) -> Kind:
+	var pool: Array[int] = allowed if not allowed.is_empty() else all_kinds()
 	var kinds: Array[Kind] = []
-	for kind: Kind in Kind.values():
-		if kind != previous:
-			kinds.append(kind)
+	for kind: int in pool:
+		if kind != previous and Kind.values().has(kind):
+			kinds.append(kind as Kind)
+	if kinds.is_empty():
+		return (previous if Kind.values().has(previous) else Kind.JUNGLE) as Kind
 	return kinds[rng.randi_range(0, kinds.size() - 1)]
+
+
+static func all_kinds() -> Array[int]:
+	var result: Array[int] = []
+	result.assign(Kind.values())
+	return result
+
+
+## Lobby: the maps after a tap on `kind` (on to off, or off to on). The last map on stays on.
+static func toggle_kind(allowed: Array[int], kind: int) -> Array[int]:
+	var result: Array[int] = allowed.duplicate()
+	if not Kind.values().has(kind):
+		return result
+	if result.has(kind):
+		if result.size() > 1:
+			result.erase(kind)
+	else:
+		result.append(kind)
+		result.sort()
+	return result
 
 
 static func river_cells() -> Array[Vector2i]:

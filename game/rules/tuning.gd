@@ -100,6 +100,8 @@ const SHOWDOWN_RAMP := 4.0
 
 # Match flow
 const DEFAULT_TARGET_SCORE := 3
+## Lobby: the points to win the host can pick (tap cycles them); DEFAULT_TARGET_SCORE must be one.
+const TARGET_SCORE_OPTIONS: Array[int] = [1, 3, 5, 7]
 const COUNTDOWN_TIME := 3.0
 const END_DELAY := 1.0
 const BANNER_TIME := 1.6

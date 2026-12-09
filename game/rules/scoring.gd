@@ -26,6 +26,12 @@ static func round_winners(alive_ids: Array[int], player_count: int) -> Array[int
 	return winners
 
 
+## Lobby: the points to win after a tap on `current` (the next option, back to the first after the last).
+static func next_target_score(current: int) -> int:
+	var options := Tuning.TARGET_SCORE_OPTIONS
+	return options[(options.find(current) + 1) % options.size()]
+
+
 static func match_winner(scores: Dictionary[int, int], target: int) -> int:
 	var best_id := 0
 	var best := -1

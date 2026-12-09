@@ -9,6 +9,8 @@ const RESULTS := "res://scenes/results/results.tscn"
 const MATCH := "res://scenes/match/match.tscn"
 const REJOIN := "res://scenes/rejoin/rejoin.tscn"
 const BACKGROUND_PATH := "res://assets/sprites/menu_background.png"
+## Button types of the theme whose hover look phones drop (see _drop_hover_on_touch).
+const HOVER_TYPES: Array[StringName] = [&"Button", &"SecondaryButton"]
 
 var _current_screen: Node
 var _current_path := ""
@@ -22,6 +24,8 @@ var _current_path := ""
 
 func _ready() -> void:
 	get_tree().set_quit_on_go_back(false)
+	if OS.has_feature("mobile") or DevFlags.has("touch"):
+		_drop_hover_on_touch(ThemeDB.get_project_theme())
 	_background.texture = load_texture(BACKGROUND_PATH)
 	_message_ok.pressed.connect(_hide_message)
 	Net.joined.connect(_on_joined)
@@ -41,6 +45,16 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept"):
 		_hide_message()
 		get_viewport().set_input_as_handled()
+
+
+## Phones: a tap leaves the emulated mouse where the finger lifted, so a button that stays on screen
+## kept its hover look until the next tap. Hover means nothing on touch: it looks like normal there.
+static func _drop_hover_on_touch(theme: Theme) -> void:
+	if theme == null:
+		return
+	for type: StringName in HOVER_TYPES:
+		if theme.has_stylebox(&"normal", type):
+			theme.set_stylebox(&"hover", type, theme.get_stylebox(&"normal", type))
 
 
 func _notification(what: int) -> void:

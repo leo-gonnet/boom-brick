@@ -65,3 +65,15 @@ func test_leader_wears_the_crown() -> void:
 	check_eq(Scoring.leader({1: 1, -2: 1} as Dictionary[int, int], ids), 0, "a tie: no crown")
 	check_eq(Scoring.leader({} as Dictionary[int, int], ids), 0, "no points: no crown")
 	check_eq(Scoring.leader({1: 1, -2: 2} as Dictionary[int, int], ids), -2, "a bot can lead")
+
+
+func test_target_score_options_cycle() -> void:
+	check(Tuning.TARGET_SCORE_OPTIONS.has(Tuning.DEFAULT_TARGET_SCORE), "the default is an option")
+	var seen: Array[int] = []
+	var target := Tuning.DEFAULT_TARGET_SCORE
+	for tap: int in Tuning.TARGET_SCORE_OPTIONS.size():
+		target = Scoring.next_target_score(target)
+		seen.append(target)
+	check_eq(target, Tuning.DEFAULT_TARGET_SCORE, "taps come back to the start")
+	seen.sort()
+	check_eq(seen, Tuning.TARGET_SCORE_OPTIONS, "every option once")
