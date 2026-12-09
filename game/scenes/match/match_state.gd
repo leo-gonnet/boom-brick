@@ -16,6 +16,17 @@ var has_water := false
 ## Pirate map: the side cannons fire on the round clock; cannon_shots counts those already fired.
 var has_cannons := false
 var cannon_shots := 0
+## Zoo map: the keeper visits on the round clock (see Keeper). keeper_planned counts the visits
+## announced (host); the others describe the latest visit, the same on every phone.
+var has_keeper := false
+var keeper_planned := 0
+var keeper_visit := -1
+var keeper_mood := Keeper.Mood.FEED
+var keeper_post := Keeper.NO_POST
+var keeper_cells: Array[Vector2i] = []
+## Host: darts fired in the latest visit, and whether its bananas have landed.
+var keeper_shots := 0
+var keeper_fed := true
 var round_player_count := 0
 var rng := RandomNumberGenerator.new()
 ## Client back from away: its player waits for the host's autopilot position (_rpc_handover).
@@ -146,6 +157,12 @@ func clear_round() -> void:
 	pilots.clear()
 	round_time = 0.0
 	cannon_shots = 0
+	keeper_planned = 0
+	keeper_visit = -1
+	keeper_post = Keeper.NO_POST
+	keeper_cells.clear()
+	keeper_shots = 0
+	keeper_fed = true
 	closed = 0
 
 

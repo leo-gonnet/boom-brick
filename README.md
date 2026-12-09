@@ -20,7 +20,7 @@ The prototype was never finished. In 2026 the game was rebuilt from scratch in G
 ## What's inside
 - **Single player:** play against up to 3 bots (Easy, Normal, Hard).
 - **Local multiplayer:** one player hosts, the others find the game on the Wi-Fi. Bots fill empty seats.
-- **Four maps:** Jungle, River (the current carries players and bombs), Christmas and Pirate (two ships across the sea, side cannons fire down their row).
+- **Five maps:** Jungle, River (the current carries players and bombs), Christmas, Pirate (two ships across the sea, side cannons fire down their row) and Zoo (the monkeys are the exhibit: the keeper throws bananas, or gets mad and shoots sleep darts).
 - **Power-ups:** extra bombs, bigger flames, boots, skateboard, and a glove to push bombs.
 - **Items:** a blowgun, hidden mines, a hammer, and throwable pineapples.
 - **Sudden death:** after 1:30, stone blocks spiral in and close the arena.

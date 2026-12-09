@@ -37,7 +37,7 @@ func host_try_place(peer_id: int, cell: Vector2i) -> void:
 	if _state.bombs.has(cell) or _state.arena.grid.is_solid(cell) or _state.flames.has(cell) \
 			or _state.item_actions.has(peer_id):
 		return
-	if _state.count_bombs(peer_id) >= _state.stats[peer_id].bomb_capacity:
+	if _state.count_bombs(peer_id) >= _state.stats[peer_id].bomb_capacity or _state.stats[peer_id].is_asleep():
 		return
 	var known := ArenaGrid.world_to_cell(player.latest_position)
 	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE:

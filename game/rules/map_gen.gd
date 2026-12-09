@@ -1,9 +1,9 @@
 class_name MapGen
 extends RefCounted
 
-enum Kind { JUNGLE, RIVER, CHRISTMAS, PIRATE }
+enum Kind { JUNGLE, RIVER, CHRISTMAS, PIRATE, ZOO }
 
-const NAMES: Array[String] = ["Jungle", "River", "Christmas", "Pirate"]
+const NAMES: Array[String] = ["Jungle", "River", "Christmas", "Pirate", "Zoo"]
 const RIVER_RECT := Rect2i(4, 3, 5, 5)
 ## Pirate: the sea row splits the arena into two ships; the bridge columns cross it.
 const SEA_ROW := ArenaGrid.HEIGHT / 2

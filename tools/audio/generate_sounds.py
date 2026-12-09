@@ -474,6 +474,49 @@ def cannon_fuse():
     return out
 
 
+def keeper_whistle():
+    """Zookeeper's two-note whistle: feeding time."""
+    d = 0.62
+    out = silence(d)
+    for at, f0, f1, seg in ((0.0, 1850, 2350, 0.22), (0.26, 2350, 1700, 0.34)):
+        t = times(seg)
+        freq = sweep(f0, f1, seg) * (1 + 0.015 * np.sin(2 * np.pi * 9 * t))
+        tone = osc(freq) * adsr(seg, 0.02, seg * 0.5, seg * 0.35)
+        breath = svf(noise(seg, 91 + int(at * 10)), f0, 4.0) * adsr(seg, 0.01, seg * 0.4, seg * 0.4) * 0.12
+        out = place(out, tone * 0.8 + breath, at)
+    return out
+
+
+def keeper_angry():
+    """Zookeeper gets mad: three sharp referee whistle blasts with a pea rattle."""
+    d = 0.7
+    out = silence(d)
+    for i, (at, seg) in enumerate(((0.0, 0.13), (0.17, 0.13), (0.34, 0.3))):
+        t = times(seg)
+        rattle = 1 + 0.035 * np.sign(np.sin(2 * np.pi * 38 * t))
+        freq = 2900 * rattle * (1 - 0.04 * i)
+        tone = osc(freq) + 0.18 * osc(freq * 2)
+        breath = svf(noise(seg, 141 + i), 3000, 3.0) * 0.18
+        out = place(out, (tone + breath) * adsr(seg, 0.008, seg * 0.7, 0.03), at)
+    return out
+
+
+def fall_asleep():
+    """A monkey falls asleep: a soft falling lullaby of three bells over a quiet breath."""
+    d = 1.1
+    out = silence(d)
+    for i, name in enumerate(["E6", "C6", "G5"]):
+        out = place(out, bell(note(name), 0.6, 0.18, ((1.0, 1.0), (2.0, 0.2), (3.0, 0.05))) * (1 - 0.15 * i), i * 0.16)
+    breath = svf(noise(d, 151), 1800, 0.8) * adsr(d, 0.25, 0.3, 0.5) * 0.12
+    return out + breath
+
+
+def banana_land():
+    """A thrown power-up lands: a soft plop."""
+    d = 0.22
+    return thud(380, 140, d, 0.05) * 0.8 + click(d, 131, 1600, 1.6, 0.004) * 0.3
+
+
 SOUNDS = {
     "bomb_place": (bomb_place, "hit", 0.0),
     "explosion_1": (lambda: explosion(1001, 1.0, 1.0), "boom", 0.0),
@@ -506,6 +549,10 @@ SOUNDS = {
     "block_whistle": (block_whistle, "soft", 0.0),
     "cannon": (lambda: cannon(5001), "boom", 0.0),
     "cannon_fuse": (cannon_fuse, "soft", 0.0),
+    "keeper_whistle": (keeper_whistle, "fx", 0.0),
+    "keeper_angry": (keeper_angry, "fx", 0.0),
+    "fall_asleep": (fall_asleep, "fx", 0.0),
+    "banana_land": (banana_land, "hit", -3.0),
     "block_land_1": (lambda: block_land(4001, 1.0), "fx", 0.0),
     "block_land_2": (lambda: block_land(4002, 0.9), "fx", 0.0),
     "block_land_3": (lambda: block_land(4003, 1.1), "fx", 0.0),

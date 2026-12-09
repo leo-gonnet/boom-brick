@@ -20,6 +20,13 @@ const STARS_TEXTURE := preload("res://assets/sprites/confused_stars.png")
 const BLOWGUN_TEXTURE := preload("res://assets/sprites/blowgun_held.png")
 const HAMMER_TEXTURE := preload("res://assets/sprites/hammer_swing.png")
 const STARS_FRAMES := 4
+const ZZZ_TEXTURE := preload("res://assets/sprites/sleep_zzz.png")
+const ZZZ_FRAMES := 4
+const ZZZ_FPS := 5.0
+const ZZZ_OFFSET := Vector2(14.0, -40.0)
+## Asleep, the monkey leans over and breathes slowly.
+const SLEEP_TILT := 0.22
+const SLEEP_BREATH := 0.04
 const STARS_FPS := 10.0
 const STARS_OFFSET := Vector2(0.0, -38.0)
 const BADGE_OFFSET := Vector2(27.0, -20.0)
@@ -63,6 +70,8 @@ var _badge: Node2D
 var _badge_icon: Sprite2D
 var _badge_uses: Label
 var _stars: Sprite2D
+var _zzz: Sprite2D
+var _zzz_time := 0.0
 var _blowgun: Sprite2D
 var _hammer: Sprite2D
 var _you_marker: YouMarker
@@ -141,6 +150,15 @@ func set_confused(on: bool) -> void:
 	# The confused stars spin where the crown sits.
 	if _crown != null:
 		_crown.visible = alive and not _stars.visible
+
+
+## Zoo keeper's dart: the monkey sleeps (Z z z) until it wears off.
+func set_asleep(on: bool) -> void:
+	if on and not _zzz.visible:
+		_zzz_time = 0.0
+	_zzz.visible = on and alive
+	if not _zzz.visible:
+		_body.rotation = 0.0
 
 
 ## The match leader (alone in the lead) wears a small crown.
@@ -253,6 +271,7 @@ func die() -> void:
 	stop_item_action()
 	_badge.hide()
 	_stars.hide()
+	_zzz.hide()
 	if _crown != null:
 		_crown.hide()
 	if is_instance_valid(_you_marker):
@@ -276,6 +295,14 @@ func _process(delta: float) -> void:
 	if _stars.visible:
 		_stars_time += delta
 		_stars.frame = int(_stars_time * STARS_FPS) % STARS_FRAMES
+	if _zzz.visible:
+		_zzz_time += delta
+		_zzz.frame = int(_zzz_time * ZZZ_FPS) % ZZZ_FRAMES
+		var breath := sin(_zzz_time * 3.0)
+		_body.rotation = SLEEP_TILT
+		_body.position.y = 0.0
+		_body.scale = Vector2(1.0 + SLEEP_BREATH * breath, 1.0 - SLEEP_BREATH * breath)
+		return
 	if _action != Action.NONE:
 		_animate_item_action(delta)
 		return
@@ -360,6 +387,10 @@ func _make_item_nodes() -> void:
 	_badge_icon = Sprite2D.new()
 	_badge_uses = Label.new()
 	_stars = Sprite2D.new()
+	_zzz = Sprite2D.new()
+	_zzz.texture = ZZZ_TEXTURE
+	_zzz.hframes = ZZZ_FRAMES
+	_zzz.position = ZZZ_OFFSET
 	_blowgun = Sprite2D.new()
 	_hammer = Sprite2D.new()
 	_stars.texture = STARS_TEXTURE
@@ -375,7 +406,7 @@ func _make_item_nodes() -> void:
 	_badge_uses.add_theme_constant_override("outline_size", 5)
 	_badge.add_child(_badge_icon)
 	_badge.add_child(_badge_uses)
-	for node: CanvasItem in [_stars, _blowgun, _hammer, _badge]:
+	for node: CanvasItem in [_stars, _zzz, _blowgun, _hammer, _badge]:
 		node.hide()
 		add_child(node)
 

@@ -290,7 +290,8 @@ func show_round_tag(text: String) -> void:
 
 
 ## Kill feed line: "killer [icon] victim". killer: 0 for nobody, the victim for an own goal.
-func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause) -> void:
+## own_goal: the word after the victim's name for an own goal.
+func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause, own_goal := "oops!") -> void:
 	var line := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = FEED_BACK
@@ -312,7 +313,7 @@ func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause) -> void:
 	row.add_child(icon)
 	row.add_child(_feed_name(victim_id))
 	if killer_id == victim_id:
-		var oops := _feed_label("oops!")
+		var oops := _feed_label(own_goal)
 		oops.add_theme_color_override("font_color", GOLD)
 		row.add_child(oops)
 	_feed.add_child(line)

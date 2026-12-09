@@ -127,6 +127,12 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 		var shot_in := Cannons.fire_time(_state.cannon_shots) - _state.round_time
 		if shot_in <= Tuning.BOMB_FUSE:
 			snap.add_pineapple(Cannons.cell(_state.cannon_shots), Cannons.RANGE, shot_in)
+	if _state.has_keeper and _state.keeper_mood == Keeper.Mood.MAD and _state.keeper_visit >= 0:
+		# A mad keeper's next dart is seen like a bomb in the wall: bots leave his row.
+		var last := Keeper.shot_time(_state.keeper_visit, Tuning.KEEPER_DARTS - 1)
+		var dart_in := Keeper.visit_time(_state.keeper_visit) - _state.round_time
+		if _state.round_time <= last and dart_in <= Tuning.BOMB_FUSE:
+			snap.add_pineapple(_state.keeper_post, Keeper.RANGE, maxf(dart_in, 0.0))
 	if _state.round_time >= _state.sudden_death_at - BotBrain.CLOSING_HORIZON:
 		snap.hurry = _state.round_time >= _state.sudden_death_at
 		for index: int in range(_state.closed, _state.closing_order.size()):

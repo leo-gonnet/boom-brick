@@ -17,6 +17,8 @@ var skate := false
 var item := PowerUp.Kind.NONE
 var item_uses := 0
 var confused_left := 0.0
+## Zoo keeper's dart: asleep, no move, bomb or item.
+var sleep_left := 0.0
 
 
 func apply(kind: PowerUp.Kind) -> bool:
@@ -68,6 +70,10 @@ func is_confused() -> bool:
 	return confused_left > 0.0
 
 
+func is_asleep() -> bool:
+	return sleep_left > 0.0
+
+
 func speed_bonus() -> float:
 	var boots := SPEED_STEP * speed_bonuses
 	return maxf(boots, SKATE_BONUS) if skate else boots
@@ -90,3 +96,4 @@ func reset() -> void:
 	item = PowerUp.Kind.NONE
 	item_uses = 0
 	confused_left = 0.0
+	sleep_left = 0.0

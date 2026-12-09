@@ -19,7 +19,7 @@ func host_try_use(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 		return
 	var player: Player = _state.players.get(peer_id)
 	var stats: PlayerStats = _state.stats.get(peer_id)
-	if player == null or not player.alive or stats == null or not stats.has_item():
+	if player == null or not player.alive or stats == null or not stats.has_item() or stats.is_asleep():
 		return
 	if _state.item_actions.has(peer_id) or absi(direction.x) + absi(direction.y) != 1:
 		return
@@ -152,7 +152,7 @@ func _fly_dart(dart: Dart, distance: float) -> void:
 	if not hit.is_over():
 		return
 	if Net.is_host():
-		if hit.victim != 0:
+		if hit.victim != 0 and dart.owner_id != Keeper.OWNER_ID:
 			_state.record.line(dart.owner_id).dart_hits += 1
 		_match._rpc_dart_ended.rpc(dart.id, dart.position, hit.victim)
 	else:
@@ -199,6 +199,10 @@ func tick_timers(delta: float) -> void:
 			stats.confused_left = maxf(stats.confused_left - delta, 0.0)
 			if not stats.is_confused() and _state.players.has(peer_id):
 				_state.players[peer_id].set_confused(false)
+		if stats.sleep_left > 0.0:
+			stats.sleep_left = maxf(stats.sleep_left - delta, 0.0)
+			if not stats.is_asleep() and _state.players.has(peer_id):
+				_state.players[peer_id].set_asleep(false)
 	for pilot: PilotController.Pilot in _state.pilots.values():
 		pilot.busy = maxf(pilot.busy - delta, 0.0)
 
@@ -207,7 +211,9 @@ func stop() -> void:
 	for peer_id: int in _state.players:
 		_state.players[peer_id].stop_item_action()
 		_state.players[peer_id].set_confused(false)
+		_state.players[peer_id].set_asleep(false)
 		_state.stats_of(peer_id).confused_left = 0.0
+		_state.stats_of(peer_id).sleep_left = 0.0
 	for pilot: PilotController.Pilot in _state.pilots.values():
 		pilot.busy = 0.0
 	for dart: Dart in _state.darts.values():
@@ -262,16 +268,31 @@ func apply_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vect
 
 func apply_dart_ended(dart_id: int, end: Vector2, victim_id: int) -> void:
 	var dart: Dart = _state.darts.get(dart_id)
+	var from_keeper := dart != null and dart.owner_id == Keeper.OWNER_ID
 	if dart != null:
 		_state.darts.erase(dart_id)
 		dart.land(end)
 	var victim: Player = _state.players.get(victim_id)
-	if victim != null and victim.alive:
+	if victim != null and victim.alive and from_keeper:
+		_put_to_sleep(victim_id)
+	elif victim != null and victim.alive:
 		_state.stats[victim_id].confused_left = Tuning.CONFUSE_TIME
 		victim.set_confused(true)
 		Audio.play("dart_hit", 0.05, _state.pan_at(victim.position))
 	if Net.is_host():
 		print("[Match] dart ended victim=%d" % victim_id)
+
+
+# Zoo keeper's dart: no move, bomb or item for SLEEP_TIME. The phone that drives the monkey holds it.
+func _put_to_sleep(victim_id: int) -> void:
+	var victim := _state.players[victim_id]
+	_state.stats[victim_id].sleep_left = Tuning.SLEEP_TIME
+	victim.set_asleep(true)
+	var pilot: PilotController.Pilot = _state.pilots.get(victim_id)
+	if pilot != null:
+		pilot.busy = maxf(pilot.busy, Tuning.SLEEP_TIME)
+		pilot.intent.stop()
+	Audio.play("fall_asleep", 0.04, _state.pan_at(victim.position))
 
 
 func apply_pineapple_thrown(pineapple_id: int, owner_id: int, from: Vector2i, landing: Vector2i,

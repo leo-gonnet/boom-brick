@@ -74,6 +74,26 @@ const PIRATE_TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.TREE_EMPTY: preload("res://assets/sprites/pirate_chest_base.png"),
 	Tile.STONE: preload("res://assets/sprites/stone_block.png"),
 }
+const ZOO_TEXTURES: Dictionary[Tile, Texture2D] = {
+	Tile.FLOOR: preload("res://assets/sprites/zoo_floor.png"),
+	Tile.FLOOR_ALT: preload("res://assets/sprites/zoo_floor_alt.png"),
+	Tile.BORDER_TOP: preload("res://assets/sprites/zoo_border_top.png"),
+	Tile.BORDER_BOTTOM: preload("res://assets/sprites/zoo_border_bottom.png"),
+	Tile.BORDER_LEFT: preload("res://assets/sprites/zoo_border_left.png"),
+	Tile.BORDER_RIGHT: preload("res://assets/sprites/zoo_border_right.png"),
+	Tile.BORDER_TOP_LEFT: preload("res://assets/sprites/zoo_border_top_left.png"),
+	Tile.BORDER_TOP_RIGHT: preload("res://assets/sprites/zoo_border_top_right.png"),
+	Tile.BORDER_BOTTOM_LEFT: preload("res://assets/sprites/zoo_border_bottom_left.png"),
+	Tile.BORDER_BOTTOM_RIGHT: preload("res://assets/sprites/zoo_border_bottom_right.png"),
+	Tile.WALL: preload("res://assets/sprites/wall.png"),
+	Tile.BRICK: preload("res://assets/sprites/zoo_brick_0.png"),
+	Tile.BRICK_B: preload("res://assets/sprites/zoo_brick_1.png"),
+	Tile.ROCK: preload("res://assets/sprites/zoo_rock_0.png"),
+	Tile.ROCK_B: preload("res://assets/sprites/rock.png"),
+	Tile.TREE: preload("res://assets/sprites/banana_tree_base.png"),
+	Tile.TREE_EMPTY: preload("res://assets/sprites/banana_tree_base.png"),
+	Tile.STONE: preload("res://assets/sprites/stone_block.png"),
+}
 const PIRATE_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B]
 const PIRATE_ROCKS: Array[Tile] = [Tile.ROCK, Tile.ROCK_B]
 const SEA_TEXTURE := preload("res://assets/sprites/pirate_sea.png")
@@ -224,9 +244,10 @@ func _tile_for(kind: ArenaGrid.Cell, cell: Vector2i) -> Tile:
 		return XMAS_BRICKS[pick % XMAS_BRICKS.size()]
 	if _christmas and tile == Tile.ROCK:
 		return XMAS_ROCKS[pick % XMAS_ROCKS.size()]
-	if _kind == MapGen.Kind.PIRATE and tile == Tile.BRICK:
+	var two_looks := _kind == MapGen.Kind.PIRATE or _kind == MapGen.Kind.ZOO
+	if two_looks and tile == Tile.BRICK:
 		return PIRATE_BRICKS[pick % PIRATE_BRICKS.size()]
-	if _kind == MapGen.Kind.PIRATE and tile == Tile.ROCK:
+	if two_looks and tile == Tile.ROCK:
 		return PIRATE_ROCKS[pick % PIRATE_ROCKS.size()]
 	return tile
 
@@ -346,6 +367,8 @@ func _theme_textures() -> Dictionary[Tile, Texture2D]:
 			return XMAS_TEXTURES
 		MapGen.Kind.PIRATE:
 			return PIRATE_TEXTURES
+		MapGen.Kind.ZOO:
+			return ZOO_TEXTURES
 	return TEXTURES
 
 
@@ -481,12 +504,15 @@ static func _make_tile_set(map_kind: MapGen.Kind) -> TileSet:
 		textures = XMAS_TEXTURES.duplicate()
 	elif map_kind == MapGen.Kind.PIRATE:
 		textures = PIRATE_TEXTURES.duplicate()
+	elif map_kind == MapGen.Kind.ZOO:
+		textures = ZOO_TEXTURES.duplicate()
 	for tile: Tile in textures:
 		var source := TileSetAtlasSource.new()
 		source.texture = textures[tile]
 		source.texture_region_size = Vector2i(cell_size, cell_size)
 		source.create_tile(Vector2i.ZERO)
-		if map_kind != MapGen.Kind.CHRISTMAS and map_kind != MapGen.Kind.PIRATE and FALLBACK_TINTS.has(tile) and not ResourceLoader.exists(OPTIONAL_PATHS[tile]):
+		var plain := map_kind == MapGen.Kind.JUNGLE or map_kind == MapGen.Kind.RIVER
+		if plain and FALLBACK_TINTS.has(tile) and not ResourceLoader.exists(OPTIONAL_PATHS[tile]):
 			source.get_tile_data(Vector2i.ZERO, 0).modulate = FALLBACK_TINTS[tile]
 		tile_set.add_source(source, tile)
 	return tile_set

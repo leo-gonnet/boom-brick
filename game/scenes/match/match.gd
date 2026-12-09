@@ -70,6 +70,7 @@ var _last_tick := 0
 var _profiling := DevFlags.has("profile")
 var _frame_us := PackedInt64Array()
 var _cannons := CannonView.new()
+var _zoo := ZooView.new()
 
 @onready var _view: Control = %View
 @onready var _world: Node2D = %World
@@ -118,6 +119,10 @@ func _ready() -> void:
 	_cannons.setup(_arena, _state.bombs)
 	_world.add_child(_cannons)
 	_world.move_child(_cannons, _arena.get_index() + 1)
+	_zoo.name = "Zoo"
+	_zoo.setup(_arena, _state.bombs)
+	_world.add_child(_zoo)
+	_world.move_child(_zoo, _cannons.get_index() + 1)
 	_world.add_child(_arena.rock_cover)
 	_world.move_child(_arena.rock_cover, _state.flame_layer.get_index() + 1)
 	if DevFlags.has("fast-rounds"):
@@ -185,6 +190,8 @@ func _tick(delta: float) -> void:
 		_advance_sudden_death()
 		if _state.has_cannons:
 			_advance_cannons()
+		if _state.has_keeper:
+			_advance_keeper()
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
@@ -271,6 +278,8 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_state.has_water = _arena.has_water()
 	_state.has_cannons = _map_kind == MapGen.Kind.PIRATE
 	_cannons.reset(_state.has_cannons)
+	_state.has_keeper = _map_kind == MapGen.Kind.ZOO
+	_zoo.reset(_state.has_keeper)
 	_state.is_solid = Movement.solid_check(grid, _state.bombs)
 	_state.sudden_death_at = maxf(round_seconds, 0.0)
 	# Changed in place: the closing walls hold the same array.
@@ -443,11 +452,13 @@ func _rpc_player_died(peer_id: int, killer_id: int, cause: int) -> void:
 		if peer_id == Net.my_id():
 			Settings.vibrate(Settings.VIBRATION_DEATH_MS)
 		var known_cause := clampi(cause, 0, MatchRecord.Cause.size() - 1) as MatchRecord.Cause
-		_hud.add_kill(killer_id, peer_id, known_cause)
+		var zoo := _state.has_keeper
+		_hud.add_kill(killer_id, peer_id, known_cause, "bad monkey!" if zoo else "oops!")
 		if Net.is_host():
 			_state.record.add_death(peer_id, killer_id, known_cause, _state.round_time, _state.sudden_death_at)
 	_state.players[peer_id].die()
 	_state.stats_of(peer_id).confused_left = 0.0
+	_state.stats_of(peer_id).sleep_left = 0.0
 	_state.item_actions.erase(peer_id)
 	_hud.set_alive(peer_id, false)
 	if peer_id == Net.my_id():
@@ -478,13 +489,16 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 		bomb.set_process(false)
 	_closing.stop(_state.closed)
 	_cannons.stop()
+	_zoo.stop()
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
 	var names := PackedStringArray()
 	for peer_id: int in winners:
 		names.append(Net.get_player_name(peer_id))
 	var text := "Draw!"
-	if names.size() == 1:
+	if names.size() == 1 and _state.has_keeper and not match_over:
+		text = "%s is the star of the zoo!" % names[0]
+	elif names.size() == 1:
 		text = "%s wins the %s!" % [names[0], "match" if match_over else "round"]
 	elif names.size() > 1:
 		text = "%s score!" % " & ".join(names)
@@ -654,6 +668,84 @@ func _advance_cannons() -> void:
 			bomb_system.host_fire_cannon(Cannons.cell(_state.cannon_shots))
 		_state.cannon_shots += 1
 	_cannons.advance(_state.round_time)
+
+
+# Zoo map: the host announces each keeper visit a warning ahead, then lands its bananas or fires
+# its darts on the round clock; every phone shows the keeper from the same clock.
+func _advance_keeper() -> void:
+	if Net.is_host() and _state.phase == Phase.PLAYING:
+		var planned := Keeper.planned_by(_state.round_time)
+		while _state.keeper_planned < planned:
+			var visit := _state.keeper_planned
+			_state.keeper_planned += 1
+			# The clock jumped past this whole warning (a stall, the app paused): skip the visit.
+			if _state.round_time - Keeper.plan_time(visit) <= Tuning.KEEPER_WARNING:
+				_host_plan_keeper_visit(visit)
+		_host_keeper_act()
+	_zoo.advance(_state.round_time)
+
+
+func _host_plan_keeper_visit(visit: int) -> void:
+	var mood := Keeper.pick_mood(_state.rng)
+	var post := Keeper.pick_post(_arena.grid, _state.rng)
+	var cells: Array[Vector2i] = []
+	if mood == Keeper.Mood.FEED:
+		cells = Keeper.pick_feed_cells(_arena.grid, _state.bombs, _state.power_ups, _state.rng)
+	_rpc_keeper_visit.rpc(_state.round_number, visit, mood, post, MatchState.pack_cells(cells))
+
+
+func _host_keeper_act() -> void:
+	var visit := _state.keeper_visit
+	if visit < 0:
+		return
+	if _state.keeper_mood == Keeper.Mood.MAD:
+		while _state.keeper_shots < Tuning.KEEPER_DARTS \
+				and _state.round_time >= Keeper.shot_time(visit, _state.keeper_shots):
+			_state.keeper_shots += 1
+			_rpc_dart_shot.rpc(_state.next_dart_id, Keeper.OWNER_ID, Keeper.dart_start(_state.keeper_post),
+					Keeper.direction(_state.keeper_post), _state.round_time)
+			_state.next_dart_id += 1
+		return
+	if _state.keeper_fed or _state.round_time < Keeper.land_time(visit):
+		return
+	_state.keeper_fed = true
+	var drops := PackedInt32Array()
+	for cell: Vector2i in _state.keeper_cells:
+		# A bomb, a power-up or a closing wall got there first: that banana is lost.
+		if Keeper.can_land(_arena.grid, cell, _state.bombs, _state.power_ups):
+			drops.append_array([cell.x, cell.y, PowerUp.roll(_state.rng, 1.0)])
+	_rpc_keeper_fed.rpc(_state.round_number, drops)
+
+
+## Host -> all: the keeper's next visit, a warning before it acts. cells: where bananas land (feeding).
+@rpc("authority", "call_local", "reliable")
+func _rpc_keeper_visit(round_number: int, visit: int, mood: int, post: Vector2i, cells: PackedInt32Array) -> void:
+	if round_number != _state.round_number or not _state.has_keeper or mood < 0 or mood >= Keeper.Mood.size() \
+			or not Keeper.is_valid_post(post) or cells.size() > 2 * Tuning.KEEPER_FEED_MAX:
+		return
+	_state.keeper_visit = visit
+	_state.keeper_mood = mood as Keeper.Mood
+	_state.keeper_post = post
+	_state.keeper_cells = MatchState.unpack_cells(cells)
+	_state.keeper_shots = 0
+	_state.keeper_fed = _state.keeper_mood == Keeper.Mood.MAD
+	_zoo.show_visit(visit, _state.keeper_mood, post, _state.keeper_cells)
+	if Net.is_host():
+		print("[Match] keeper visit %d mood=%d post=%s" % [visit, mood, post])
+
+
+## Host -> all: the keeper's bananas land as power-ups (x, y, kind per banana).
+@rpc("authority", "call_local", "reliable")
+func _rpc_keeper_fed(round_number: int, drops: PackedInt32Array) -> void:
+	if round_number != _state.round_number:
+		return
+	_zoo.bananas_landed()
+	for index: int in range(0, drops.size() - 2, 3):
+		var cell := Vector2i(drops[index], drops[index + 1])
+		var kind := drops[index + 2]
+		if ArenaGrid.is_inside(cell) and kind != PowerUp.Kind.NONE and PowerUp.Kind.values().has(kind):
+			_state.spawn_power_up(cell, kind as PowerUp.Kind)
+			Audio.play("banana_land", 0.06, _state.pan_at(ArenaGrid.cell_to_world(cell)))
 
 
 func _close_cell(cell: Vector2i) -> void:

@@ -2856,6 +2856,379 @@ def build_pirate_preview():
     return frame_arena(shown, Image.open(OUT / "pirate_border_post.png").convert("RGBA")).convert("RGB")
 
 
+ZOO = {
+    "sand": "#E9C98A",
+    "sand_alt": "#E0BE7C",
+    "sand_dark": "#C79E5E",
+    "sand_light": "#F5DDA8",
+    "straw": "#F2CF5B",
+    "straw_dark": "#C99A2E",
+    "path": "#D8D2C4",
+    "path_dark": "#B3AB99",
+    "path_light": "#EEEAE0",
+    "bar": "#3F6E5A",
+    "bar_light": "#7FB39A",
+    "bar_dark": "#24453A",
+    "tire": "#3A3A44",
+    "tire_light": "#686878",
+    "khaki": "#C9B27A",
+    "khaki_light": "#E3D2A2",
+    "khaki_dark": "#94804F",
+    "hat": "#B8964F",
+    "hat_dark": "#7E6430",
+    "skin": "#F2C49B",
+    "skin_dark": "#C98F68",
+    "angry": "#F07A6A",
+}
+EDGE_THEMES["zoo"] = {"cap": rgba(ZOO["path"]), "face": rgba(ZOO["path_dark"]),
+                      "seam": rgba(ZOO["bar_dark"]), "shine": rgba(ZOO["path_light"]),
+                      "lip": rgba(ZOO["bar"]), "cap_seam": rgba(ZOO["path_dark"])}
+ZOO_BAR_STEP = 16
+
+
+def draw_zoo_floor(base, seed):
+    """Enclosure floor: packed sand with a few straw bits and pebbles."""
+    img = Image.new("RGBA", (HI, HI), rgba(base))
+    rnd = random.Random(seed)
+    blot, bd = mask((HI, HI))
+    for _ in range(6):
+        x, y, r = rnd.randint(10, 118), rnd.randint(10, 118), rnd.randint(10, 18)
+        bd.ellipse((x - r, y - r * 0.6, x + r, y + r * 0.6), fill=255)
+    paint(img, soft(blot, 7), ZOO["sand_light"], 60)
+    d = ImageDraw.Draw(img)
+    for _ in range(6):
+        x, y = rnd.randint(12, 110), rnd.randint(12, 114)
+        a = rnd.uniform(0, math.pi)
+        length = rnd.randint(10, 18)
+        d.line((x, y, x + length * math.cos(a), y + length * math.sin(a)), fill=rgba(ZOO["straw_dark"]), width=3)
+        d.line((x + 2, y, x + 2 + length * math.cos(a), y + length * math.sin(a)), fill=rgba(ZOO["straw"]), width=2)
+    for _ in range(5):
+        x, y = rnd.randint(10, 118), rnd.randint(10, 118)
+        d.ellipse((x - 3, y - 2, x + 3, y + 2), fill=rgba(ZOO["sand_dark"]))
+    return down(img)
+
+
+def zoo_bars_from_above(img, x):
+    """Cage bar tops seen from above, along a column at x (hi-res)."""
+    d = ImageDraw.Draw(img)
+    d.rectangle((x - 5, 0, x + 5, HI), fill=rgba(ZOO["bar_dark"]))
+    d.rectangle((x - 3, 0, x + 1, HI), fill=rgba(ZOO["bar"]))
+    for y in range(ZOO_BAR_STEP // 2, HI, ZOO_BAR_STEP):
+        d.ellipse((x - 7, y - 7, x + 7, y + 7), fill=rgba(PAL["ink"]))
+        d.ellipse((x - 5, y - 5, x + 5, y + 5), fill=rgba(ZOO["bar"]))
+        d.ellipse((x - 3, y - 4, x + 1, y), fill=rgba(ZOO["bar_light"]))
+
+
+def zoo_bars_front(img, y0, y1):
+    """Upright cage bars seen from the front between y0 and y1, a rail on top."""
+    d = ImageDraw.Draw(img)
+    for x in range(ZOO_BAR_STEP // 2, HI, ZOO_BAR_STEP):
+        d.rectangle((x - 5, y0, x + 5, y1), fill=rgba(PAL["ink"]))
+        d.rectangle((x - 3, y0, x + 3, y1), fill=rgba(ZOO["bar"]))
+        d.line((x - 1, y0 + 2, x - 1, y1 - 2), fill=rgba(ZOO["bar_light"]), width=2)
+    d.rectangle((0, y0 - 2, HI, y0 + 8), fill=rgba(PAL["ink"]))
+    d.rectangle((0, y0, HI, y0 + 6), fill=rgba(ZOO["bar"]))
+    d.line((0, y0 + 1, HI, y0 + 1), fill=rgba(ZOO["bar_light"]), width=2)
+
+
+def zoo_paving(img, x0, y0, x1, y1):
+    """Visitor path: square paving slabs."""
+    d = ImageDraw.Draw(img)
+    d.rectangle((x0, y0, x1, y1), fill=rgba(ZOO["path"]))
+    for x in range(x0, x1 + 1, 32):
+        d.line((x, y0, x, y1), fill=rgba(ZOO["path_dark"]), width=3)
+    for y in range(y0, y1 + 1, 32):
+        d.line((x0, y, x1, y), fill=rgba(ZOO["path_dark"]), width=3)
+    for x in range(x0, x1, 32):
+        for y in range(y0, y1, 32):
+            d.line((x + 4, y + 4, x + 14, y + 4), fill=rgba(ZOO["path_light"]), width=2)
+
+
+def draw_zoo_edge(side):
+    """The cage around the arena. Sides: the visitors' path seen from above, bar tops on the arena
+    side. Top row: bars seen from the front over a low curb. Bottom row: the curb's top and bar tops."""
+    if side.endswith("right"):
+        return draw_zoo_edge(side.replace("right", "left")).transpose(Image.FLIP_LEFT_RIGHT)
+    img = Image.new("RGBA", (HI, HI), rgba(ZOO["path"]))
+    d = ImageDraw.Draw(img)
+    bar_x = EDGE_INNER - 12
+    if side == "top":
+        zoo_paving(img, 0, 0, HI, HI)
+        d.rectangle((0, HI - 30, HI, HI), fill=rgba(ZOO["path_dark"]))
+        d.line((0, HI - 30, HI, HI - 30), fill=rgba(ZOO["path_light"]), width=3)
+        zoo_bars_front(img, HI // 2 + 4, HI - 30)
+        d.rectangle((0, HI - OUTLINE, HI, HI), fill=rgba(PAL["ink"]))
+    elif side in ("bottom", "bottom_left"):
+        zoo_paving(img, 0, 0, HI, HI)
+        d.rectangle((0, 0, HI, 30), fill=rgba(ZOO["path_dark"]))
+        d.line((0, 30, HI, 30), fill=rgba(ZOO["bar_dark"]), width=3)
+        for x in range(ZOO_BAR_STEP // 2, HI, ZOO_BAR_STEP):
+            if side == "bottom_left" and x > bar_x:
+                continue
+            d.ellipse((x - 7, 8, x + 7, 22), fill=rgba(PAL["ink"]))
+            d.ellipse((x - 5, 10, x + 5, 20), fill=rgba(ZOO["bar"]))
+        if side == "bottom":
+            d.rectangle((0, 0, HI, OUTLINE), fill=rgba(PAL["ink"]))
+        else:
+            d.rectangle((EDGE_INNER, 0, HI, OUTLINE), fill=rgba(PAL["ink"]))
+    else:  # "left" and "top_left": the path from above, the bars on its arena side
+        zoo_paving(img, 0, 0, HI, HI)
+        d.rectangle((bar_x - 12, 0, EDGE_INNER, HI), fill=rgba(ZOO["path_dark"]))
+        zoo_bars_from_above(img, bar_x)
+        d.rectangle((EDGE_INNER, 0, HI, HI), fill=rgba(PAL["ink"]))
+    return down(img)
+
+
+def draw_banana_crate():
+    """Breakable food crate with a banana stamped on its front."""
+    img = Image.open(OUT / "brick.png").convert("RGBA").resize((HI, HI), Image.LANCZOS)
+    label, ld = mask((HI, HI))
+    ld.rounded_rectangle((36, 62, 92, 102), radius=8, fill=255)
+    paint(img, dilate(label, 3), PAL["wood_deep"])
+    paint(img, label, PAL["cream"])
+    banana = fit(banana_layer(ow=6), 40)
+    paste_center(img, banana.rotate(-20, expand=True, resample=Image.BICUBIC), 64, 82)
+    return down(img)
+
+
+def draw_hay_bale():
+    """Breakable hay bale tied with two strings."""
+    img = new()
+    body, top = block_masks()
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, body, ZOO["straw"])
+    paint(img, top, shade(ZOO["straw"], 1.25))
+    rnd = random.Random(31)
+    d = ImageDraw.Draw(img)
+    for _ in range(40):
+        x, y = rnd.randint(14, 112), rnd.randint(14, 116)
+        d.line((x, y, x + rnd.randint(-10, 10), y + rnd.randint(4, 10)), fill=rgba(ZOO["straw_dark"]), width=2)
+    for x in (40, 88):
+        string, sd = mask((HI, HI))
+        sd.rectangle((x - 4, 0, x + 4, HI), fill=255)
+        string = inter(string, body)
+        paint(img, string, PAL["wood_deep"])
+        paint(img, shift(string, -2, 0), PAL["wood_dark"], 180)
+    bottom_shade(img, body, ZOO["straw_dark"], 12, alpha=180)
+    top_highlight(img, top, "#FFFFFF", 6, alpha=100)
+    return down(img)
+
+
+def draw_tire_stack():
+    """Indestructible stack of three old tyres, the monkeys' toy."""
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((10, 100, 118, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 80)
+    for y in (84, 58, 32):
+        tire, td = mask((HI, HI))
+        td.rounded_rectangle((14, y, 114, y + 38), radius=18, fill=255)
+        paint(img, dilate(tire, OUTLINE), PAL["ink"])
+        paint(img, tire, ZOO["tire"])
+        top_highlight(img, tire, ZOO["tire_light"], 8, alpha=220, blur=2)
+        d = ImageDraw.Draw(img)
+        for x in range(24, 108, 12):
+            d.line((x, y + 14, x + 6, y + 26), fill=rgba(ZOO["tire_light"]), width=3)
+    hole, hd = mask((HI, HI))
+    hd.ellipse((38, 26, 90, 44), fill=255)
+    paint(img, dilate(hole, 3), PAL["ink"])
+    paint(img, hole, ZOO["tire"])
+    paint(img, shift(hole, 0, 4), "#1E1E24")
+    return down(img)
+
+
+ZOO_KEEPER_FRAMES = 4  # happy, throwing, angry, blowing
+
+
+def draw_keeper_frame(frame):
+    """Zookeeper in the side wall, facing right (the game mirrors him for the right wall).
+    0: happy with a banana bucket, 1: throwing, 2: angry, 3: blowing his blowgun."""
+    img = new()
+    angry = frame >= 2
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((24, 104, 104, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 70)
+    body, bd = mask((HI, HI))
+    bd.rounded_rectangle((32, 70, 96, 124), radius=20, fill=255)
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, body, ZOO["khaki"])
+    top_highlight(img, body, ZOO["khaki_light"], 8, alpha=200)
+    d = ImageDraw.Draw(img)
+    d.line((64, 76, 64, 122), fill=rgba(ZOO["khaki_dark"]), width=3)
+    for y in (88, 104):
+        d.ellipse((60, y - 3, 66, y + 3), fill=rgba(PAL["ink"]))
+    d.rounded_rectangle((40, 84, 56, 96), radius=3, outline=rgba(ZOO["khaki_dark"]), width=3)
+    head, hd = mask((HI, HI))
+    hd.ellipse((36, 28, 92, 82), fill=255)
+    paint(img, dilate(head, OUTLINE), PAL["ink"])
+    paint(img, head, ZOO["angry"] if angry else ZOO["skin"])
+    bottom_shade(img, head, ZOO["skin_dark"], 8, alpha=180)
+    eye_y = 56
+    for x in (56, 76):
+        d.ellipse((x - 4, eye_y - 5, x + 4, eye_y + 5), fill=rgba(PAL["ink"]))
+        d.ellipse((x - 2, eye_y - 4, x + 1, eye_y - 1), fill=rgba("#FFFFFF"))
+    if angry:
+        d.line((48, 44, 61, 50), fill=rgba(PAL["ink"]), width=5)
+        d.line((84, 44, 71, 50), fill=rgba(PAL["ink"]), width=5)
+    else:
+        d.arc((48, 42, 62, 52), 200, 340, fill=rgba(PAL["ink"]), width=4)
+        d.arc((70, 42, 84, 52), 200, 340, fill=rgba(PAL["ink"]), width=4)
+    d.ellipse((68, 58, 80, 68), fill=rgba(ZOO["skin_dark"]))
+    if frame == 3:
+        d.ellipse((76, 64, 92, 78), fill=rgba(ZOO["angry"]), outline=rgba(PAL["ink"]), width=3)
+    elif angry:
+        d.line((58, 74, 76, 72), fill=rgba(PAL["ink"]), width=4)
+    else:
+        d.arc((54, 62, 80, 78), 20, 160, fill=rgba(PAL["ink"]), width=4)
+    d.line((40, 72, 88, 72), fill=rgba(ZOO["hat_dark"]), width=0)
+    hat, hm = mask((HI, HI))
+    hm.ellipse((22, 30, 106, 48), fill=255)
+    hm.rounded_rectangle((40, 8, 88, 40), radius=16, fill=255)
+    paint(img, dilate(hat, OUTLINE), PAL["ink"])
+    paint(img, hat, ZOO["hat"])
+    band, bm = mask((HI, HI))
+    bm.rectangle((40, 28, 88, 35), fill=255)
+    paint(img, inter(band, hat), ZOO["hat_dark"])
+    top_highlight(img, hat, ZOO["khaki_light"], 6, alpha=200)
+    if frame == 0:
+        bucket, um = mask((HI, HI))
+        um.polygon([(78, 92), (118, 92), (112, 124), (84, 124)], fill=255)
+        paint(img, dilate(bucket, OUTLINE), PAL["ink"])
+        paint(img, bucket, "#5C9BD6")
+        top_highlight(img, bucket, "#A8D0F2", 6, alpha=220)
+        for k, rot in ((0, -30), (1, 10), (2, 40)):
+            paste_center(img, fit(banana_layer(ow=6), 26).rotate(rot, expand=True, resample=Image.BICUBIC),
+                         86 + k * 12, 86)
+    elif frame == 1:
+        arm, am = mask((HI, HI))
+        am.line((88, 84, 108, 50), fill=255, width=14)
+        paint(img, dilate(arm, OUTLINE), PAL["ink"])
+        paint(img, arm, ZOO["khaki"])
+        paste_center(img, fit(banana_layer(ow=6), 34).rotate(-40, expand=True, resample=Image.BICUBIC), 110, 40)
+    elif frame == 2:
+        for (x, y) in ((22, 26), (106, 22)):
+            puff, pm = mask((HI, HI))
+            pm.ellipse((x - 10, y - 8, x + 10, y + 8), fill=255)
+            pm.ellipse((x - 4, y - 16, x + 12, y), fill=255)
+            paint(img, dilate(puff, 3), PAL["ink"])
+            paint(img, puff, PAL["smoke_light"])
+    else:
+        gun = fit(blowgun_layer(length=100, ow=6), 64)
+        img.alpha_composite(gun, (82, 70 - gun.height // 2))
+    return down(img)
+
+
+def draw_keeper():
+    sheet = Image.new("RGBA", (CELL * ZOO_KEEPER_FRAMES, CELL), (0, 0, 0, 0))
+    for f in range(ZOO_KEEPER_FRAMES):
+        sheet.alpha_composite(draw_keeper_frame(f), (f * CELL, 0))
+    return sheet
+
+
+ZOO_SIGN_SIZE = (212, 30)  # world pixels: drawn over the half bottom row the camera shows
+
+
+def draw_zoo_sign():
+    """Wooden sign on the cage: MONKEYS - DO NOT FEED."""
+    w, h = ZOO_SIGN_SIZE[0] * S, ZOO_SIGN_SIZE[1] * S
+    img = new(w, h)
+    board, bd = mask((w, h))
+    bd.rounded_rectangle((OUTLINE, OUTLINE, w - 1 - OUTLINE, h - 1 - OUTLINE), radius=10, fill=255)
+    paint(img, dilate(board, OUTLINE), PAL["ink"])
+    paint(img, board, PAL["wood_light"])
+    bottom_shade(img, board, PAL["wood_dark"], 8, alpha=200)
+    d = ImageDraw.Draw(img)
+    for x in (16, w - 16):
+        d.ellipse((x - 4, h // 2 - 4, x + 4, h // 2 + 4), fill=rgba(PAL["nail"]))
+    font = ImageFont.truetype(str(LOGO_FONT), 32)
+    text = "MONKEYS - DO NOT FEED"
+    box = d.textbbox((0, 0), text, font=font)
+    x = (w - (box[2] - box[0])) // 2 - box[0]
+    y = (h - (box[3] - box[1])) // 2 - box[1] + 2
+    d.text((x, y), text, font=font, fill=rgba(PAL["wood_deep"]))
+    return down(img)
+
+
+def draw_sleep_zzz():
+    """Four frames of a sleepy Z z z rising and swaying, 48 px each."""
+    sheet = Image.new("RGBA", (192, 48), (0, 0, 0, 0))
+    font_sizes = (30, 24, 18)
+    for f in range(4):
+        img = new(96, 96)
+        d = ImageDraw.Draw(img)
+        for k, size in enumerate(font_sizes):
+            font = ImageFont.truetype(str(LOGO_FONT), size)
+            rise = (f * 6 + k * 24) % 72
+            x = 22 + k * 20 + int(4 * math.sin((f + k) * math.pi / 2))
+            y = 72 - rise
+            d.text((x, y), "Z", font=font, fill=rgba(PAL["ink"]), stroke_width=4, stroke_fill=rgba(PAL["ink"]))
+            d.text((x, y), "Z", font=font, fill=rgba("#B9D7FF"))
+        sheet.alpha_composite(down(img), (f * 48, 0))
+    return sheet
+
+
+def draw_zoo_banana():
+    """The keeper's thrown banana bunch, 40 px."""
+    img = new()
+    for rot, dx in ((-25, -14), (0, 0), (25, 14)):
+        paste_center(img, fit(banana_layer(ow=6), 78).rotate(rot, expand=True, resample=Image.BICUBIC), 64 + dx, 64)
+    return img.resize((40, 40), Image.LANCZOS)
+
+
+def save_zoo():
+    save(draw_zoo_floor(ZOO["sand"], 41), "zoo_floor.png")
+    save(draw_zoo_floor(ZOO["sand_alt"], 42), "zoo_floor_alt.png")
+    for side in EDGE_SIDES:
+        save(draw_zoo_edge(side), f"zoo_border_{side}.png")
+    save(draw_post("zoo"), "zoo_border_post.png")
+    save(draw_banana_crate(), "zoo_brick_0.png")
+    save(draw_hay_bale(), "zoo_brick_1.png")
+    save(draw_tire_stack(), "zoo_rock_0.png")
+    save(draw_keeper(), "zoo_keeper.png")
+    save(draw_zoo_sign(), "zoo_sign.png")
+    save(draw_sleep_zzz(), "sleep_zzz.png")
+    save(draw_zoo_banana(), "zoo_banana.png")
+
+
+def build_zoo_preview():
+    """A Zoo arena as the game lays it out, with the keeper and the sign."""
+    cols, rows = 13, 11
+    img = Image.new("RGBA", (cols * CELL, rows * CELL))
+    t = {n: Image.open(OUT / f"{n}.png").convert("RGBA") for n in (
+        "zoo_floor", "zoo_floor_alt", "zoo_brick_0", "zoo_brick_1", "zoo_rock_0", "rock",
+        "banana_tree_base", *(f"zoo_border_{s}" for s in EDGE_SIDES))}
+    fruit = Image.open(OUT / "banana_tree_fruit.png").convert("RGBA").crop((4 * CELL, 0, 5 * CELL, CELL))
+    layout = ["#############",
+              "#..BCB.R.CB.#",
+              "#.CB.A.BB.C.#",
+              "#BB.CB.BC.B.#",
+              "#.R.B.CT.B..#",
+              "#..C.B.B.A.C#",
+              "#..B.C.A.B.R#",
+              "#.CB.BB.C.B.#",
+              "#.B.R.CB.BC.#",
+              "#..CB.B.T...#",
+              "#############"]
+    tiles = {"B": "zoo_brick_0", "C": "zoo_brick_1", "R": "zoo_rock_0", "A": "rock", "T": "banana_tree_base"}
+    for y, line in enumerate(layout):
+        for x, ch in enumerate(line):
+            at = (x * CELL, y * CELL)
+            img.alpha_composite(t["zoo_floor"] if (x + y) % 2 == 0 else t["zoo_floor_alt"], at)
+            if ch == "#":
+                img.alpha_composite(t[f"zoo_border_{edge_side(x, y, cols, rows)}"], at)
+            elif ch in tiles:
+                img.alpha_composite(t[tiles[ch]], at)
+                if ch == "T":
+                    img.alpha_composite(fruit, at)
+    keeper = Image.open(OUT / "zoo_keeper.png").convert("RGBA")
+    img.alpha_composite(keeper.crop((3 * CELL, 0, 4 * CELL, CELL)), (0, 5 * CELL))
+    img.alpha_composite(keeper.crop((0, 0, CELL, CELL)).transpose(Image.FLIP_LEFT_RIGHT), ((cols - 1) * CELL, 4 * CELL))
+    sign = Image.open(OUT / "zoo_sign.png").convert("RGBA")
+    img.alpha_composite(sign, ((cols * CELL - sign.width) // 2, (rows - 1) * CELL + 2))
+    shown = img.crop((0, CELL // 2, cols * CELL, rows * CELL - CELL // 2))
+    return frame_arena(shown, Image.open(OUT / "zoo_border_post.png").convert("RGBA")).convert("RGB")
+
+
 def copy_assets():
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -3052,6 +3425,7 @@ def build_previews():
         print("contact sheet skipped:", e)
     build_arena().save(ART / "preview_arena.png")
     build_pirate_preview().save(ART / "preview_pirate.png")
+    build_zoo_preview().save(ART / "preview_zoo.png")
 
 
 def main():
@@ -3108,6 +3482,7 @@ def main():
     save(draw_xmas_tree(), "xmas_tree_base.png")
     save(draw_xmas_tree_fruit(), "xmas_tree_fruit.png")
     save_pirate()
+    save_zoo()
     save(draw_water("h"), "water_h.png")
     save(draw_water("v"), "water_v.png")
     save(draw_water("c"), "water_corner.png")

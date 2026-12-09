@@ -31,6 +31,21 @@ const CANNON_FIRST := 12.0
 const CANNON_INTERVAL := 9.0
 const CANNON_WARNING := 1.5
 
+## Zoo map: the keeper visits a side wall every KEEPER_INTERVAL from KEEPER_FIRST (round seconds),
+## after KEEPER_WARNING seconds of warning. He feeds (KEEPER_FEED_CHANCE): throws KEEPER_FEED_MIN to
+## KEEPER_FEED_MAX power-ups that land KEEPER_THROW_FLIGHT later; or he is mad: KEEPER_DARTS sleep
+## darts along his row, KEEPER_DART_GAP apart. A monkey hit sleeps SLEEP_TIME (no move, bomb or item).
+const KEEPER_FIRST := 10.0
+const KEEPER_INTERVAL := 12.0
+const KEEPER_WARNING := 1.5
+const KEEPER_FEED_CHANCE := 0.6
+const KEEPER_FEED_MIN := 2
+const KEEPER_FEED_MAX := 3
+const KEEPER_THROW_FLIGHT := 0.6
+const KEEPER_DARTS := 3
+const KEEPER_DART_GAP := 0.4
+const SLEEP_TIME := 2.0
+
 const POWER_UP_DROP_CHANCE := 0.3
 const WEIGHT_BOMB := 26
 const WEIGHT_FLAME := 26

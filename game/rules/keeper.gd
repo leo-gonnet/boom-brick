@@ -1,0 +1,111 @@
+class_name Keeper
+extends RefCounted
+## Zoo map: the zookeeper visits a side wall on the round clock. Each visit he either feeds the
+## monkeys (throws power-ups onto free cells) or is mad (shoots sleep darts along his row).
+## The host picks each visit's mood, wall cell and landing cells; every phone runs the warning
+## and the throw from the round clock.
+
+enum Mood { FEED, MAD }
+
+## Dart owner id of the keeper's darts (no player has id 0).
+const OWNER_ID := 0
+const NO_POST := Vector2i(-1, -1)
+const RANGE := ArenaGrid.WIDTH - 2
+
+
+## Round time when visit `visit` acts: the throw, or the first dart.
+static func visit_time(visit: int) -> float:
+	return Tuning.KEEPER_FIRST + visit * Tuning.KEEPER_INTERVAL
+
+
+## Round time when the host announces visit `visit` (its warning starts).
+static func plan_time(visit: int) -> float:
+	return visit_time(visit) - Tuning.KEEPER_WARNING
+
+
+## Visits announced by round time `time`.
+static func planned_by(time: float) -> int:
+	if time < plan_time(0):
+		return 0
+	return floori((time - plan_time(0)) / Tuning.KEEPER_INTERVAL + 0.000001) + 1
+
+
+static func shot_time(visit: int, shot: int) -> float:
+	return visit_time(visit) + shot * Tuning.KEEPER_DART_GAP
+
+
+static func land_time(visit: int) -> float:
+	return visit_time(visit) + Tuning.KEEPER_THROW_FLIGHT
+
+
+## How long the keeper stays after his visit's time.
+static func stay_time(mood: Mood) -> float:
+	if mood == Mood.MAD:
+		return (Tuning.KEEPER_DARTS - 1) * Tuning.KEEPER_DART_GAP + 0.6
+	return Tuning.KEEPER_THROW_FLIGHT + 0.4
+
+
+static func direction(post: Vector2i) -> Vector2i:
+	return Vector2i.RIGHT if post.x == 0 else Vector2i.LEFT
+
+
+static func is_valid_post(post: Vector2i) -> bool:
+	return (post.x == 0 or post.x == ArenaGrid.WIDTH - 1) and post.y >= 1 and post.y <= ArenaGrid.HEIGHT - 2
+
+
+static func pick_mood(rng: RandomNumberGenerator) -> Mood:
+	return Mood.FEED if rng.randf() < Tuning.KEEPER_FEED_CHANCE else Mood.MAD
+
+
+## A side wall cell whose first cell inward is not a block or a wall, so a dart can fly in.
+static func pick_post(grid: ArenaGrid, rng: RandomNumberGenerator) -> Vector2i:
+	var posts: Array[Vector2i] = []
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in [0, ArenaGrid.WIDTH - 1]:
+			var post := Vector2i(x, y)
+			if ArenaGrid.lets_flame_through(grid.get_cell(post + direction(post))):
+				posts.append(post)
+	if posts.is_empty():
+		return Vector2i(0, rng.randi_range(1, ArenaGrid.HEIGHT - 2))
+	return posts[rng.randi_range(0, posts.size() - 1)]
+
+
+## Where a dart leaves the keeper's blowgun: still in his wall cell, so a block right in front stops it.
+static func dart_start(post: Vector2i) -> Vector2:
+	return ArenaGrid.cell_to_world(post) + Vector2(direction(post)) * ArenaGrid.CELL_SIZE * 0.3
+
+
+## A power-up can land here: an open floor cell with no bomb or power-up on it.
+static func can_land(grid: ArenaGrid, cell: Vector2i, bombs: Dictionary, power_ups: Dictionary) -> bool:
+	return ArenaGrid.is_inside(cell) and grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell) \
+			and not bombs.has(cell) and not power_ups.has(cell)
+
+
+static func pick_feed_cells(grid: ArenaGrid, bombs: Dictionary, power_ups: Dictionary,
+		rng: RandomNumberGenerator) -> Array[Vector2i]:
+	var candidates: Array[Vector2i] = []
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			if can_land(grid, Vector2i(x, y), bombs, power_ups):
+				candidates.append(Vector2i(x, y))
+	var count := mini(rng.randi_range(Tuning.KEEPER_FEED_MIN, Tuning.KEEPER_FEED_MAX), candidates.size())
+	var result: Array[Vector2i] = []
+	for index: int in count:
+		var pick := rng.randi_range(index, candidates.size() - 1)
+		var cell := candidates[pick]
+		candidates[pick] = candidates[index]
+		candidates[index] = cell
+		result.append(cell)
+	return result
+
+
+## Cells a dart from `post` crosses before it stops at the first brick, block or bomb in `bombs`.
+static func lane(grid: ArenaGrid, post: Vector2i, bombs: Dictionary = {}) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var at := post + direction(post)
+	for index: int in RANGE:
+		if not ArenaGrid.lets_flame_through(grid.get_cell(at)) or bombs.has(at):
+			break
+		result.append(at)
+		at += direction(post)
+	return result
