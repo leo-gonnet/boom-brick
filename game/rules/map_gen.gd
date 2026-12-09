@@ -190,9 +190,11 @@ static func pond_spots() -> Array[Rect2i]:
 			var pond := Rect2i(x, y, size, size)
 			if pond.grow(1).intersects(mirror_rect(pond)):
 				continue
+			# A free cell between the pond and the spawn zones: no slide on a player's first steps.
+			var around := pond.grow(1)
 			var free := true
 			for cell: Vector2i in banned:
-				free = free and not pond.has_point(cell)
+				free = free and not around.has_point(cell)
 			if free:
 				result.append(pond)
 	return result
