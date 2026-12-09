@@ -78,8 +78,12 @@ func update(position: Vector2, primary: Vector2i, secondary: Vector2i, distance:
 		if primary != Vector2i.ZERO:
 			facing = primary
 		return position
+	# A started turn stays buffered while the monkey gets onto the lane, until it goes the new way.
 	if chosen == _buffered:
-		_buffered = Vector2i.ZERO
+		if Vector2(chosen).dot(moved - position) > 0.0:
+			_buffered = Vector2i.ZERO
+		else:
+			_buffer_left = BUFFER_TIME
 	_moving = chosen
 	facing = chosen
 	return moved

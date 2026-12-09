@@ -67,7 +67,6 @@ const PINEAPPLE_DISTANCE := 3
 const PINEAPPLE_FLIGHT := 0.45
 
 const PLAYER_RADIUS := 0.4
-const CORNER_ASSIST := 0.45
 const TURN_BUFFER := 0.2
 
 const ROUND_TIME := 90.0

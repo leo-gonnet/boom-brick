@@ -44,7 +44,7 @@ func test_drift_stops_when_blocked() -> void:
 	var pos := ArenaGrid.cell_to_world(loop[1])
 	for frame: int in 120:
 		pos = Conveyor.drift(_grid, pos, 1.0 / 60.0, solid)
-	check_near(pos.x, Vector2(loop[2]).x * CELL - Movement.RADIUS, "stopped against the bomb", 0.01)
+	check_near(pos.x, ArenaGrid.cell_to_world(loop[1]).x, "stopped on the cell centre before the bomb", 0.01)
 
 
 func test_next_cell() -> void:

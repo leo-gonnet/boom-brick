@@ -39,7 +39,7 @@ static func is_pressing(player_position: Vector2, direction: Vector2i, bomb_cell
 		return false
 	var axis := 0 if direction.x != 0 else 1
 	var gap := absf(ArenaGrid.cell_to_world(bomb_cell)[axis] - player_position[axis])
-	return gap <= Movement.RADIUS + ArenaGrid.CELL_SIZE / 2.0 + CONTACT_SLACK
+	return gap <= ArenaGrid.CELL_SIZE + CONTACT_SLACK
 
 
 static func is_valid_push(player_cell: Vector2i, bomb_cell: Vector2i, direction: Vector2i) -> bool:

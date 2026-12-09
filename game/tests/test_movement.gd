@@ -23,20 +23,20 @@ func test_straight_move() -> void:
 
 
 func test_blocked_by_wall() -> void:
-	var start := ArenaGrid.cell_to_world(Vector2i(1, 1))
-	var end := Movement.move(start, Vector2i.LEFT, 100.0, _solid)
-	check_near(end.x, CELL + Movement.RADIUS, "stops against the border", 0.01)
+	var start := ArenaGrid.cell_to_world(Vector2i(3, 1))
+	var end := Movement.move(start, Vector2i.LEFT, 1000.0, _solid)
+	check_near(end.x, 1.5 * CELL, "stops on the last cell centre", 0.01)
 	check_eq(end.y, start.y, "no sideways drift")
 	check(not Movement.collides(end, _solid), "not inside the wall")
 	var again := Movement.move(end, Vector2i.LEFT, 10.0, _solid)
 	check(again.x <= end.x + 0.0001 and again.x >= end.x - 0.01, "pushing again does not enter the wall")
 
 
-func test_slide_along_wall_after_contact() -> void:
+func test_recentres_before_moving_on() -> void:
 	var start := Vector2(CELL + Movement.RADIUS, 1.5 * CELL)
 	var end := Movement.move(start, Vector2i.DOWN, CELL, _solid)
-	check_near(end.y, 2.5 * CELL, "moved down a full cell", 0.001)
-	check_eq(end.x, start.x, "x unchanged")
+	check_near(end.x, 1.5 * CELL, "back on the lane centre", 0.001)
+	check_near(end.y, 1.5 * CELL + CELL - (1.5 * CELL - start.x), "rest of the move goes down", 0.001)
 
 
 func test_corner_assist_slides_into_lane() -> void:
@@ -55,30 +55,29 @@ func test_corner_assist_other_side() -> void:
 	check_near(end.y, 3.5 * CELL - (CELL - 10.0), "rest of the move goes up", 0.01)
 
 
-func test_no_assist_when_too_far() -> void:
-	var start := Vector2(1.5 * CELL + 0.47 * CELL, 1.5 * CELL)
-	var end := Movement.move(start, Vector2i.DOWN, 40.0, _solid)
-	check_eq(end.x, start.x, "no slide beyond the assist range")
-	check(end.y < 1.5 * CELL + 10.0, "stopped by the pillar corner")
+func test_assist_from_the_cell_edge() -> void:
+	var start := Vector2(1.5 * CELL + 0.49 * CELL, 1.5 * CELL)
+	var end := Movement.move(start, Vector2i.DOWN, CELL, _solid)
+	check_near(end.x, 1.5 * CELL, "slid onto the lane", 0.001)
+	check(end.y > 1.5 * CELL + 10.0, "then went down (y=%f)" % end.y)
 	check(not Movement.collides(end, _solid), "valid position")
 
 
 func test_no_assist_into_wall() -> void:
 	var start := Vector2(1.5 * CELL + 10.0, 1.5 * CELL)
 	var end := Movement.move(start, Vector2i.UP, 40.0, _solid)
-	check_eq(end.x, start.x, "no slide toward a blocked lane")
-	check_near(end.y, CELL + Movement.RADIUS, "stops against the border", 0.01)
+	check_eq(end, start, "no move toward a blocked lane")
 
 
 func test_no_tunnelling() -> void:
 	var start := ArenaGrid.cell_to_world(Vector2i(1, 1))
 	var end := Movement.move(start, Vector2i.RIGHT, 100000.0, _solid)
-	check_near(end.x, (ArenaGrid.WIDTH - 1) * CELL - Movement.RADIUS, "stops at the far border", 0.01)
+	check_near(end.x, (ArenaGrid.WIDTH - 1.5) * CELL, "stops at the far border", 0.01)
 	var grid := ArenaHelper.generate(RandomNumberGenerator.new(), 0.0)
 	grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.BRICK)
 	var solid := Movement.solid_check(grid, {})
 	end = Movement.move(start, Vector2i.RIGHT, 5000.0, solid)
-	check_near(end.x, 5 * CELL - Movement.RADIUS, "stops at the brick", 0.01)
+	check_near(end.x, 4.5 * CELL, "stops at the brick", 0.01)
 
 
 func _open_grid() -> ArenaGrid:
@@ -114,7 +113,7 @@ func test_own_bomb_keep_walking_after_drop_at_cell_start() -> void:
 	var ignored: Array[Vector2i] = [bomb]
 	var pos := _walk(Vector2(5.0 * CELL + 20.0, 5.5 * CELL), Vector2i.RIGHT, 40, solid, ignored)
 	check(ignored.is_empty(), "left the bomb cell going right (x=%f)" % pos.x)
-	check_near(pos.x, 7.0 * CELL - Movement.RADIUS, "reached the corridor end", 0.01)
+	check_near(pos.x, 6.5 * CELL, "reached the corridor end", 0.01)
 
 
 func test_own_bomb_walk_back_through() -> void:
@@ -123,7 +122,7 @@ func test_own_bomb_walk_back_through() -> void:
 	var ignored: Array[Vector2i] = [bomb]
 	var pos := _walk(ArenaGrid.cell_to_world(bomb) + Vector2(10.0, 0.0), Vector2i.LEFT, 40, solid, ignored)
 	check(ignored.is_empty(), "walked back over the centre and out (x=%f)" % pos.x)
-	check_near(pos.x, 4.0 * CELL + Movement.RADIUS, "reached the other end", 0.01)
+	check_near(pos.x, 4.5 * CELL, "reached the other end", 0.01)
 
 
 func test_own_bomb_solid_after_leaving() -> void:
@@ -133,7 +132,7 @@ func test_own_bomb_solid_after_leaving() -> void:
 	var pos := _walk(ArenaGrid.cell_to_world(bomb), Vector2i.RIGHT, 40, solid, ignored)
 	check(ignored.is_empty(), "left the bomb")
 	pos = _walk(pos, Vector2i.LEFT, 40, solid, ignored)
-	check_near(pos.x, 6.0 * CELL + Movement.RADIUS, "blocked by the bomb on the way back", 0.01)
+	check_near(pos.x, 6.5 * CELL, "blocked by the bomb on the way back", 0.01)
 	check(Movement.still_overlapping(pos, [bomb]).is_empty(), "never overlaps it again")
 
 
@@ -145,7 +144,7 @@ func test_other_overlapping_player_passes() -> void:
 	var pos := _walk(other, Vector2i.UP, 40, solid, ignored)
 	check(ignored.is_empty() and pos.y < 4.5 * CELL, "walked up through the bomb (pos=%s)" % pos)
 	var outsider := ArenaGrid.cell_to_world(bomb + Vector2i.LEFT)
-	check_near(Movement.move(outsider, Vector2i.RIGHT, 40.0, solid).x, 5.0 * CELL - Movement.RADIUS,
+	check_near(Movement.move(outsider, Vector2i.RIGHT, 40.0, solid).x, 4.5 * CELL,
 			"a player not on the bomb is blocked", 0.01)
 
 
@@ -192,7 +191,32 @@ func test_other_bomb_blocks() -> void:
 	var bombs := {Vector2i(3, 1): true}
 	var solid := Movement.solid_check(_grid, bombs)
 	var end := Movement.move(ArenaGrid.cell_to_world(Vector2i(1, 1)), Vector2i.RIGHT, 200.0, solid)
-	check_near(end.x, 3 * CELL - Movement.RADIUS, "bomb is solid", 0.01)
+	check_near(end.x, 2.5 * CELL, "bomb is solid", 0.01)
+
+
+func test_corridor_side_press_never_nudges() -> void:
+	for step: int in 17:
+		var start := Vector2(1.5 * CELL + step * 4.0, 1.5 * CELL)
+		check_eq(Movement.move(start, Vector2i.UP, 10.0, _solid), start, "no nudge up at x=%f" % start.x)
+	var pillar_row := Vector2(2.5 * CELL + 6.0, 1.5 * CELL)
+	check_eq(Movement.move(pillar_row, Vector2i.DOWN, 10.0, _solid), pillar_row, "no nudge toward a pillar")
+
+
+func test_intent_corridor_side_press_never_nudges() -> void:
+	var intent := MoveIntent.new()
+	var start := Vector2(2.5 * CELL, 1.5 * CELL)
+	for pos: Vector2 in _run(intent, start, Vector2i.DOWN, Vector2i.ZERO, 30):
+		check_eq(pos, start, "stays still")
+	check_eq(intent.facing, Vector2i.DOWN, "faces the pressed way")
+
+
+func test_walk_up_to_a_bomb_then_push() -> void:
+	var bomb := Vector2i(5, 1)
+	var solid := Movement.solid_check(_grid, {bomb: true})
+	var ignored: Array[Vector2i] = []
+	var pos := _walk(ArenaGrid.cell_to_world(Vector2i(1, 1)), Vector2i.RIGHT, 120, solid, ignored)
+	check_eq(pos, ArenaGrid.cell_to_world(Vector2i(4, 1)), "stops on the centre next to the bomb")
+	check(BombSlide.is_pressing(pos, Vector2i.RIGHT, bomb), "close enough to push")
 
 
 func test_invalid_input() -> void:
@@ -246,7 +270,7 @@ func test_intent_single_direction_like_move() -> void:
 func test_intent_corridor_diagonal_turns_at_opening() -> void:
 	var intent := MoveIntent.new()
 	var start := ArenaGrid.cell_to_world(Vector2i(2, 3))
-	var path := _run(intent, start, Vector2i.UP, Vector2i.RIGHT, 60)
+	var path := _run(intent, start, Vector2i.UP, Vector2i.RIGHT, 70)
 	check_near(path[3].y, start.y, "first walks right along the corridor", 0.001)
 	check(path[3].x > start.x, "moving right first")
 	check_eq(intent.facing, Vector2i.UP, "faces up after the turn")
@@ -280,7 +304,7 @@ func test_intent_buffer_turns_within_window() -> void:
 	var intent := MoveIntent.new()
 	var start := Vector2(2.7 * CELL, 3.5 * CELL)
 	var pos := intent.update(start, Vector2i.RIGHT, Vector2i.ZERO, 2.0, FRAME, _solid)
-	var path := _run(intent, pos, Vector2i.UP, Vector2i.ZERO, 36)
+	var path := _run(intent, pos, Vector2i.UP, Vector2i.ZERO, 45)
 	check_eq(intent.buffered(), Vector2i.ZERO, "buffer used")
 	var end := path.back() as Vector2
 	check_eq(ArenaGrid.world_to_cell(end).x, 3, "turned into column 3")
@@ -292,10 +316,10 @@ func test_intent_buffer_after_quick_tap() -> void:
 	var pos := intent.update(Vector2(2.75 * CELL, 3.5 * CELL), Vector2i.RIGHT, Vector2i.ZERO, 2.0, FRAME,
 			_solid)
 	var tapped := _run(intent, pos, Vector2i.UP, Vector2i.ZERO, 2).back() as Vector2
-	var path := _run(intent, tapped, Vector2i.ZERO, Vector2i.ZERO, 20)
+	var path := _run(intent, tapped, Vector2i.ZERO, Vector2i.ZERO, 36)
 	var end := path.back() as Vector2
 	check_eq(ArenaGrid.world_to_cell(end).x, 3, "turned at the opening")
-	check(end.y < 3.5 * CELL - 1.0, "stepped up after the tap (y=%f)" % end.y)
+	check(end.y < 3.5 * CELL, "stepped up after the tap (y=%f)" % end.y)
 	check_eq(intent.facing, Vector2i.UP, "faces up")
 
 
@@ -309,7 +333,7 @@ func test_intent_buffer_expires() -> void:
 	var end := path.back() as Vector2
 	check(end.x <= limit, "stopped once the buffer expired (x=%f, limit %f)" % [end.x, limit])
 	check(end.x > pos.x + 5.0, "kept walking during the buffer")
-	check(end.y >= start.y - (0.5 * CELL - Movement.RADIUS) - 0.01, "did not turn (y=%f)" % end.y)
+	check_eq(end.y, start.y, "did not turn or nudge")
 	check_eq(path[path.size() - 1], path[path.size() - 2], "standing still now")
 	check_eq(intent.facing, Vector2i.UP, "faces the pushed direction")
 

@@ -209,9 +209,9 @@ func slide(delta: float) -> void:
 		var player: Player = _state.players.get(peer_id)
 		if pilot.slide == Vector2i.ZERO or player == null or not player.alive:
 			continue
-		var slid := Ice.slide(player.position, pilot.slide, distance, _state.is_solid, pilot.ignored)
+		var slid := Movement.move(player.position, pilot.slide, distance, _state.is_solid, pilot.ignored)
 		var direction := pilot.slide
-		if Ice.slide_ended(_state.arena.grid, player.position, slid, direction, distance):
+		if Ice.slide_ended(_state.arena.grid, player.position, slid, distance):
 			pilot.slide = Vector2i.ZERO
 		pilot.ignored = Movement.still_overlapping(slid, pilot.ignored)
 		if slid.distance_squared_to(player.position) > 0.01:

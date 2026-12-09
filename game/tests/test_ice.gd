@@ -23,8 +23,8 @@ func _slide(start: Vector2, direction: Vector2i, solid: Callable) -> Vector2:
 	var pos := start
 	var distance := Ice.SPEED_PIXELS * STEP
 	for frame: int in 600:
-		var next := Ice.slide(pos, direction, distance, solid)
-		var ended := Ice.slide_ended(_grid, pos, next, direction, distance)
+		var next := Movement.move(pos, direction, distance, solid)
+		var ended := Ice.slide_ended(_grid, pos, next, distance)
 		pos = next
 		if ended:
 			break
@@ -63,7 +63,7 @@ func test_slide_centres_on_the_lane() -> void:
 func test_slide_speed() -> void:
 	var solid := Movement.solid_check(_grid, {})
 	var start := ArenaGrid.cell_to_world(Vector2i(4, 4))
-	var pos := Ice.slide(start, Vector2i.RIGHT, Ice.SPEED_PIXELS * 0.1, solid)
+	var pos := Movement.move(start, Vector2i.RIGHT, Ice.SPEED_PIXELS * 0.1, solid)
 	check_near(pos.x - start.x, Tuning.ICE_SLIDE_SPEED * CELL * 0.1, "cells per second", 0.01)
 
 

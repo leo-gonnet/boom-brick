@@ -46,13 +46,13 @@ func test_path() -> void:
 
 func test_is_pressing() -> void:
 	var bomb := Vector2i(3, 1)
-	var touching := Vector2(3.0 * CELL - Movement.RADIUS, 1.5 * CELL)
-	check(BombSlide.is_pressing(touching, Vector2i.RIGHT, bomb), "touching from the left")
+	var touching := ArenaGrid.cell_to_world(Vector2i(2, 1))
+	check(BombSlide.is_pressing(touching, Vector2i.RIGHT, bomb), "on the cell centre next to it")
 	check(not BombSlide.is_pressing(touching, Vector2i.LEFT, bomb), "wrong direction")
 	check(not BombSlide.is_pressing(touching, Vector2i.UP, bomb), "perpendicular")
 	var far := Vector2(2.2 * CELL, 1.5 * CELL)
 	check(not BombSlide.is_pressing(far, Vector2i.RIGHT, bomb), "not touching yet")
-	var other_lane := Vector2(3.0 * CELL - Movement.RADIUS, 2.5 * CELL)
+	var other_lane := ArenaGrid.cell_to_world(Vector2i(2, 2))
 	check(not BombSlide.is_pressing(other_lane, Vector2i.RIGHT, bomb), "other lane")
 
 

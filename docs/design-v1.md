@@ -19,7 +19,7 @@
 - Kill credit goes to the bomb whose flame reached you, not to who set off the chain.
 
 ## Feel
-- Input forgives: corner assist and a short turn buffer beat pixel-perfect steering.
+- Monkeys stay on lane centres: no sideways nudge in corridors. Corner assist and a turn buffer forgive steering.
 - Every threat warns before it hits: fuses, closing walls, cannons, the keeper.
 - Every action has a sound and, on phones, a short buzz when it matters.
 - Celebrate stories, not only scores: awards reward what made the match memorable.

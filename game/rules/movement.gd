@@ -2,7 +2,6 @@ class_name Movement
 extends RefCounted
 
 const RADIUS := Tuning.PLAYER_RADIUS * ArenaGrid.CELL_SIZE
-const ASSIST_RANGE := Tuning.CORNER_ASSIST * ArenaGrid.CELL_SIZE
 const MAX_STEP := 8.0
 const TOLERANCE := 0.01
 const EPSILON := 0.0001
@@ -35,38 +34,33 @@ static func move(
 				skip.append(cell)
 	var axis := 0 if direction.x != 0 else 1
 	var side := 1 - axis
-	var forward := Vector2(direction)
 	var pos := position
 	var remaining := distance
 	var guard := ceili(distance / MAX_STEP) * 4 + 16
 
+	# Lane lock: in front of a blocked cell, go no further than the cell centre.
+	# Otherwise get back onto the lane centre first, then go forward.
 	while remaining > EPSILON and guard > 0:
 		guard -= 1
-		var step := minf(remaining, MAX_STEP)
-		var next := _sweep(pos, pos + forward * step, is_solid, skip)
-		var advanced := absf(next[axis] - pos[axis])
-		pos = next
-		remaining -= advanced
-		if advanced >= step - EPSILON:
-			continue
-
 		var cell := ArenaGrid.world_to_cell(pos)
-		var lane_centre := ArenaGrid.cell_to_world(cell)[side]
-		var offset := lane_centre - pos[side]
-		if absf(offset) < EPSILON or absf(offset) > ASSIST_RANGE:
-			break
-		if _is_blocking(cell + direction, is_solid, skip):
-			break
+		var centre := ArenaGrid.cell_to_world(cell)
 		var target := pos
-		if remaining >= absf(offset):
-			target[side] = lane_centre
+		var offset := centre[side] - pos[side]
+		if _is_blocking(cell + direction, is_solid, skip):
+			var room := (centre[axis] - pos[axis]) * direction[axis]
+			if room <= EPSILON:
+				break
+			target[axis] += direction[axis] * minf(minf(remaining, room), MAX_STEP)
+		elif absf(offset) > EPSILON:
+			target[side] += signf(offset) * minf(minf(remaining, absf(offset)), MAX_STEP)
 		else:
-			target[side] = pos[side] + signf(offset) * remaining
-		var slid := _sweep(pos, target, is_solid, skip)
-		var moved := absf(slid[side] - pos[side])
+			target[side] = centre[side]
+			target[axis] += direction[axis] * minf(remaining, MAX_STEP)
+		var next := _sweep(pos, target, is_solid, skip)
+		var moved := absf(next.x - pos.x) + absf(next.y - pos.y)
 		if moved < EPSILON:
 			break
-		pos = slid
+		pos = next
 		remaining -= moved
 	return pos
 
