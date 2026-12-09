@@ -22,6 +22,7 @@ var _fired_at: Array[float] = []
 
 
 func _ready() -> void:
+	y_sort_enabled = true
 	for index: int in Cannons.CELLS.size():
 		var cell := Cannons.CELLS[index]
 		var sprite := Sprite2D.new()

@@ -25,9 +25,14 @@ var _cells: Array[Vector2i] = []
 var _landed := true
 var _thrown := -1
 var _keeper := Sprite2D.new()
+var _flight := Node2D.new()
 
 
 func _ready() -> void:
+	y_sort_enabled = true
+	_flight.z_index = 1
+	_flight.draw.connect(_draw_feeding)
+	add_child(_flight)
 	var sign_sprite := Sprite2D.new()
 	sign_sprite.texture = SIGN_TEXTURE
 	sign_sprite.position = Vector2(Arena.PIXEL_SIZE.x / 2.0, SIGN_TOP + SIGN_TEXTURE.get_height() / 2.0)
@@ -53,6 +58,7 @@ func reset(on: bool) -> void:
 	_thrown = -1
 	_keeper.hide()
 	queue_redraw()
+	_flight.queue_redraw()
 
 
 func show_visit(visit: int, mood: Keeper.Mood, post: Vector2i, cells: Array[Vector2i]) -> void:
@@ -69,6 +75,7 @@ func show_visit(visit: int, mood: Keeper.Mood, post: Vector2i, cells: Array[Vect
 func bananas_landed() -> void:
 	_landed = true
 	queue_redraw()
+	_flight.queue_redraw()
 
 
 func advance(time: float) -> void:
@@ -80,12 +87,14 @@ func advance(time: float) -> void:
 		Audio.play("pineapple_throw", 0.06, _pan())
 	_place_keeper()
 	queue_redraw()
+	_flight.queue_redraw()
 
 
 func stop() -> void:
 	_keeper.hide()
 	_visit = -1
 	queue_redraw()
+	_flight.queue_redraw()
 
 
 func _place_keeper() -> void:
@@ -116,12 +125,12 @@ func _pan() -> float:
 
 
 func _draw() -> void:
-	if _arena == null or _visit < 0 or _time < Keeper.plan_time(_visit):
-		return
-	if _mood == Keeper.Mood.MAD:
+	if _planned() and _mood == Keeper.Mood.MAD:
 		_draw_lane()
-	else:
-		_draw_feeding()
+
+
+func _planned() -> bool:
+	return _arena != null and _visit >= 0 and _time >= Keeper.plan_time(_visit)
 
 
 func _draw_lane() -> void:
@@ -138,7 +147,7 @@ func _draw_lane() -> void:
 
 
 func _draw_feeding() -> void:
-	if _landed:
+	if not _planned() or _mood == Keeper.Mood.MAD or _landed:
 		return
 	var throw_at := Keeper.visit_time(_visit)
 	var progress := (_time - throw_at) / Tuning.KEEPER_THROW_FLIGHT
@@ -154,12 +163,12 @@ func _draw_feeding() -> void:
 		var ground := Items.arc_ground(start, target, progress)
 		var lift := Items.arc_height(progress)
 		var spin := progress * TAU * (1.0 if _post.x == 0 else -1.0)
-		draw_set_transform(ground - Vector2(0.0, lift), spin, Vector2.ONE)
-		draw_texture(BANANA_TEXTURE, -BANANA_TEXTURE.get_size() / 2.0)
-		draw_set_transform(Vector2.ZERO)
+		_flight.draw_set_transform(ground - Vector2(0.0, lift), spin, Vector2.ONE)
+		_flight.draw_texture(BANANA_TEXTURE, -BANANA_TEXTURE.get_size() / 2.0)
+		_flight.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_shadow(centre: Vector2, size: Vector2) -> void:
-	draw_set_transform(centre, 0.0, Vector2(1.0, size.y / size.x))
-	draw_circle(Vector2.ZERO, size.x / 2.0, SHADOW_COLOR)
-	draw_set_transform(Vector2.ZERO)
+	_flight.draw_set_transform(centre, 0.0, Vector2(1.0, size.y / size.x))
+	_flight.draw_circle(Vector2.ZERO, size.x / 2.0, SHADOW_COLOR)
+	_flight.draw_set_transform(Vector2.ZERO)

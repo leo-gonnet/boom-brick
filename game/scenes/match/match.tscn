@@ -46,9 +46,11 @@ mouse_filter = 2
 
 [node name="World" type="Node2D" parent="View"]
 unique_name_in_owner = true
+y_sort_enabled = true
 
 [node name="Arena" type="Node2D" parent="View/World"]
 unique_name_in_owner = true
+y_sort_enabled = true
 script = ExtResource("3_arena")
 
 [node name="PowerUps" type="Node2D" parent="View/World"]
@@ -69,17 +71,21 @@ y_sort_enabled = true
 
 [node name="Darts" type="Node2D" parent="View/World"]
 unique_name_in_owner = true
+z_index = 1
 
 [node name="Aim" type="Node2D" parent="View/World"]
 unique_name_in_owner = true
+z_index = 1
 visible = false
 script = ExtResource("5_aim")
 
 [node name="Pineapples" type="Node2D" parent="View/World"]
 unique_name_in_owner = true
+z_index = 1
 
 [node name="ClosingWalls" type="Node2D" parent="View/World"]
 unique_name_in_owner = true
+z_index = 1
 script = ExtResource("6_closing")
 
 [node name="FrameFront" type="Control" parent="."]

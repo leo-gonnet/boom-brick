@@ -7,13 +7,6 @@ const RANGE := ArenaGrid.WIDTH - 2
 const CLEAR_CELLS := 2
 
 
-static func rows() -> Array[int]:
-	var result: Array[int] = []
-	for cell: Vector2i in CELLS:
-		result.append(cell.y)
-	return result
-
-
 static func cell(shot: int) -> Vector2i:
 	return CELLS[shot % CELLS.size()]
 
