@@ -669,7 +669,9 @@ func _advance_cannons() -> void:
 		if Net.is_host() and _state.phase == Phase.PLAYING:
 			bomb_system.host_fire_cannon(Cannons.cell(_state.cannon_shots))
 		_state.cannon_shots += 1
-	_cannons.advance(_state.round_time)
+	# Once the round is decided (ENDING) nothing fires: no boom or recoil without a flame.
+	if _state.phase == Phase.PLAYING:
+		_cannons.advance(_state.round_time)
 
 
 # Zoo map: the host announces each keeper visit a warning ahead, then lands its bananas or fires
@@ -684,7 +686,8 @@ func _advance_keeper() -> void:
 			if _state.round_time - Keeper.plan_time(visit) <= Tuning.KEEPER_WARNING:
 				_host_plan_keeper_visit(visit)
 		_host_keeper_act()
-	_zoo.advance(_state.round_time)
+	if _state.phase == Phase.PLAYING:  # no throw or dart the host will not make
+		_zoo.advance(_state.round_time)
 
 
 func _host_plan_keeper_visit(visit: int) -> void:
@@ -1119,6 +1122,7 @@ func _start_autopilot(peer_id: int) -> void:
 	player.set_driven_here(true)
 	var pilot := PilotController.Pilot.new()
 	pilot.ignored = _bombs_under(player.position)
+	pilot.busy = _state.stats_of(peer_id).sleep_left  # a sleeping monkey stays asleep
 	_state.pilots[peer_id] = pilot
 	var brain := BotBrain.new(Tuning.AUTOPILOT_LEVEL as BotBrain.Level)
 	brain.set_seed(_state.rng.randi())

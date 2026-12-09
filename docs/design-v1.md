@@ -69,7 +69,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 
 - One held item; a new one replaces it. Bomb button uses the item. Rounds start empty.
 - Blowgun: the dart leaves at once from where the shooter stands (on their lane), then a 0.25 s blow pose (no move, bomb or item). Flies 12 cells/s; stops at walls, blocks and bombs (not the shooter's own cell), flies over the sea; hits the first other player near its line, also one standing on a bomb. Victim confused 4 s at 0.5 cells/s. No shot (item kept) when the cell ahead is a wall, block or bomb.
-- Mine: hidden, owner-only view; arms when owner leaves cell; any player's centre or a flame sets it off.
+- Mine: hidden, owner-only view; arms when owner leaves cell (the host must have seen them on it, or `Tuning.MINE_ARM_GRACE` passed: their position reaches it late); any player's centre or a flame sets it off.
 - Hammer: wind-up 0.6 s, smashes the front cell (brick, rock; kills a player there). A ripe tree drops its item but stays. A bomb or buried mine in the cell explodes at once (also a sliding bomb).
 - Pineapple: owner sees a dotted arc and a target on the landing cell. Lands 3 cells ahead, over everything; a solid or outside cell moves it back toward the thrower (own cell if none; water is fine). Throw pose 0.25 s (no bomb or item meanwhile), flight 0.45 s, then a normal explosion with the thrower's flame range at throw time; not counted in bomb capacity. Still explodes if the thrower dies; cancelled at round end. A landing cell closed by sudden death during the flight is resolved again the same way.
 - Bots use all items (Easy never throws a pineapple whose blast would reach a player); every bot treats a flying pineapple's blast as danger.

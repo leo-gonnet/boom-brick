@@ -30,10 +30,16 @@ class Mine:
 	var owner_id := 0
 	var flame_range := 0
 	var armed := false
+	## The host saw its owner on it: the owner's position the host knows can lag behind the burial.
+	var owner_seen := false
+	var age := 0.0
 
-	func update(owner_cell: Vector2i, player_cells: Array[Vector2i]) -> bool:
-		if not armed:
-			armed = owner_cell != cell
+	func update(owner_cell: Vector2i, player_cells: Array[Vector2i], delta: float = 0.0) -> bool:
+		age += delta
+		if owner_cell == cell:
+			owner_seen = true
+		elif not armed:
+			armed = owner_seen or owner_cell == NO_CELL or age >= Tuning.MINE_ARM_GRACE
 		return armed and player_cells.has(cell)
 
 

@@ -87,7 +87,7 @@ func host_tick_actions(delta: float) -> void:
 			_host_smash(peer_id, Items.hammer_target(cell, action.direction))
 
 
-func host_triggered_mines() -> Array[Vector2i]:
+func host_triggered_mines(delta: float) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if _state.mines.is_empty():
 		return result
@@ -100,7 +100,7 @@ func host_triggered_mines() -> Array[Vector2i]:
 		var owner_cell := Items.NO_CELL
 		if mine_owner != null and mine_owner.alive:
 			owner_cell = ArenaGrid.world_to_cell(mine_owner.latest_position)
-		if mine.update(owner_cell, occupied):
+		if mine.update(owner_cell, occupied, delta):
 			result.append(mine.cell)
 			print("[Match] mine triggered owner=%d" % mine.owner_id)
 	return result

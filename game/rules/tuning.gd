@@ -109,4 +109,6 @@ const FAST_ROUNDS_PACE := 0.3
 ## Easy: the seat is not a free kill, and going away never helps.
 const AUTOPILOT_LEVEL := 0
 const MAX_BOMB_DISTANCE := 1
+## A mine arms when its owner leaves it; if the host never saw them on it (a late position), after this.
+const MINE_ARM_GRACE := 0.3
 const PUSH_REQUEST_INTERVAL := 0.25
