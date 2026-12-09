@@ -166,7 +166,8 @@ func set_crown(on: bool) -> void:
 	if on and _crown == null:
 		_crown = Crown.new()
 		_crown.position = CROWN_OFFSET
-		add_child(_crown)
+		# On the body, so the crown hops, leans and tilts with the monkey's head.
+		_body.add_child(_crown)
 	if _crown != null:
 		_crown.visible = on and alive
 
