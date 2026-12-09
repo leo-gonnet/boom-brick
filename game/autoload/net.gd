@@ -212,7 +212,9 @@ func host_game(player_name: String, as_solo: bool = false) -> Error:
 	_state = State.ONLINE
 	solo = as_solo
 	_local_name = Settings.clean_name(player_name)
-	players = {HOST_ID: {"name": _local_name, "color": 0, "is_bot": false}}
+	# A random color (the bots take the others' names); --seed picks the same one for a replay.
+	var color := posmod(int(DevFlags.get_value("seed", str(randi()))), MAX_PLAYERS)
+	players = {HOST_ID: {"name": _local_name, "color": color, "is_bot": false}}
 	_slot_mode.fill(SLOT_NONE if DevFlags.has("no-bots") else BotBrain.Level.NORMAL)
 	discoverable = not solo and LanDiscovery.start_responding() == OK
 	_log("hosting on port %d as '%s'%s" % [game_port(), _local_name, " (solo)" if solo else ""])
@@ -750,7 +752,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	if match_running and seat != 0 and players.has(seat):
 		_return_to_seat(peer_id, seat, player_name, str(join["token"]))
 		return
-	var slot := _first_free_slot()
+	var slot := _random_free_slot()
 	players[peer_id] = {"name": player_name, "color": slot, "is_bot": false}
 	_tokens[peer_id] = str(join["token"])
 	_log("player %d '%s' joined%s" % [peer_id, player_name, " during the match" if match_running else ""])
@@ -911,12 +913,10 @@ func _close() -> void:
 	_held = false
 
 
-func _first_free_slot() -> int:
-	for slot: int in MAX_PLAYERS:
-		var occupant := get_slot_player(slot)
-		if occupant == 0 or is_bot(occupant):
-			return slot
-	return 0
+## A newcomer's color: any slot without a human (empty or a bot's), at random.
+func _random_free_slot() -> int:
+	var free := Seats.free_slots(players, MAX_PLAYERS)
+	return free[randi() % free.size()] if not free.is_empty() else 0
 
 
 # During a match: a newcomer took a bot's slot; the bot goes, but only at a round break (admit_now),

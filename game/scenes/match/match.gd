@@ -235,7 +235,7 @@ func _rpc_round_break(round_number: int, scores: Dictionary, target_score: int, 
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArray, scores: Dictionary,
-		target_score: int, round_seconds: float, closing: PackedInt32Array) -> void:
+		target_score: int, round_seconds: float, closing: PackedInt32Array, corners: PackedByteArray) -> void:
 	var grid := ArenaGrid.from_array(grid_data)
 	if grid == null or map_kind < 0 or map_kind >= MapGen.NAMES.size():
 		push_error("[Match] invalid arena data")
@@ -246,6 +246,10 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	if not SuddenDeath.is_valid_area(final_area) or closing[2] < 0 or closing[2] >= SuddenDeath.Corner.size() \
 			or closing[3] < 0 or closing[3] > 1:
 		push_error("[Match] invalid sudden death layout")
+		return
+	# Start corners: one per color slot, drawn by the host each round.
+	if not Seats.valid_corners(corners, Net.MAX_PLAYERS):
+		push_error("[Match] invalid start corners")
 		return
 	_state.round_number = round_number
 	_state.awaiting_handover = false
@@ -287,8 +291,10 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 		var driven_here := peer_id == Net.my_id() or (Net.is_host() and host_driven)
 		var player := PLAYER_SCENE.instantiate() as Player
 		_state.player_layer.add_child(player)
-		player.setup(peer_id, color_index, Net.get_look_level(peer_id), ArenaGrid.cell_to_world(spawns[color_index % spawns.size()]),
-				driven_here)
+		var spawn := ArenaGrid.cell_to_world(spawns[Seats.corner_of(corners, color_index)])
+		player.setup(peer_id, color_index, Net.get_look_level(peer_id), spawn, driven_here)
+		if peer_id == Net.my_id():
+			player.show_you_marker(Net.get_color(peer_id))
 		_state.players[peer_id] = player
 		_state.stats[peer_id] = PlayerStats.new()
 		if driven_here:
@@ -332,6 +338,8 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 	_sync_round_clock()
 	_hud.show_big_text("GO!", 140, 0.35)
 	Audio.play("countdown_go", 0.0)
+	if _state.players.has(Net.my_id()):
+		_state.players[Net.my_id()].fade_you_marker()
 	if Net.is_host():
 		_host_give_dev_item()
 		_host_check_round_end()
@@ -571,8 +579,12 @@ func _host_start_round() -> void:
 	var final_area := SuddenDeath.pick_final_area(grid, _state.rng)
 	var closing := PackedInt32Array([final_area.position.x, final_area.position.y,
 			_state.rng.randi_range(0, SuddenDeath.Corner.size() - 1), _state.rng.randi_range(0, 1)])
+	var colors: Array[int] = []
+	for peer_id: int in Net.get_player_ids():
+		colors.append(Net.get_color_index(peer_id))
+	var corners := Seats.spawn_corners(colors, Net.MAX_PLAYERS, _state.rng)
 	_rpc_start_round.rpc(_state.round_number + 1, kind, grid.to_array(), _scores.duplicate(), _target_score,
-			_host_round_seconds(), closing)
+			_host_round_seconds(), closing, corners)
 
 
 func _host_round_seconds() -> float:

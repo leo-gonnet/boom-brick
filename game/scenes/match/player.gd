@@ -64,6 +64,7 @@ var _badge_uses: Label
 var _stars: Sprite2D
 var _blowgun: Sprite2D
 var _hammer: Sprite2D
+var _you_marker: YouMarker
 
 @onready var _body: Sprite2D = $Body
 @onready var _dead: Sprite2D = $Dead
@@ -92,6 +93,19 @@ func setup(id: int, seat_color: int, bot_level: int, spawn: Vector2, local: bool
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_INHERIT if local \
 			else PHYSICS_INTERPOLATION_MODE_OFF
 	reset_physics_interpolation()
+
+
+## Marks this monkey as the local player's until fade_you_marker (Go).
+func show_you_marker(color: Color) -> void:
+	_you_marker = YouMarker.new()
+	add_child(_you_marker)
+	# Above a monkey in the bottom half, below one in the top half: always inside the arena.
+	_you_marker.start(color, position.y >= ArenaGrid.HEIGHT * ArenaGrid.CELL_SIZE / 2.0)
+
+
+func fade_you_marker() -> void:
+	if is_instance_valid(_you_marker):
+		_you_marker.finish()
 
 
 ## Swaps between the human and the robot monkey (an away player's autopilot shows as a bot).
@@ -224,6 +238,8 @@ func die() -> void:
 	stop_item_action()
 	_badge.hide()
 	_stars.hide()
+	if is_instance_valid(_you_marker):
+		_you_marker.queue_free()
 	_dead.show()
 	_dead.scale = Vector2.ONE * 0.5
 	var tween := create_tween()

@@ -56,7 +56,7 @@ func _refresh() -> void:
 	var by_color: Dictionary[int, int] = {}
 	for peer_id: int in Net.get_player_ids():
 		by_color[Net.get_color_index(peer_id)] = peer_id
-	for color_index: int in Net.MAX_PLAYERS:
+	for color_index: int in Seats.humans_first(Net.players, Net.MAX_PLAYERS):
 		var row := _make_row(color_index, int(by_color.get(color_index, 0)))
 		_player_list.add_child(row)
 		if color_index == _focus_slot and row.focus_mode != Control.FOCUS_NONE:

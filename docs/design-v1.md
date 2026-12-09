@@ -6,7 +6,8 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Item | Value |
 |---|---|
 | Arena | 13 x 11 cells incl. border (11 x 9 playable); side walls shown full, top/bottom rows half height |
-| Players | 2-4 (1 for tests); spawns: top-left, bottom-right, top-right, bottom-left |
+| Players | 2-4 (1 for tests); spawns: top-left, bottom-right, top-right, bottom-left. Each round the host draws the start corners (`rules/seats.gd`): the seats take the first corners of that order (2 players: opposite corners), mirrored left-right half the time, in a random order, so a colour has no corner of its own |
+| Your monkey | From the countdown until 2 s after Go: a large bouncing "YOU" arrow in your colour and pulse rings on your monkey (`scenes/match/you_marker.gd`); it points from inside the arena (below a monkey in the top half) and fades out in 0.5 s |
 | Colours (slot order) | Red, Blue, Green, Yellow |
 | Speed | 2.0 cells/s; Boots +0.3 (max 4); Skateboard +1.3 (not added to Boots, larger wins) |
 | Collision | Circle r 0.4 cell vs walls, bricks, bombs; grid based |
@@ -66,10 +67,11 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Sudden death: bots treat cells closing within 2 s as deadly, cross later ones only before they close, dig toward the final area and shelter in the cells that close last.
 
 ## Bots
-- 4 slots, one per colour; free slots hold bots (ids -1..-4); a joining human takes the lowest non-human slot.
+- 4 slots, one per colour; free slots hold bots (ids -1..-4). The host's colour is random (with `--seed`, the seed picks it); a joining human takes a random slot without a human (empty or a bot's).
+- Lobby rows: humans first, then the other slots (bots, free), each in colour order.
 - Look: a robot monkey in the slot colour (antenna with a cyan light, metal ear bolts, cyan LED eyes). Eye shape shows the level: round Easy, square Normal, slanted Hard. Same look on the arena and on the lobby, HUD and results badges. An away player's seat looks like an Easy bot (the autopilot's level) on the arena and HUD while away, and gets its own look back on return; lobby and results keep the human look.
 - Names, by colour: Red Chili, Blue Splash, Green Kiwi, Yellow Banana (`Net.BOT_NAMES`).
-- Single player: you and up to 3 bots. Multiplayer: Start needs at least 2 humans; bots fill the free slots.
+- Single player: you and up to 3 bots; your colour is random each time, so you meet every bot. Multiplayer: Start needs at least 2 humans; bots fill the free slots.
 - Lobby host cycles a slot: Easy, Normal, Hard, none. A slot set to none stays none after a human leaves it.
 - Run on the host (`rules/bot_brain.gd`); positions streamed to clients at 30 Hz.
 - Bots see what a player sees. Levels differ in reaction, aggression and judgement (`rules/bot_profile.gd`).
@@ -123,7 +125,7 @@ Menu gear -> Settings: music and sound volume, touch controls on/off, vibration 
 
 RPCs, host to all (`call_local`, reliable):
 - `Net`: `_rpc_start_match`, `_rpc_end_match`; remote only: `_rpc_sync_players`, `_rpc_host_away` (away, paused ms), `_rpc_host_closing`, `_rpc_refused`
-- Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer, sudden death layout: final area x and y, start corner, clockwise; every peer builds the same closing order from it), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`, `_rpc_showdown` (round, on, round time, host clock ms at the switch; every peer follows the same speed curve from there), `_rpc_hold` (round, holding, by; sent only to peers whose match screen is ready); remote only: `_rpc_handover` (one client), `_rpc_sync_scores` (after a seat changes peer id), `_rpc_round_break` (to a phone that joins during the round break: scores, hold state, time left)
+- Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer, sudden death layout: final area x and y, start corner, clockwise; every peer builds the same closing order from it; start corners: one per colour slot), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`, `_rpc_showdown` (round, on, round time, host clock ms at the switch; every peer follows the same speed curve from there), `_rpc_hold` (round, holding, by; sent only to peers whose match screen is ready); remote only: `_rpc_handover` (one client), `_rpc_sync_scores` (after a seat changes peer id), `_rpc_round_break` (to a phone that joins during the round break: scores, hold state, time left)
 - Bombs: `_rpc_bomb_placed`, `_rpc_bomb_pushed`, `_rpc_bomb_drift`, `_rpc_explosion`; `_rpc_bomb_stopped` (remote only)
 - World: `_rpc_power_up_drift`, `_rpc_tree_regrown`, `_rpc_power_up_taken`
 - Items: `_rpc_item_used`, `_rpc_dart_shot` (shooter, from, direction, start time: a late peer skips up to 0.3 s of flight), `_rpc_dart_ended`, `_rpc_hammer_smash`, `_rpc_pineapple_thrown` (thrower, from, landing, range, start time); `_rpc_mine_buried` (remote only, owner)
