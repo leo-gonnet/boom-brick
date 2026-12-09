@@ -29,13 +29,13 @@ const FEED_FADE := 0.4
 const FEED_FONT_SIZE := 18
 const FEED_ICON_SIZE := 24.0
 const FEED_BACK := Color(0.05, 0.12, 0.07, 0.75)
-const CAUSE_ICONS: Dictionary[MatchRecord.Cause, String] = {
-	MatchRecord.Cause.BOMB: "res://assets/sprites/bomb.png",
-	MatchRecord.Cause.MINE: "res://assets/sprites/powerup_mine.png",
-	MatchRecord.Cause.PINEAPPLE: "res://assets/sprites/powerup_pineapple.png",
-	MatchRecord.Cause.HAMMER: "res://assets/sprites/powerup_hammer.png",
-	MatchRecord.Cause.CANNON: "res://assets/sprites/pirate_cannon.png",
-	MatchRecord.Cause.WALL: "res://assets/sprites/stone_block.png",
+const CAUSE_ICONS: Dictionary[MatchRecord.Cause, Texture2D] = {
+	MatchRecord.Cause.BOMB: preload("res://assets/sprites/bomb.png"),
+	MatchRecord.Cause.MINE: preload("res://assets/sprites/powerup_mine.png"),
+	MatchRecord.Cause.PINEAPPLE: preload("res://assets/sprites/powerup_pineapple.png"),
+	MatchRecord.Cause.HAMMER: preload("res://assets/sprites/powerup_hammer.png"),
+	MatchRecord.Cause.CANNON: preload("res://assets/sprites/pirate_cannon.png"),
+	MatchRecord.Cause.WALL: preload("res://assets/sprites/stone_block.png"),
 }
 
 var _target_score := 3
@@ -297,7 +297,7 @@ func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause, own_goal
 	if killer_id != 0 and killer_id != victim_id:
 		row.add_child(_feed_name(killer_id))
 	var icon := TextureRect.new()
-	icon.texture = load(CAUSE_ICONS.get(cause, CAUSE_ICONS[MatchRecord.Cause.BOMB])) as Texture2D
+	icon.texture = CAUSE_ICONS.get(cause, CAUSE_ICONS[MatchRecord.Cause.BOMB])
 	icon.custom_minimum_size = Vector2(FEED_ICON_SIZE, FEED_ICON_SIZE)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

@@ -37,6 +37,14 @@ func test_drift_speed_and_land() -> void:
 	check_eq(Conveyor.drift(_grid, land, 0.5, solid), land, "no current on land")
 
 
+func test_drift_does_not_pull_back_to_the_lane() -> void:
+	var solid := Movement.solid_check(_grid, {})
+	var start := ArenaGrid.cell_to_world(MapGen.river_cells()[1]) + Vector2(0.0, 10.0)
+	var drifted := Conveyor.drift(_grid, start, 0.1, solid)
+	check_near(drifted.y, start.y, "keeps its side offset, so walking out is not slowed", 0.01)
+	check(drifted.x > start.x, "still carried downstream")
+
+
 func test_drift_stops_when_blocked() -> void:
 	var loop := MapGen.river_cells()
 	var bombs := {loop[2]: true}

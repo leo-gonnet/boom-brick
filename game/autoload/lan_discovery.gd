@@ -132,7 +132,7 @@ func _poll_searcher() -> void:
 			"players": int(info.get("players", 0)),
 			"max_players": int(info.get("max_players", 4)),
 			"version": str(info.get("version", "?")),
-			"in_match": info.get("in_match", false) == true,
+			"in_match": is_same(info.get("in_match", false), true),
 			"seen_at": Time.get_ticks_msec(),
 		}
 		if not _same_game(previous, game):

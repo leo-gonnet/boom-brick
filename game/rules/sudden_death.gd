@@ -16,14 +16,14 @@ static func centre_area() -> Rect2i:
 
 static func pick_final_area(grid: ArenaGrid, rng: RandomNumberGenerator) -> Rect2i:
 	var best: Array[Rect2i] = []
-	var best_open := -1
+	var best_open := 0
 	for y: int in range(2, ArenaGrid.HEIGHT - 1 - Tuning.FINAL_AREA):
 		for x: int in range(2, ArenaGrid.WIDTH - 1 - Tuning.FINAL_AREA):
 			var area := Rect2i(x, y, Tuning.FINAL_AREA, Tuning.FINAL_AREA)
 			if not _on_chain_colour(area.position):
 				continue
 			var open := _open_cells(grid, area)
-			if open > best_open:
+			if best.is_empty() or open > best_open:
 				best.clear()
 				best_open = open
 			if open == best_open:
@@ -184,8 +184,13 @@ static func _open_cells(grid: ArenaGrid, area: Rect2i) -> int:
 	var open := 0
 	for y: int in range(area.position.y, area.end.y):
 		for x: int in range(area.position.x, area.end.x):
-			var kind := grid.get_cell(Vector2i(x, y))
-			if (kind == ArenaGrid.Cell.FLOOR or kind == ArenaGrid.Cell.BRICK) and not grid.is_water(Vector2i(x, y)):
+			var cell := Vector2i(x, y)
+			var kind := grid.get_cell(cell)
+			# Bots walk around ice, so a final area with ice could keep every bot out:
+			# fewer ice cells always wins over more open cells.
+			if grid.is_ice(cell):
+				open -= Tuning.FINAL_AREA * Tuning.FINAL_AREA + 1
+			elif (kind == ArenaGrid.Cell.FLOOR or kind == ArenaGrid.Cell.BRICK) and not grid.is_water(cell):
 				open += 1
 	return open
 

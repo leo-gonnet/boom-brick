@@ -291,11 +291,13 @@ func _process(delta: float) -> void:
 	if _zzz.visible:
 		_zzz_time += delta
 		_zzz.frame = int(_zzz_time * ZZZ_FPS) % ZZZ_FRAMES
-		var breath := sin(_zzz_time * 3.0)
-		_body.rotation = SLEEP_TILT
-		_body.position.y = 0.0
-		_body.scale = Vector2(1.0 + SLEEP_BREATH * breath, 1.0 - SLEEP_BREATH * breath)
-		return
+		# A hammer wound up before falling asleep still lands on the host, so show the swing.
+		if _action == Action.NONE:
+			var breath := sin(_zzz_time * 3.0)
+			_body.rotation = SLEEP_TILT
+			_body.position.y = 0.0
+			_body.scale = Vector2(1.0 + SLEEP_BREATH * breath, 1.0 - SLEEP_BREATH * breath)
+			return
 	if _action != Action.NONE:
 		_animate_item_action(delta)
 		return

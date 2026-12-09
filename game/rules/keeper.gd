@@ -33,8 +33,8 @@ static func land_time(visit: int) -> float:
 
 static func stay_time(mood: Mood) -> float:
 	if mood == Mood.MAD:
-		return (Tuning.KEEPER_DARTS - 1) * Tuning.KEEPER_DART_GAP + 0.6
-	return Tuning.KEEPER_THROW_FLIGHT + 0.4
+		return (Tuning.KEEPER_DARTS - 1) * Tuning.KEEPER_DART_GAP + Tuning.KEEPER_MAD_LINGER
+	return Tuning.KEEPER_THROW_FLIGHT + Tuning.KEEPER_FEED_LINGER
 
 
 static func direction(post: Vector2i) -> Vector2i:
@@ -67,7 +67,7 @@ static func pick_post(grid: ArenaGrid, rng: RandomNumberGenerator) -> Vector2i:
 
 ## Where a dart leaves the keeper's blowgun: still in his wall cell, so a block right in front stops it.
 static func dart_start(post: Vector2i) -> Vector2:
-	return ArenaGrid.cell_to_world(post) + Vector2(direction(post)) * ArenaGrid.CELL_SIZE * 0.3
+	return ArenaGrid.cell_to_world(post) + Vector2(direction(post)) * ArenaGrid.CELL_SIZE * Tuning.KEEPER_DART_MUZZLE
 
 
 static func can_land(grid: ArenaGrid, cell: Vector2i, bombs: Dictionary, power_ups: Dictionary) -> bool:

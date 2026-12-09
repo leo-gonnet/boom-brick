@@ -13,7 +13,8 @@ static func move(
 		direction: Vector2i,
 		distance: float,
 		is_solid: Callable,
-		ignored: Array[Vector2i] = []
+		ignored: Array[Vector2i] = [],
+		recentre: bool = true
 ) -> Vector2:
 	if distance <= 0.0 or absi(direction.x) + absi(direction.y) != 1:
 		return position
@@ -51,10 +52,11 @@ static func move(
 			if room <= EPSILON:
 				break
 			target[axis] += direction[axis] * minf(minf(remaining, room), MAX_STEP)
-		elif absf(offset) > EPSILON:
+		elif recentre and absf(offset) > EPSILON:
 			target[side] += signf(offset) * minf(minf(remaining, absf(offset)), MAX_STEP)
 		else:
-			target[side] = centre[side]
+			if recentre:
+				target[side] = centre[side]
 			target[axis] += direction[axis] * minf(remaining, MAX_STEP)
 		var next := _sweep(pos, target, is_solid, skip)
 		var moved := absf(next.x - pos.x) + absf(next.y - pos.y)

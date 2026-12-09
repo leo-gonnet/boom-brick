@@ -102,6 +102,30 @@ func test_pick_final_area() -> void:
 	check(not SuddenDeath.is_valid_area(Rect2i(3, 2, 3, 3)), "a square no chain can end in")
 
 
+func test_final_area_has_the_least_ice() -> void:
+	var rng := RandomNumberGenerator.new()
+	for seed: int in 40:
+		rng.seed = seed
+		var grid := MapGen.generate(MapGen.Kind.CHRISTMAS, rng)
+		var least := Tuning.FINAL_AREA * Tuning.FINAL_AREA
+		for y: int in ArenaGrid.HEIGHT:
+			for x: int in ArenaGrid.WIDTH:
+				var candidate := Rect2i(x, y, Tuning.FINAL_AREA, Tuning.FINAL_AREA)
+				if SuddenDeath.is_valid_area(candidate):
+					least = mini(least, _ice_in(grid, candidate))
+		var area := SuddenDeath.pick_final_area(grid, rng)
+		check_eq(_ice_in(grid, area), least, "seed %d: final area %s has the least ice" % [seed, area])
+
+
+func _ice_in(grid: ArenaGrid, area: Rect2i) -> int:
+	var ice := 0
+	for y: int in range(area.position.y, area.end.y):
+		for x: int in range(area.position.x, area.end.x):
+			if grid.is_ice(Vector2i(x, y)):
+				ice += 1
+	return ice
+
+
 func test_schedule() -> void:
 	check_near(SuddenDeath.land_time(0, 90.0), 90.0 + Tuning.CLOSE_WARNING, "first block after the warning")
 	check_near(SuddenDeath.land_time(10, 90.0), 90.0 + Tuning.CLOSE_WARNING + 10 * Tuning.CLOSE_INTERVAL,

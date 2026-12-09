@@ -18,12 +18,13 @@ static func drift(grid: ArenaGrid, position: Vector2, delta: float, is_solid: Ca
 		var to_centre := (ArenaGrid.cell_to_world(cell)[axis] - position[axis]) * incoming[axis]
 		if to_centre > Movement.EPSILON:
 			var step := minf(distance, to_centre)
-			var moved := Movement.move(position, incoming, step, is_solid, ignored)
+			var moved := Movement.move(position, incoming, step, is_solid, ignored, false)
 			if absf(moved[axis] - position[axis]) < step - Movement.EPSILON:
 				return moved
 			position = moved
 			distance -= step
-	return Movement.move(position, flow, distance, is_solid, ignored)
+	# No recentring: the current must not pull back a player who walks out of it sideways.
+	return Movement.move(position, flow, distance, is_solid, ignored, false)
 
 
 static func next_cell(grid: ArenaGrid, cell: Vector2i, is_taken: Callable) -> Vector2i:
