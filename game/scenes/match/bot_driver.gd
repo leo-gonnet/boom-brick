@@ -133,6 +133,15 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 		var dart_in := Keeper.visit_time(_state.keeper_visit) - _state.round_time
 		if _state.round_time <= last and dart_in <= Tuning.BOMB_FUSE:
 			snap.add_pineapple(_state.keeper_post, Keeper.RANGE, maxf(dart_in, 0.0))
+			# That blast stops at sudden death's stones; the darts do not: past the first one,
+			# each open cell of his row is a one-cell blast.
+			var next := _state.keeper_post + Keeper.direction(_state.keeper_post)
+			var past_stone := false
+			for cell: Vector2i in Keeper.lane(_state.arena.grid, _state.keeper_post, _state.bombs):
+				past_stone = past_stone or cell != next
+				if past_stone:
+					snap.add_pineapple(cell, 0, maxf(dart_in, 0.0))
+				next = cell + Keeper.direction(_state.keeper_post)
 	if _state.round_time >= _state.sudden_death_at - BotBrain.CLOSING_HORIZON:
 		snap.hurry = _state.round_time >= _state.sudden_death_at
 		for index: int in range(_state.closed, _state.closing_order.size()):
