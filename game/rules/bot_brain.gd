@@ -1160,7 +1160,11 @@ func _follow_path(intent: Intent) -> void:
 			elif need_y:
 				direction = y_move
 			else:
-				return
+				# Close enough on both axes (the sum can still exceed `arrive`):
+				# reached, or the bot would stand still here forever.
+				_path.pop_front()
+				_correcting = Vector2i.ZERO
+				continue
 		var move_axis := 0 if direction.x != 0 else 1
 		intent.direction = direction
 		_heading = _path[0]

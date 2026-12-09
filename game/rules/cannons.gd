@@ -36,8 +36,10 @@ static func fired_by(time: float) -> int:
 	return floori((time - fire_time(0)) / Tuning.CANNON_INTERVAL + 0.000001) + 1
 
 
-## Cells shot `shot` would burn on `grid` now (the cannon's own wall cell not included).
-static func lane(grid: ArenaGrid, shot: int) -> Array[Vector2i]:
+## Cells shot `shot` would burn on `grid` now (the cannon's own wall cell not included). Like a
+## bomb's flame it stops at the first bomb in `bombs` (that cell burns): pass only cells every
+## player can see, so never mines.
+static func lane(grid: ArenaGrid, shot: int, bombs: Dictionary = {}) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var step := direction(shot)
 	var at := cell(shot) + step
@@ -45,5 +47,7 @@ static func lane(grid: ArenaGrid, shot: int) -> Array[Vector2i]:
 		if not ArenaGrid.lets_flame_through(grid.get_cell(at)):
 			break
 		result.append(at)
+		if bombs.has(at):
+			break
 		at += step
 	return result

@@ -21,6 +21,13 @@ func reset() -> void:
 	_buffer_left = 0.0
 
 
+# No key held and nothing buffered: forget the current move, so the next blocked
+# press does not fall back to it. The buffer is kept for quick taps.
+func stop() -> void:
+	_moving = Vector2i.ZERO
+	_last_primary = Vector2i.ZERO
+
+
 func buffered() -> Vector2i:
 	return _buffered
 

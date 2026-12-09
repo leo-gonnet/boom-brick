@@ -323,3 +323,14 @@ func test_intent_new_free_direction_cancels_buffer() -> void:
 	var back := intent.update(pos, Vector2i.LEFT, Vector2i.ZERO, 5.0, FRAME, _solid)
 	check_eq(intent.buffered(), Vector2i.ZERO, "a new free direction cancels it")
 	check_near(back.x, pos.x - 5.0, "moves left", 0.001)
+
+
+func test_intent_stop_forgets_the_old_move() -> void:
+	var intent := MoveIntent.new()
+	var start := ArenaGrid.cell_to_world(Vector2i(2, 3))
+	var pos := intent.update(start, Vector2i.RIGHT, Vector2i.ZERO, 1.0, FRAME, _solid)
+	intent.stop()
+	var path := _run(intent, pos, Vector2i.UP, Vector2i.ZERO, 20)
+	for step: Vector2 in path:
+		check_near(step.x, pos.x, "no slide along the old move", 0.001)
+	check_eq(intent.facing, Vector2i.UP, "faces the pushed direction")

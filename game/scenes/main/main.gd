@@ -67,7 +67,8 @@ func show_screen(scene_path: String) -> void:
 	_current_path = scene_path
 	_screen_slot.add_child(_current_screen)
 	_background.visible = scene_path != MATCH
-	DisplayServer.screen_set_keep_on(scene_path == MATCH)
+	# A sleeping phone stops answering and drops out: stay awake on every screen of an online game.
+	DisplayServer.screen_set_keep_on(scene_path in [MATCH, LOBBY, RESULTS, REJOIN])
 	Audio.set_music_speed(1.0)
 	if scene_path == RESULTS:
 		Audio.play_music("results")

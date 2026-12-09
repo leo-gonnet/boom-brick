@@ -575,6 +575,19 @@ func test_bombs_adjacent_brick_when_safe() -> void:
 	check(sim.alive, "the bot survived its bomb")
 
 
+# A sub-pixel offset on both axes is no move on either, but more than ARRIVE in sum:
+# it used to freeze the bot next to the brick.
+func test_bombs_adjacent_brick_when_slightly_offset() -> void:
+	for seed_value: int in 3:
+		var grid := _open_arena()
+		grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
+		var sim := _sim(grid, Vector2i(2, 1))
+		sim.brain.set_seed(seed_value)
+		sim.position += Vector2(0.21, -0.43)
+		sim.run(1.0)
+		check_eq(sim.drops, 1, "seed %d: bomb dropped next to the brick" % seed_value)
+
+
 func test_bombs_enemy_in_line() -> void:
 	var sim := _sim(_open_arena(), Vector2i(1, 1))
 	var drops_seen := 0

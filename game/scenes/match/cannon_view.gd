@@ -15,6 +15,7 @@ const SMOKE_COLOR := Color(0.92, 0.92, 0.95, 0.8)
 const LATE_SHOT := 0.25
 
 var _arena: Arena
+var _bombs: Dictionary[Vector2i, Bomb] = {}
 var _time := 0.0
 var _shots := 0
 var _warned := -1
@@ -51,8 +52,9 @@ func _ready() -> void:
 	reset(false)
 
 
-func setup(arena: Arena) -> void:
+func setup(arena: Arena, bombs: Dictionary[Vector2i, Bomb]) -> void:
 	_arena = arena
+	_bombs = bombs
 
 
 func reset(on: bool) -> void:
@@ -111,5 +113,10 @@ func _draw() -> void:
 	if fmod(_time * BLINK_HZ, 1.0) >= 0.5:
 		return
 	var size := Vector2.ONE * (ArenaGrid.CELL_SIZE - 2.0 * LANE_INSET)
-	for cell: Vector2i in Cannons.lane(_arena.grid, _shots):
+	# The shot stops at resting bombs (moving ones are out of the chain); mines stay hidden.
+	var resting: Dictionary[Vector2i, bool] = {}
+	for cell: Vector2i in _bombs:
+		if not _bombs[cell].is_moving():
+			resting[cell] = true
+	for cell: Vector2i in Cannons.lane(_arena.grid, _shots, resting):
 		draw_rect(Rect2(Vector2(cell) * ArenaGrid.CELL_SIZE + Vector2.ONE * LANE_INSET, size), LANE_COLOR)

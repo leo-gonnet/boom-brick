@@ -52,6 +52,8 @@ var _break_ends_ms := 0
 ## Time.get_ticks_msec() when the match froze (single player pause, or the host away); 0 = running.
 var _frozen_since := 0
 var _end_timer := 0.0
+## Host: a death asked for a round end check; it runs once all deaths of the frame are applied.
+var _round_check_pending := false
 var _started_with_several := false
 var _hurried := false
 ## Showdown: no human alive, the bots fight it out in sudden death at Tuning.SHOWDOWN_SPEED.
@@ -111,7 +113,7 @@ func _ready() -> void:
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
 	_closing.setup(_arena, _state.closing_order)
 	_cannons.name = "Cannons"
-	_cannons.setup(_arena)
+	_cannons.setup(_arena, _state.bombs)
 	_world.add_child(_cannons)
 	_world.move_child(_cannons, _arena.get_index() + 1)
 	if DevFlags.has("fast-rounds"):
@@ -419,8 +421,15 @@ func _rpc_player_died(peer_id: int) -> void:
 	if peer_id == Net.my_id():
 		_hud.set_controls_active(false)
 	print("[Match] player %d died at %.0f s" % [peer_id, _state.round_time])
-	if Net.is_host():
-		_host_check_round_end()
+	# Players hit by the same blast die one by one: judge the round (or a showdown) after all of them.
+	if Net.is_host() and not _round_check_pending:
+		_round_check_pending = true
+		_host_check_round_end_after_deaths.call_deferred()
+
+
+func _host_check_round_end_after_deaths() -> void:
+	_round_check_pending = false
+	_host_check_round_end()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -531,7 +540,12 @@ func _host_check_ready() -> void:
 
 
 func _host_start_first_round() -> void:
-	if _state.phase == Phase.WAITING and _state.round_number == 0 and is_inside_tree():
+	if _state.phase == Phase.WAITING and _state.round_number == 0 and is_inside_tree() and not _match_over:
+		# Everyone else left before round 1: the match ends rather than a round for one.
+		if _host_too_few_players():
+			_match_over = true
+			_host_end_match(_host_last_player())
+			return
 		_host_start_round()
 
 
@@ -656,9 +670,12 @@ func _host_tick(delta: float) -> void:
 		var cell := ArenaGrid.world_to_cell(player.latest_position)
 		if _state.flames.has(cell):
 			_rpc_player_died.rpc(peer_id)
-		elif _state.power_ups.has(cell):
-			_state.stats[peer_id].apply(_state.power_ups[cell].kind)
-			_host_send_stats(peer_id, cell)
+			continue
+		# Where the power-up is drawn: a drifting one is keyed on the cell it heads to.
+		var item_cell := bomb_system.power_up_at(cell)
+		if item_cell != Items.NO_CELL:
+			_state.stats[peer_id].apply(_state.power_ups[item_cell].kind)
+			_host_send_stats(peer_id, item_cell)
 
 	if _state.phase == Phase.ENDING:
 		_end_timer -= delta
@@ -757,9 +774,9 @@ func _host_finish_round() -> void:
 		_scores[peer_id] = _scores.get(peer_id, 0) + 1
 	var winner := Scoring.match_winner(_scores, _target_score)
 	var match_over := winner != 0
-	if not match_over and _started_with_several and Net.players.size() < 2:
+	if not match_over and _host_too_few_players():
 		match_over = true
-		winner = Net.get_player_ids()[0] if Net.players.size() == 1 else 0
+		winner = _host_last_player()
 	# Tests only: --max-rounds=N ends the match after round N; the leader wins, a tie is a draw.
 	var max_rounds := int(DevFlags.get_value("max-rounds", "0"))
 	if not match_over and max_rounds > 0 and _state.round_number >= max_rounds:
@@ -782,7 +799,12 @@ func _host_finish_round() -> void:
 
 
 func _host_next_round() -> void:
-	if _hold or _state.phase != Phase.ROUND_OVER:
+	if _hold or _state.phase != Phase.ROUND_OVER or _match_over:
+		return
+	# Everyone else left during the round break: the match ends rather than a round for one.
+	if _host_too_few_players():
+		_match_over = true
+		_host_end_match(_host_last_player())
 		return
 	if not _all_ready():
 		if _ready_deadline == 0:
@@ -791,6 +813,15 @@ func _host_next_round() -> void:
 			_after(0.1, _host_next_round)
 			return
 	_host_start_round()
+
+
+# A match that started with several players ends when fewer than 2 are left.
+func _host_too_few_players() -> bool:
+	return _started_with_several and Net.players.size() < 2
+
+
+func _host_last_player() -> int:
+	return Net.get_player_ids()[0] if Net.players.size() == 1 else 0
 
 
 # Every phone that plays the next round has its match screen loaded.

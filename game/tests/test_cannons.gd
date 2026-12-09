@@ -59,3 +59,17 @@ func test_bomb_in_the_row_takes_the_shot() -> void:
 	check(result.exploded_bombs.has(bomb), "sets the bomb off")
 	check(result.has_flame(bomb + Vector2i.LEFT), "the bomb burns its own range")
 	check(not result.has_flame(bomb + Vector2i.LEFT * 2), "the shot stops at the bomb")
+
+
+func test_lane_stops_at_a_resting_bomb_like_the_shot() -> void:
+	var grid := _border_only()
+	var cannon := Cannons.cell(1)
+	var bomb := Vector2i(8, cannon.y)
+	var bombs: Dictionary[Vector2i, bool] = {bomb: true}
+	var lane := Cannons.lane(grid, 1, bombs)
+	check_eq(lane[lane.size() - 1], bomb, "the lane ends on the bomb")
+	var ranges: Dictionary[Vector2i, int] = {cannon: Cannons.RANGE, bomb: 0}
+	var result := Explosion.compute(grid, ranges, [cannon] as Array[Vector2i])
+	for cell: Vector2i in lane:
+		check(result.has_flame(cell), "lane %s burns" % cell)
+	check(not result.has_flame(bomb + Vector2i.LEFT), "nothing past the bomb")
