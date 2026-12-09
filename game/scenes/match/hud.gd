@@ -24,6 +24,22 @@ const SAFE_AREA_POLL := 0.5
 const SUDDEN_DEATH_TEXT := "SUDDEN DEATH"
 const AWAY_TEXT := "  (away)"
 const AWAY_COLOR := Color(0.75, 0.75, 0.75)
+const TAG_FONT_SIZE := 46
+## Kill feed: a few short lines under the player list (side layout only), each gone after FEED_TIME s.
+const FEED_LINES := 3
+const FEED_TIME := 4.0
+const FEED_FADE := 0.4
+const FEED_FONT_SIZE := 18
+const FEED_ICON_SIZE := 24.0
+const FEED_BACK := Color(0.05, 0.12, 0.07, 0.75)
+const CAUSE_ICONS: Dictionary[MatchRecord.Cause, String] = {
+	MatchRecord.Cause.BOMB: "res://assets/sprites/bomb.png",
+	MatchRecord.Cause.MINE: "res://assets/sprites/powerup_mine.png",
+	MatchRecord.Cause.PINEAPPLE: "res://assets/sprites/powerup_pineapple.png",
+	MatchRecord.Cause.HAMMER: "res://assets/sprites/powerup_hammer.png",
+	MatchRecord.Cause.CANNON: "res://assets/sprites/pirate_cannon.png",
+	MatchRecord.Cause.WALL: "res://assets/sprites/stone_block.png",
+}
 
 var _target_score := 3
 var _rows: Dictionary[int, Control] = {}
@@ -53,6 +69,10 @@ var _hold_fill := ColorRect.new()
 var _hold_total := 0.0
 var _hold_elapsed := 0.0
 var _holding := false
+var _tag := Label.new()
+var _feed := VBoxContainer.new()
+var _feed_shown := false
+var _feed_margin := 0.0
 
 @onready var _players_panel: PanelContainer = %PlayersPanel
 @onready var _player_list: BoxContainer = %PlayerList
@@ -123,6 +143,8 @@ func _ready() -> void:
 	item_row.add_child(_item_label)
 	_stats_list.add_child(item_row)
 	_make_timer()
+	_make_tag()
+	_make_feed()
 	_big_label.hide()
 	_scoreboard.hide()
 	_leave_dialog.hide()
@@ -172,6 +194,10 @@ func place(arena_rect: Rect2, side_mode: bool, safe: Rect2, margin: float) -> vo
 		_stats_panel.position = Vector2(left, safe.end.y - margin - _stats_panel.size.y).round()
 	_overlay.position = arena_rect.position
 	_overlay.size = arena_rect.size
+	# The kill feed sits in the left gutter, under the player list; the top layout has no room for it.
+	_feed_shown = side_mode
+	_feed_margin = margin
+	_place_feed()
 	var strip := arena_rect.size.y / (ArenaGrid.HEIGHT - 1) / 2.0
 	_timer_anchor = Vector2(arena_rect.get_center().x, arena_rect.position.y + strip / 2.0)
 	_timer_top = safe.position.y + margin / 2.0
@@ -252,6 +278,60 @@ func set_timer(seconds_left: float) -> void:
 		_timer_label.scale = Vector2.ONE * (1.0 + TIMER_PULSE * beat * beat)
 
 
+## A gold line over the countdown ("MATCH POINT"); empty text hides it.
+func show_round_tag(text: String) -> void:
+	_tag.text = text
+	_tag.visible = not text.is_empty()
+	if _tag.visible:
+		_tag.pivot_offset = _tag.size / 2.0
+		_tag.scale = Vector2.ONE * 1.4
+		create_tween().tween_property(_tag, "scale", Vector2.ONE, 0.35) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Kill feed line: "killer [icon] victim". killer: 0 for nobody, the victim for an own goal.
+func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause) -> void:
+	var line := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = FEED_BACK
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 6.0
+	style.content_margin_right = 6.0
+	line.add_theme_stylebox_override("panel", style)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	line.add_child(row)
+	if killer_id != 0 and killer_id != victim_id:
+		row.add_child(_feed_name(killer_id))
+	var icon := TextureRect.new()
+	icon.texture = load(CAUSE_ICONS.get(cause, CAUSE_ICONS[MatchRecord.Cause.BOMB])) as Texture2D
+	icon.custom_minimum_size = Vector2(FEED_ICON_SIZE, FEED_ICON_SIZE)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(icon)
+	row.add_child(_feed_name(victim_id))
+	if killer_id == victim_id:
+		var oops := _feed_label("oops!")
+		oops.add_theme_color_override("font_color", GOLD)
+		row.add_child(oops)
+	_feed.add_child(line)
+	while _feed.get_child_count() > FEED_LINES:
+		var oldest := _feed.get_child(0)
+		_feed.remove_child(oldest)
+		oldest.queue_free()
+	var tween := line.create_tween()
+	tween.tween_interval(FEED_TIME)
+	tween.tween_property(line, "modulate:a", 0.0, FEED_FADE)
+	tween.tween_callback(line.queue_free)
+	_place_feed.call_deferred()
+
+
+func clear_feed() -> void:
+	for line: Node in _feed.get_children():
+		line.queue_free()
+
+
 func show_hurry_up() -> void:
 	show_big_text("HURRY UP!", 110, 0.6, true)
 	_big_label.add_theme_color_override("font_color", ALERT)
@@ -317,6 +397,8 @@ func update_scoreboard(ids: Array[int], scores: Dictionary) -> void:
 
 func hide_overlays() -> void:
 	show_big_text("")
+	show_round_tag("")
+	clear_feed()
 	_scoreboard.hide()
 	_hold_button.hide()
 	_hold_label.hide()
@@ -411,6 +493,57 @@ func _make_hold_controls() -> void:
 	_hold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hold_label.hide()
 	_scoreboard_box.add_child(_hold_label)
+
+
+func _make_tag() -> void:
+	_tag.theme_type_variation = &"TitleLabel"
+	_tag.add_theme_font_size_override("font_size", TAG_FONT_SIZE)
+	_tag.add_theme_constant_override("outline_size", 12)
+	_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tag.anchor_right = 1.0
+	_tag.anchor_top = 0.08
+	_tag.anchor_bottom = 0.34
+	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag.hide()
+	_overlay.add_child(_tag)
+
+
+func _make_feed() -> void:
+	_feed.add_theme_constant_override("separation", 4)
+	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_feed)
+	move_child(_feed, _overlay.get_index())
+
+
+func _place_feed() -> void:
+	_feed.visible = _feed_shown
+	if not _feed_shown:
+		return
+	var panel_height := maxf(_players_panel.size.y, _players_panel.get_combined_minimum_size().y)
+	_feed.position = (_players_panel.position + Vector2(0.0, panel_height + _feed_margin)).round()
+	_feed.size = Vector2(_players_panel.size.x, 0.0)
+
+
+func _feed_name(peer_id: int) -> Label:
+	var label := _feed_label(Net.get_player_name(peer_id))
+	label.add_theme_color_override("font_color", Net.get_color(peer_id))
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return label
+
+
+func _feed_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", FEED_FONT_SIZE)
+	label.add_theme_constant_override("outline_size", 6)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
 
 
 func _make_notice() -> void:
@@ -546,7 +679,7 @@ class ScorePips:
 	func _draw() -> void:
 		for index: int in _target:
 			var centre := Vector2(index * (STAR_SIZE + GAP) + STAR_SIZE / 2.0, STAR_SIZE / 2.0)
-			var points := _star_points(centre, STAR_SIZE / 2.0)
+			var points := star_points(centre, STAR_SIZE / 2.0)
 			if index < _score:
 				draw_colored_polygon(points, Hud.GOLD)
 			else:
@@ -555,7 +688,7 @@ class ScorePips:
 			var edge := Color(0.35, 0.15, 0.02) if index < _score else Color(1, 1, 1, 0.35)
 			draw_polyline(points, edge, 1.5, true)
 
-	static func _star_points(centre: Vector2, radius: float) -> PackedVector2Array:
+	static func star_points(centre: Vector2, radius: float) -> PackedVector2Array:
 		var points := PackedVector2Array()
 		for index: int in 10:
 			var reach := radius if index % 2 == 0 else radius * 0.45

@@ -228,3 +228,25 @@ func test_sprite_of_every_mask() -> void:
 	check_eq(expected.size(), 16, "all 16 masks listed")
 	for links: int in expected:
 		check_eq(Explosion.sprite_of(links), expected[links], "mask %d" % links)
+
+
+func test_each_cell_belongs_to_the_closest_bomb() -> void:
+	# A (5,5) range 3 sets off B (7,5) range 1: B's flame is B's, even though A set it off.
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 3, Vector2i(7, 5): 1}
+	var grid := _border_only()
+	grid.set_cell(Vector2i(7, 3), ArenaGrid.Cell.BRICK)
+	grid.set_cell(Vector2i(5, 2), ArenaGrid.Cell.BRICK)
+	var result := Explosion.compute(grid, bombs, _cells([Vector2i(5, 5)]))
+	check_eq(result.sources.get(Vector2i(6, 5)), Vector2i(5, 5), "between them, A is as close and went off first")
+	check_eq(result.sources.get(Vector2i(7, 5)), Vector2i(7, 5), "B's own cell is B's")
+	check_eq(result.sources.get(Vector2i(8, 5)), Vector2i(7, 5), "past B: A reaches it too, B is closer")
+	check_eq(result.sources.get(Vector2i(7, 4)), Vector2i(7, 4) + Vector2i.DOWN, "B's own arm")
+	check_eq(result.sources.get(Vector2i(4, 5)), Vector2i(5, 5), "A's own arm")
+	check_eq(result.sources.get(Vector2i(5, 2)), Vector2i(5, 5), "A's brick")
+	check(not result.sources.has(Vector2i(7, 3)), "a brick out of reach is no one's")
+
+
+func test_bots_skip_sources() -> void:
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 2}
+	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(5, 5)]), [], false)
+	check(result.sources.is_empty(), "no sources without flames")

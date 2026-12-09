@@ -1,0 +1,281 @@
+class_name MatchRecord
+extends RefCounted
+## Host: what each player did during a match. Feeds the awards and the stats on the results screen.
+
+## What killed a player. A flame belongs to the closest bomb (mine, pineapple) that reached the cell.
+enum Cause { BOMB, MINE, PINEAPPLE, HAMMER, CANNON, WALL }
+## Medal colour on the results screen: rarer stories get a better medal.
+enum Medal { GOLD, SILVER, BRONZE }
+
+const MAX_AWARDS := 4
+const GOLD_WEIGHT := 70
+const SILVER_WEIGHT := 40
+## An award goes to one player only: a tie for the best value gives no award.
+## weight: higher shows first (rare stories first); GOLD_WEIGHT and up: gold medal, SILVER_WEIGHT: silver.
+## min: the value needed to win it.
+## Times count in tenths of a second (scale 10), so a near tie still has a winner; the text shows seconds.
+const AWARDS: Array[Dictionary] = [
+	{"id": "flawless", "title": "Flawless", "text": "Won every round", "weight": 100, "min": 1},
+	{"id": "remontada", "title": "Remontada", "text": "Won from last place", "weight": 95, "min": 1},
+	{"id": "hammer", "title": "Hammer time", "text": "%d hammer kill", "plural": "%d hammer kills", "weight": 80, "min": 1},
+	{"id": "revenge", "title": "Sweet revenge", "text": "%d revenge", "plural": "%d revenges", "weight": 70, "min": 1},
+	{"id": "hunter", "title": "Hunter", "text": "%d kills", "weight": 60, "min": 2},
+	{"id": "oops", "title": "Oops master", "text": "Own bomb %d time", "plural": "Own bomb %d times", "weight": 58, "min": 1},
+	{"id": "pacifist", "title": "Pacifist", "text": "Won %d round, no kill", "plural": "Won %d rounds, no kill", "weight": 55, "min": 1},
+	{"id": "sniper", "title": "Sniper", "text": "%d mine or pineapple kill", "plural": "%d mine or pineapple kills", "weight": 50, "min": 1},
+	{"id": "crushed", "title": "Crushed", "text": "Squashed by a wall %d time", "plural": "Squashed by a wall %d times", "weight": 45, "min": 1},
+	{"id": "plank", "title": "Walk the plank", "text": "Hit by a cannon %d time", "plural": "Hit by a cannon %d times", "weight": 45, "min": 1},
+	{"id": "cockroach", "title": "Cockroach", "text": "%d s alive in sudden death", "weight": 42, "min": 100, "scale": 10},
+	{"id": "darts", "title": "Sharpshooter", "text": "%d dart hits", "weight": 40, "min": 2},
+	{"id": "first_out", "title": "First out", "text": "Died first %d times", "weight": 35, "min": 2},
+	{"id": "bricks", "title": "Demolition", "text": "%d bricks broken", "weight": 30, "min": 10},
+	{"id": "bombs", "title": "Bomb factory", "text": "%d bombs placed", "weight": 28, "min": 10},
+	{"id": "power_ups", "title": "Collector", "text": "%d power-ups taken", "weight": 26, "min": 5},
+	{"id": "pushes", "title": "Bully", "text": "%d bombs pushed", "weight": 24, "min": 3},
+	{"id": "items", "title": "Gadget fan", "text": "%d items used", "weight": 22, "min": 3},
+	{"id": "survivor", "title": "Survivor", "text": "%d s alive in all", "weight": 20, "min": 10, "scale": 10},
+]
+
+
+class Line:
+	extends RefCounted
+	var kills := 0
+	var own_goals := 0
+	var deaths := 0
+	var hammer_kills := 0
+	var item_kills := 0
+	var revenges := 0
+	var wall_deaths := 0
+	var cannon_deaths := 0
+	var first_outs := 0
+	var bombs := 0
+	var bricks := 0
+	var power_ups := 0
+	var pushes := 0
+	var items := 0
+	var dart_hits := 0
+	var round_wins := 0
+	var alive_time := 0.0
+	var sudden_death_time := 0.0
+	var was_last := false
+	var _died_at := -1.0
+
+
+var lines: Dictionary[int, Line] = {}
+## (killer, victim) -> kills.
+var kills_between: Dictionary[Vector2i, int] = {}
+var rounds := 0
+var duration := 0.0
+## victim -> who killed them last (a revenge is killing them back).
+var _last_killer_of: Dictionary[int, int] = {}
+var _round_ids: Array[int] = []
+var _deaths_this_round := 0
+
+
+func line(peer_id: int) -> Line:
+	if not lines.has(peer_id):
+		lines[peer_id] = Line.new()
+	return lines[peer_id]
+
+
+func start_round(ids: Array[int]) -> void:
+	_round_ids = ids.duplicate()
+	_deaths_this_round = 0
+	for peer_id: int in ids:
+		line(peer_id)._died_at = -1.0
+
+
+## killer: 0 when nobody (a wall, a cannon); the victim itself for an own goal.
+func add_death(victim: int, killer: int, cause: Cause, round_time: float, sudden_death_at: float) -> void:
+	var dead := line(victim)
+	if dead._died_at >= 0.0:
+		return
+	dead._died_at = round_time
+	dead.deaths += 1
+	if _deaths_this_round == 0:
+		dead.first_outs += 1
+	_deaths_this_round += 1
+	dead.alive_time += round_time
+	dead.sudden_death_time += maxf(round_time - sudden_death_at, 0.0)
+	if cause == Cause.WALL:
+		dead.wall_deaths += 1
+	elif cause == Cause.CANNON:
+		dead.cannon_deaths += 1
+	if killer == 0:
+		return
+	if killer == victim:
+		dead.own_goals += 1
+		return
+	var hunter := line(killer)
+	hunter.kills += 1
+	if cause == Cause.HAMMER:
+		hunter.hammer_kills += 1
+	elif cause == Cause.MINE or cause == Cause.PINEAPPLE:
+		hunter.item_kills += 1
+	var pair := Vector2i(killer, victim)
+	kills_between[pair] = kills_between.get(pair, 0) + 1
+	if _last_killer_of.get(killer, 0) == victim:
+		hunter.revenges += 1
+		_last_killer_of.erase(killer)
+	_last_killer_of[victim] = killer
+
+
+## scores: after this round's points.
+func end_round(winners: Array[int], round_time: float, sudden_death_at: float, scores: Dictionary[int, int]) -> void:
+	rounds += 1
+	duration += round_time
+	for peer_id: int in _round_ids:
+		var player := line(peer_id)
+		if winners.has(peer_id):
+			player.round_wins += 1
+		if player._died_at < 0.0:
+			player.alive_time += round_time
+			player.sudden_death_time += maxf(round_time - sudden_death_at, 0.0)
+	# Last place: alone at the bottom after a round (for the Remontada award).
+	if _round_ids.size() >= 2:
+		var lowest := 1 << 30
+		var lowest_id := 0
+		var tied := false
+		for peer_id: int in _round_ids:
+			var score: int = scores.get(peer_id, 0)
+			if score < lowest:
+				lowest = score
+				lowest_id = peer_id
+				tied = false
+			elif score == lowest:
+				tied = true
+		if not tied:
+			line(lowest_id).was_last = true
+
+
+## A seat changed peer id (a phone came back): its record follows.
+func rekey(old_id: int, new_id: int) -> void:
+	if lines.has(old_id):
+		lines[new_id] = lines[old_id]
+		lines.erase(old_id)
+	var moved: Dictionary[Vector2i, int] = {}
+	for pair: Vector2i in kills_between:
+		var key := Vector2i(new_id if pair.x == old_id else pair.x, new_id if pair.y == old_id else pair.y)
+		moved[key] = kills_between[pair]
+	kills_between = moved
+	var index := _round_ids.find(old_id)
+	if index >= 0:
+		_round_ids[index] = new_id
+
+
+func value_of(award_id: String, peer_id: int, winner_id: int) -> int:
+	var player := line(peer_id)
+	match award_id:
+		"flawless":
+			return 1 if peer_id == winner_id and rounds >= 2 and player.round_wins == rounds else 0
+		"remontada":
+			return 1 if peer_id == winner_id and player.was_last else 0
+		"hammer":
+			return player.hammer_kills
+		"revenge":
+			return player.revenges
+		"hunter":
+			return player.kills
+		"oops":
+			return player.own_goals
+		"pacifist":
+			return player.round_wins if player.kills == 0 else 0
+		"sniper":
+			return player.item_kills
+		"crushed":
+			return player.wall_deaths
+		"plank":
+			return player.cannon_deaths
+		"cockroach":
+			return floori(player.sudden_death_time * 10.0)
+		"darts":
+			return player.dart_hits
+		"first_out":
+			return player.first_outs
+		"bricks":
+			return player.bricks
+		"bombs":
+			return player.bombs
+		"power_ups":
+			return player.power_ups
+		"pushes":
+			return player.pushes
+		"items":
+			return player.items
+		"survivor":
+			return floori(player.alive_time * 10.0)
+	return 0
+
+
+## Up to MAX_AWARDS awards among `ids`, rare stories first, spread over as many players as possible.
+## Each: {id, title, text, peer_id, medal}.
+func awards(ids: Array[int], winner_id: int, limit: int = MAX_AWARDS) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for award: Dictionary in AWARDS:
+		var best_id := 0
+		var best := 0
+		var tied := false
+		for peer_id: int in ids:
+			var value := value_of(award["id"], peer_id, winner_id)
+			if value > best:
+				best_id = peer_id
+				best = value
+				tied = false
+			elif value == best and value > 0:
+				tied = true
+		if best_id == 0 or tied or best < int(award["min"]):
+			continue
+		var shown: int = best / int(award.get("scale", 1))
+		var text: String = award.get("plural", award["text"]) if shown != 1 else award["text"]
+		found.append({"id": award["id"], "title": award["title"],
+				"text": text % shown if text.contains("%d") else text, "peer_id": best_id,
+				"medal": _medal(int(award["weight"]))})
+	# AWARDS is sorted by weight: first one award for each player, then the rest in order.
+	var picked: Array[Dictionary] = []
+	var has_award: Dictionary[int, bool] = {}
+	for award: Dictionary in found:
+		if picked.size() < limit and not has_award.has(int(award["peer_id"])):
+			picked.append(award)
+			has_award[int(award["peer_id"])] = true
+	for award: Dictionary in found:
+		if picked.size() < limit and not picked.has(award):
+			picked.append(award)
+	picked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return found.find(a) < found.find(b))
+	return picked
+
+
+static func _medal(weight: int) -> Medal:
+	if weight >= GOLD_WEIGHT:
+		return Medal.GOLD
+	return Medal.SILVER if weight >= SILVER_WEIGHT else Medal.BRONZE
+
+
+## The pair with the most kills from one on the other (2 or more), as {killer, victim, count}; else {}.
+func rivalry(ids: Array[int]) -> Dictionary:
+	var best := {}
+	for pair: Vector2i in kills_between:
+		var count := kills_between[pair]
+		if count >= 2 and ids.has(pair.x) and ids.has(pair.y) and count > int(best.get("count", 0)):
+			best = {"killer": pair.x, "victim": pair.y, "count": count}
+	return best
+
+
+## What the results screen shows, sent to every phone with the match end.
+func summary(ids: Array[int], winner_id: int) -> Dictionary:
+	var players := {}
+	for peer_id: int in ids:
+		var player := line(peer_id)
+		players[peer_id] = {
+			"kills": player.kills,
+			"own_goals": player.own_goals,
+			"bombs": player.bombs,
+			"bricks": player.bricks,
+		}
+	return {
+		"rounds": rounds,
+		"duration": duration,
+		"awards": awards(ids, winner_id),
+		"rivalry": rivalry(ids),
+		"players": players,
+	}

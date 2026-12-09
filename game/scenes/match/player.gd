@@ -23,6 +23,7 @@ const STARS_FRAMES := 4
 const STARS_FPS := 10.0
 const STARS_OFFSET := Vector2(0.0, -38.0)
 const BADGE_OFFSET := Vector2(27.0, -20.0)
+const CROWN_OFFSET := Vector2(0.0, -31.0)
 const BADGE_SIZE := 24.0
 const MOUTH_OFFSETS: Array[Vector2] = [Vector2(0.0, 6.0), Vector2(0.0, -4.0), Vector2(-16.0, 4.0),
 		Vector2(16.0, 4.0)]
@@ -65,6 +66,7 @@ var _stars: Sprite2D
 var _blowgun: Sprite2D
 var _hammer: Sprite2D
 var _you_marker: YouMarker
+var _crown: Crown
 
 @onready var _body: Sprite2D = $Body
 @onready var _dead: Sprite2D = $Dead
@@ -136,6 +138,19 @@ func set_confused(on: bool) -> void:
 	if on and not _stars.visible:
 		_stars_time = 0.0
 	_stars.visible = on and alive
+	# The confused stars spin where the crown sits.
+	if _crown != null:
+		_crown.visible = alive and not _stars.visible
+
+
+## The match leader (alone in the lead) wears a small crown.
+func set_crown(on: bool) -> void:
+	if on and _crown == null:
+		_crown = Crown.new()
+		_crown.position = CROWN_OFFSET
+		add_child(_crown)
+	if _crown != null:
+		_crown.visible = on and alive
 
 
 func start_item_action(kind: PowerUp.Kind, direction: Vector2i, duration: float) -> void:
@@ -238,6 +253,8 @@ func die() -> void:
 	stop_item_action()
 	_badge.hide()
 	_stars.hide()
+	if _crown != null:
+		_crown.hide()
 	if is_instance_valid(_you_marker):
 		_you_marker.queue_free()
 	_dead.show()
@@ -422,3 +439,27 @@ static func _make_skate() -> Node2D:
 	board.polygon = PackedVector2Array([Vector2(-26, -4), Vector2(26, -4), Vector2(30, 0), Vector2(26, 4),
 			Vector2(-26, 4), Vector2(-30, 0)])
 	return board
+
+
+class Crown:
+	extends Node2D
+
+	const WIDTH := 24.0
+	const HEIGHT := 15.0
+	const FILL := Color(1.0, 0.82, 0.25)
+	const EDGE := Color(0.35, 0.15, 0.02)
+	const JEWEL := Color(0.85, 0.15, 0.2)
+
+	func _ready() -> void:
+		z_index = 2
+
+	func _draw() -> void:
+		var half := WIDTH / 2.0
+		var points := PackedVector2Array([
+			Vector2(-half, HEIGHT / 2.0), Vector2(-half, -HEIGHT / 2.0), Vector2(-half / 2.0, 0.0),
+			Vector2(0.0, -HEIGHT / 2.0 - 2.0), Vector2(half / 2.0, 0.0), Vector2(half, -HEIGHT / 2.0),
+			Vector2(half, HEIGHT / 2.0)])
+		draw_colored_polygon(points, FILL)
+		points.append(points[0])
+		draw_polyline(points, EDGE, 2.0, true)
+		draw_circle(Vector2(0.0, HEIGHT / 4.0), 2.5, JEWEL)

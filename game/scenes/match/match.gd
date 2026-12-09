@@ -284,6 +284,9 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 
 	var ids := Net.get_player_ids()
 	var spawns := ArenaGrid.spawn_cells()
+	var leader := Scoring.leader(_scores, ids)
+	if Net.is_host():
+		_state.record.start_round(ids)
 	for peer_id: int in ids:
 		var color_index := Net.get_color_index(peer_id)
 		# The host drives its bots and the seats of away players (autopilot).
@@ -297,6 +300,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 			player.show_you_marker(Net.get_color(peer_id))
 		_state.players[peer_id] = player
 		_state.stats[peer_id] = PlayerStats.new()
+		player.set_crown(peer_id == leader)
 		if driven_here:
 			_state.pilots[peer_id] = PilotController.Pilot.new()
 		var brain: BotBrain = null
@@ -318,6 +322,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_hud.set_round(_state.round_number, MapGen.NAMES[_map_kind])
 	_hud.set_local_stats(_state.my_stats())
 	_hud.hide_overlays()
+	_show_match_point(ids)
 	_hud.set_controls_active(true)
 	_state.phase = Phase.COUNTDOWN
 	_show_count(3)
@@ -336,6 +341,7 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 	_go_ms = float(Time.get_ticks_msec())
 	_sim_time = 0.0
 	_sync_round_clock()
+	_hud.show_round_tag("")
 	_hud.show_big_text("GO!", 140, 0.35)
 	Audio.play("countdown_go", 0.0)
 	if _state.players.has(Net.my_id()):
@@ -427,21 +433,26 @@ func _rpc_power_up_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame
 		_state.players[peer_id].set_skate(skate)
 
 
+## killer_id: 0 when nobody (a wall, a cannon), the victim for an own goal; cause: a MatchRecord.Cause.
 @rpc("authority", "call_local", "reliable")
-func _rpc_player_died(peer_id: int) -> void:
+func _rpc_player_died(peer_id: int, killer_id: int, cause: int) -> void:
 	if not _state.players.has(peer_id):
 		return
 	if _state.players[peer_id].alive:
 		Audio.play("player_death", 0.05, _state.pan_at(_state.players[peer_id].position))
 		if peer_id == Net.my_id():
 			Settings.vibrate(Settings.VIBRATION_DEATH_MS)
+		var known_cause := clampi(cause, 0, MatchRecord.Cause.size() - 1) as MatchRecord.Cause
+		_hud.add_kill(killer_id, peer_id, known_cause)
+		if Net.is_host():
+			_state.record.add_death(peer_id, killer_id, known_cause, _state.round_time, _state.sudden_death_at)
 	_state.players[peer_id].die()
 	_state.stats_of(peer_id).confused_left = 0.0
 	_state.item_actions.erase(peer_id)
 	_hud.set_alive(peer_id, false)
 	if peer_id == Net.my_id():
 		_hud.set_controls_active(false)
-	print("[Match] player %d died at %.0f s" % [peer_id, _state.round_time])
+	print("[Match] player %d died at %.0f s killer=%d cause=%d" % [peer_id, _state.round_time, killer_id, cause])
 	# Players hit by the same blast die one by one: judge the round (or a showdown) after all of them.
 	if Net.is_host() and not _round_check_pending:
 		_round_check_pending = true
@@ -677,7 +688,7 @@ func _host_clear_closed_cell(cell: Vector2i, victims: Array[int]) -> void:
 		bomb.drifting = false
 		bomb_system.host_explode([cell] as Array[Vector2i])
 	for victim: int in victims:
-		_rpc_player_died.rpc(victim)
+		_rpc_player_died.rpc(victim, 0, MatchRecord.Cause.WALL)
 
 
 func _host_tick(delta: float) -> void:
@@ -697,12 +708,17 @@ func _host_tick(delta: float) -> void:
 			continue
 		var cell := ArenaGrid.world_to_cell(player.latest_position)
 		if _state.flames.has(cell):
-			_rpc_player_died.rpc(peer_id)
+			var credit: MatchState.FlameCredit = _state.flame_credits.get(cell)
+			if credit != null:
+				_rpc_player_died.rpc(peer_id, credit.owner_id, credit.cause)
+			else:
+				_rpc_player_died.rpc(peer_id, 0, MatchRecord.Cause.BOMB)
 			continue
 		# Where the power-up is drawn: a drifting one is keyed on the cell it heads to.
 		var item_cell := bomb_system.power_up_at(cell)
 		if item_cell != Items.NO_CELL:
 			_state.stats[peer_id].apply(_state.power_ups[item_cell].kind)
+			_state.record.line(peer_id).power_ups += 1
 			_host_send_stats(peer_id, item_cell)
 
 	if _showdown_wait > 0.0:
@@ -811,6 +827,7 @@ func _host_finish_round() -> void:
 	var winners := Scoring.round_winners(_state.alive_ids(), _state.round_player_count)
 	for peer_id: int in winners:
 		_scores[peer_id] = _scores.get(peer_id, 0) + 1
+	_state.record.end_round(winners, _state.round_time, _state.sudden_death_at, _scores)
 	var winner := Scoring.match_winner(_scores, _target_score)
 	var match_over := winner != 0
 	if not match_over and _host_too_few_players():
@@ -874,8 +891,12 @@ func _all_ready() -> bool:
 
 
 func _host_end_match(winner_id: int) -> void:
-	print("[Match] match over winner=%d" % winner_id)
-	Net.end_match(_scores, winner_id)
+	var summary := _state.record.summary(Net.get_player_ids(), winner_id)
+	var awarded := PackedStringArray()
+	for award: Dictionary in summary["awards"]:
+		awarded.append("%s=%d" % [award["id"], award["peer_id"]])
+	print("[Match] match over winner=%d awards=%s" % [winner_id, ",".join(awarded)])
+	Net.end_match(_scores, winner_id, summary)
 
 
 func _update_aim() -> void:
@@ -886,6 +907,18 @@ func _update_aim() -> void:
 		return
 	var cell := ArenaGrid.world_to_cell(me.position)
 	_aim.aim(me.position, Items.pineapple_landing(_arena.grid, cell, Player.direction_of(me.facing)))
+
+
+# Before Go: "MATCH POINT" and the names of the players who can win the match this round.
+func _show_match_point(ids: Array[int]) -> void:
+	var ready := Scoring.match_point_ids(_scores, ids, _target_score)
+	if ready.is_empty():
+		return
+	var names := PackedStringArray()
+	for peer_id: int in ready:
+		names.append(Net.get_player_name(peer_id))
+	_hud.show_round_tag("MATCH POINT\n%s" % " & ".join(names))
+	print("[Match] match point for %s" % [ready])
 
 
 func _show_count(value: int) -> void:
@@ -1040,6 +1073,7 @@ func _on_player_rekeyed(old_id: int, new_id: int) -> void:
 	if _scores.has(old_id):
 		_scores[new_id] = _scores[old_id]
 		_scores.erase(old_id)
+	_state.record.rekey(old_id, new_id)
 	_ready_peers.erase(old_id)
 	if _state.players.has(old_id) and _state.phase != Phase.ROUND_OVER:
 		_remove_round_player(old_id)

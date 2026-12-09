@@ -63,6 +63,7 @@ func host_try_use(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 		action.time_left = action_time(kind)
 		_state.item_actions[peer_id] = action
 	stats.use_item()
+	_state.record.line(peer_id).items += 1
 	print("[Match] item used kind=%d owner=%d" % [kind, peer_id])
 	_match._rpc_item_used.rpc(peer_id, kind, direction, stats.item, stats.item_uses)
 
@@ -109,6 +110,8 @@ func _host_smash(peer_id: int, target: Vector2i) -> void:
 	var smash := Items.hammer_smash(_state.arena.grid, target)
 	var drop := PowerUp.roll(_state.rng) if smash == Items.Smash.BREAK_BRICK else PowerUp.Kind.NONE
 	_match._rpc_hammer_smash.rpc(peer_id, target, smash, drop)
+	if smash == Items.Smash.BREAK_BRICK:
+		_state.record.line(peer_id).bricks += 1
 	if smash == Items.Smash.SHAKE_TREE:
 		_host_shake_tree(target)
 	var bomb: Bomb = _state.bombs.get(target)
@@ -118,7 +121,7 @@ func _host_smash(peer_id: int, target: Vector2i) -> void:
 			bomb.drifting = false
 		_match.bomb_system.host_explode([target] as Array[Vector2i])
 	for victim: int in Items.hammer_victims(target, _state.alive_positions(peer_id)):
-		_match._rpc_player_died.rpc(victim)
+		_match._rpc_player_died.rpc(victim, peer_id, MatchRecord.Cause.HAMMER)
 
 
 func _host_shake_tree(tree: Vector2i) -> void:
@@ -149,6 +152,8 @@ func _fly_dart(dart: Dart, distance: float) -> void:
 	if not hit.is_over():
 		return
 	if Net.is_host():
+		if hit.victim != 0:
+			_state.record.line(dart.owner_id).dart_hits += 1
 		_match._rpc_dart_ended.rpc(dart.id, dart.position, hit.victim)
 	else:
 		_state.darts.erase(dart.id)
@@ -175,7 +180,8 @@ func advance_pineapples(delta: float) -> void:
 					# Nowhere free to land: fizzle (clients already dropped it on their own timer).
 					continue
 			print("[Match] pineapple exploded owner=%d landing=%s" % [pineapple.owner_id, landing])
-			_match.bomb_system.host_explode([landing] as Array[Vector2i], {landing: pineapple.flame_range})
+			_match.bomb_system.host_explode([landing] as Array[Vector2i], {landing: pineapple.flame_range},
+					pineapple.owner_id, MatchRecord.Cause.PINEAPPLE)
 
 
 func _free_neighbour(cell: Vector2i) -> Vector2i:

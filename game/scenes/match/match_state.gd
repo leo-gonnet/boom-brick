@@ -47,6 +47,10 @@ var darts: Dictionary[int, Dart] = {}
 var pineapples: Dictionary[int, Items.Pineapple] = {}
 var pineapple_origins: Dictionary[int, Vector2i] = {}
 var next_bomb_id := 1
+## Host: the whole match's stats (kills, bombs, ...) for the awards; kept across rounds.
+var record := MatchRecord.new()
+## Host: who owns the flame burning on each cell (the closest bomb that reached it).
+var flame_credits: Dictionary[Vector2i, FlameCredit] = {}
 var next_dart_id := 1
 var next_pineapple_id := 1
 
@@ -131,6 +135,7 @@ func clear_round() -> void:
 	bomb_ids.clear()
 	power_ups.clear()
 	flames.clear()
+	flame_credits.clear()
 	tree_timers.clear()
 	mines.clear()
 	mine_markers.clear()
@@ -142,3 +147,10 @@ func clear_round() -> void:
 	round_time = 0.0
 	cannon_shots = 0
 	closed = 0
+
+
+class FlameCredit:
+	extends RefCounted
+	var owner_id := 0
+	var cause := MatchRecord.Cause.BOMB
+	var distance := 0

@@ -44,3 +44,24 @@ func test_tie_at_target_plays_on() -> void:
 	check_eq(Scoring.match_winner(scores, 3), -3, "tie broken")
 	scores = {1: 3, -2: 2}
 	check_eq(Scoring.match_winner(scores, 2), 1, "highest alone above target wins")
+
+
+func test_match_point() -> void:
+	var ids: Array[int] = [1, 2, 3]
+	var scores: Dictionary[int, int] = {1: 2, 2: 1, 3: 0}
+	check_eq(Scoring.match_point_ids(scores, ids, 3), [1] as Array[int], "one win from the target")
+	scores = {1: 2, 2: 2, 3: 0}
+	check_eq(Scoring.match_point_ids(scores, ids, 3), [1, 2] as Array[int], "two at match point")
+	scores = {1: 3, 2: 3, 3: 0}
+	check_eq(Scoring.match_point_ids(scores, ids, 3), [1, 2] as Array[int], "a tie at the target: next win ends it")
+	scores = {1: 1, 2: 0, 3: 0}
+	check(Scoring.match_point_ids(scores, ids, 3).is_empty(), "too far")
+	check(Scoring.match_point_ids({1: 2} as Dictionary[int, int], [1] as Array[int], 3).is_empty(), "alone: never")
+
+
+func test_leader_wears_the_crown() -> void:
+	var ids: Array[int] = [1, -2]
+	check_eq(Scoring.leader({1: 1, -2: 0} as Dictionary[int, int], ids), 1, "alone in the lead")
+	check_eq(Scoring.leader({1: 1, -2: 1} as Dictionary[int, int], ids), 0, "a tie: no crown")
+	check_eq(Scoring.leader({} as Dictionary[int, int], ids), 0, "no points: no crown")
+	check_eq(Scoring.leader({1: 1, -2: 2} as Dictionary[int, int], ids), -2, "a bot can lead")

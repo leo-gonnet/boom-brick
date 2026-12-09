@@ -44,6 +44,7 @@ func host_try_place(peer_id: int, cell: Vector2i) -> void:
 		return
 	_match._rpc_bomb_placed.rpc(_state.next_bomb_id, cell, peer_id, _state.stats[peer_id].flame_range)
 	_state.next_bomb_id += 1
+	_state.record.line(peer_id).bombs += 1
 
 
 func host_try_push(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
@@ -60,9 +61,12 @@ func host_try_push(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 	var end := BombSlide.end_cell(cell, direction, _slide_blocked)
 	if end != cell:
 		_match._rpc_bomb_pushed.rpc(bomb.id, cell, direction, end)
+		_state.record.line(peer_id).pushes += 1
 
 
-func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] = {}) -> void:
+## extra: blasts with no bomb (a pineapple, a cannon shot), owned by `extra_owner` (0: nobody).
+func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] = {}, extra_owner: int = 0,
+		extra_cause: MatchRecord.Cause = MatchRecord.Cause.BOMB) -> void:
 	# Moving bombs stay out of the chain: a flame on their cell (or the one they just
 	# left) burns their fuse out, so they explode on their next cell centre.
 	var ranges: Dictionary[Vector2i, int] = {}
@@ -83,6 +87,7 @@ func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] =
 	for bomb: Bomb in _state.bombs.values():
 		if bomb.is_moving() and (result.has_flame(bomb.cell) or result.has_flame(bomb.previous_cell)):
 			bomb.fuse_left = 0.0
+	_host_credit(result, extra, extra_owner, extra_cause)
 
 	var flames := PackedInt32Array()
 	for cell: Vector2i in result.flames:
@@ -114,10 +119,47 @@ func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] =
 			MatchState.pack_cells(shaken), MatchState.pack_cells(result.destroyed_power_ups), drops)
 
 
+# Each flame belongs to the closest bomb that reached its cell, even one set off by another
+# player's blast. A cell still burning keeps its owner unless the new bomb is closer.
+func _host_credit(result: Explosion.Result, extra: Dictionary[Vector2i, int], extra_owner: int,
+		extra_cause: MatchRecord.Cause) -> void:
+	var owners: Dictionary[Vector2i, MatchState.FlameCredit] = {}
+	for origin: Vector2i in result.exploded_bombs:
+		var credit := MatchState.FlameCredit.new()
+		var bomb: Bomb = _state.bombs.get(origin)
+		if bomb != null and not bomb.is_moving():
+			credit.owner_id = bomb.owner_id
+		elif _state.mines.has(origin):
+			credit.owner_id = _state.mines[origin].owner_id
+			credit.cause = MatchRecord.Cause.MINE
+		elif extra.has(origin):
+			credit.owner_id = extra_owner
+			credit.cause = extra_cause
+		owners[origin] = credit
+	for cell: Vector2i in result.sources:
+		var origin := result.sources[cell]
+		var from: MatchState.FlameCredit = owners.get(origin)
+		if from == null:
+			continue
+		if result.destroyed_bricks.has(cell):
+			if from.owner_id != 0:
+				_state.record.line(from.owner_id).bricks += 1
+			continue
+		var distance := absi(cell.x - origin.x) + absi(cell.y - origin.y)
+		var old: MatchState.FlameCredit = _state.flame_credits.get(cell)
+		if old != null and _state.flames.has(cell) and old.distance < distance:
+			continue
+		var credit := MatchState.FlameCredit.new()
+		credit.owner_id = from.owner_id
+		credit.cause = from.cause
+		credit.distance = distance
+		_state.flame_credits[cell] = credit
+
+
 ## Pirate map: a cannon shot burns like a bomb in the wall with the whole row as range.
 func host_fire_cannon(cell: Vector2i) -> void:
 	var extra: Dictionary[Vector2i, int] = {cell: Cannons.RANGE}
-	host_explode([cell] as Array[Vector2i], extra)
+	host_explode([cell] as Array[Vector2i], extra, 0, MatchRecord.Cause.CANNON)
 	print("[Match] cannon fired cell=%s" % cell)
 
 

@@ -38,3 +38,37 @@ static func match_winner(scores: Dictionary[int, int], target: int) -> int:
 		elif scores[peer_id] == best:
 			tied = true
 	return best_id if best >= target and not tied else 0
+
+
+## Players one round win away from the match: one more point puts them at the target, alone in the lead.
+static func match_point_ids(scores: Dictionary[int, int], ids: Array[int], target: int) -> Array[int]:
+	var result: Array[int] = []
+	if ids.size() < 2:
+		return result
+	for peer_id: int in ids:
+		var after: int = scores.get(peer_id, 0) + 1
+		if after < target:
+			continue
+		var ahead := true
+		for other: int in ids:
+			if other != peer_id and scores.get(other, 0) >= after:
+				ahead = false
+		if ahead:
+			result.append(peer_id)
+	return result
+
+
+## The player alone in the lead with at least one point (wears the crown), or 0.
+static func leader(scores: Dictionary[int, int], ids: Array[int]) -> int:
+	var best_id := 0
+	var best := 0
+	var tied := false
+	for peer_id: int in ids:
+		var score: int = scores.get(peer_id, 0)
+		if score > best:
+			best_id = peer_id
+			best = score
+			tied = false
+		elif score == best and best > 0:
+			tied = true
+	return 0 if tied else best_id

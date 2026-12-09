@@ -35,6 +35,9 @@ class Result:
 	var destroyed_bricks: Array[Vector2i] = []
 	var hit_trees: Array[Vector2i] = []
 	var destroyed_power_ups: Array[Vector2i] = []
+	## With flames only: for each burning cell and destroyed brick, the cell of the closest bomb
+	## whose own flame reached it (kill and brick credit). On a tie, the bomb that went off first.
+	var sources: Dictionary[Vector2i, Vector2i] = {}
 
 	func has_flame(cell: Vector2i) -> bool:
 		return links.has(cell)
@@ -51,6 +54,7 @@ static func compute(
 	var links := result.links
 	var exploded: Dictionary[Vector2i, bool] = {}
 	var blocks_hit: Dictionary[Vector2i, bool] = {}
+	var reached: Dictionary[Vector2i, int] = {}
 
 	# The chain goes in waves, so that the result does not depend on the order of the
 	# bombs: an arm stops at a bomb that has not gone off yet (it joins the next wave)
@@ -67,6 +71,8 @@ static func compute(
 			result.exploded_bombs.append(origin)
 			if not links.has(origin):
 				links[origin] = 0
+			if with_flames:
+				_credit(result.sources, reached, origin, origin, 0)
 			var reach: int = bombs[origin]
 			# Only a Pirate cannon blasts from inside the outer wall: its shot flies over rocks.
 			var over_rocks := grid.get_cell(origin) == ArenaGrid.Cell.WALL
@@ -78,6 +84,8 @@ static func compute(
 					# The rock stays; the flame burns on behind it (the arena draws the rock on top).
 					var flown_over := over_rocks and kind == ArenaGrid.Cell.ROCK
 					if not flown_over and not ArenaGrid.lets_flame_through(kind):
+						if with_flames and kind == ArenaGrid.Cell.BRICK:
+							_credit(result.sources, reached, cell, origin, step)
 						if not blocks_hit.has(cell):
 							blocks_hit[cell] = true
 							if kind == ArenaGrid.Cell.BRICK:
@@ -87,6 +95,8 @@ static func compute(
 						break
 					_add_link(links, previous, direction)
 					_add_link(links, cell, -direction)
+					if with_flames:
+						_credit(result.sources, reached, cell, origin, step)
 					previous = cell
 					if bombs.has(cell) and not exploded.has(cell):
 						if not queued.has(cell):
@@ -106,6 +116,13 @@ static func compute(
 		if links.has(cell) and not result.destroyed_power_ups.has(cell):
 			result.destroyed_power_ups.append(cell)
 	return result
+
+
+static func _credit(sources: Dictionary[Vector2i, Vector2i], reached: Dictionary[Vector2i, int],
+		cell: Vector2i, origin: Vector2i, distance: int) -> void:
+	if not reached.has(cell) or distance < reached[cell]:
+		reached[cell] = distance
+		sources[cell] = origin
 
 
 static func link_bit(direction: Vector2i) -> int:

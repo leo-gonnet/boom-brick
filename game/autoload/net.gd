@@ -461,7 +461,8 @@ func start_match() -> void:
 	_rpc_start_match.rpc()
 
 
-func end_match(scores: Dictionary, winner_id: int) -> void:
+## record: the match stats for the results screen (MatchRecord.summary).
+func end_match(scores: Dictionary, winner_id: int, record: Dictionary = {}) -> void:
 	if not is_host() or not match_running:
 		push_warning("Net.end_match: only the host can end a running match.")
 		return
@@ -480,6 +481,7 @@ func end_match(scores: Dictionary, winner_id: int) -> void:
 		"winner_id": winner_id,
 		"winner_name": get_player_name(winner_id),
 		"rows": rows,
+		"record": record,
 	}
 	_rpc_end_match.rpc(results)
 
