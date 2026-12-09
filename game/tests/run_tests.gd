@@ -4,7 +4,6 @@ const TestCase := preload("res://tests/test_case.gd")
 const SUITE_DIR := "res://tests/"
 
 
-## Records engine errors (runtime script errors, push_error) so a test that hits one fails.
 class ErrorCatcher extends Logger:
 	var errors: Array[String] = []
 

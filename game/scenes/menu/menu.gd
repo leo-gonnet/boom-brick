@@ -4,7 +4,6 @@ signal navigate_requested(scene_path: String)
 
 const LOGO_PATH := "res://assets/sprites/logo.png"
 
-## Coming back from the Join screen reopens the Host / Join choice.
 static var _multiplayer_open: bool = false
 
 @onready var _logo: TextureRect = %Logo
@@ -39,7 +38,6 @@ func _ready() -> void:
 	_back_button.pressed.connect(_show_multiplayer.bind(false))
 	_settings_button.pressed.connect(_on_settings_pressed)
 	_quit_button.pressed.connect(get_tree().quit)
-	# Phones leave with their back button.
 	_quit_button.visible = not OS.has_feature("mobile")
 	resized.connect(_place_corner_buttons)
 	_place_corner_buttons.call_deferred()
@@ -47,7 +45,6 @@ func _ready() -> void:
 	_show_multiplayer(_multiplayer_open)
 
 
-## Android back and Esc: close the Host / Join choice first. Returns false when there is nothing to close.
 func go_back() -> bool:
 	if not _multiplayer_open:
 		return false

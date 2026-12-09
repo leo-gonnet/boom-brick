@@ -34,7 +34,6 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BotBrain.Bom
 			_add_window(danger, cell, maxf(closing[cell], 0.0), INF)
 	if bombs.is_empty():
 		return danger
-	# The arena is copied only when a blast breaks a brick.
 	var field := grid
 	var routes: Dictionary[Vector2i, Route] = {}
 	var blow_at: Dictionary[Vector2i, float] = {}
@@ -45,7 +44,6 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BotBrain.Bom
 		var bomb := bombs[key]
 		var arrival := maxf(bomb.drift_left, 0.0)
 		var at := key
-		# Only a bomb on water travels.
 		if grid.flow(key) != Vector2i.ZERO:
 			var route := Route.new()
 			route.cells.append(key)
@@ -61,7 +59,6 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BotBrain.Bom
 			routes[key] = route
 			at = route.cells.back()
 		blow_at[key] = maxf(arrival, maxf(bomb.time_left, 0.0))
-		# A block landing on a bomb sets it off.
 		if not closing.is_empty():
 			blow_at[key] = minf(blow_at[key], maxf(closing.get(at, INF), 0.0))
 	while not blow_at.is_empty():
@@ -76,7 +73,7 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BotBrain.Bom
 		var keys: Dictionary[Vector2i, Vector2i] = {}
 		for key: Vector2i in blow_at:
 			if key != first and not bombs[key].chains:
-				continue  # Not seen as set off early: it blows at its own time.
+				continue
 			var at := _route_cell(routes, key, start)
 			if key == first or not ranges.has(at):
 				ranges[at] = bombs[key].flame_range
@@ -111,7 +108,6 @@ static func _route_cell(routes: Dictionary[Vector2i, Route], key: Vector2i, time
 	return route.cells.back()
 
 
-# A cell can burn more than once: windows (start, end) are kept apart unless they overlap.
 static func _add_window(danger: Dictionary[Vector2i, PackedVector2Array], cell: Vector2i,
 		start: float, end: float) -> void:
 	if not danger.has(cell):

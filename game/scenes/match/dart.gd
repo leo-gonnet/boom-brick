@@ -1,6 +1,5 @@
 class_name Dart
 extends Sprite2D
-## A blowgun dart in flight. The host decides where it stops and whom it hits.
 
 const TEXTURE := preload("res://assets/sprites/dart.png")
 const STICK_TIME := 0.2
@@ -24,7 +23,6 @@ func setup(dart_id: int, shooter_id: int, from: Vector2, dart_direction: Vector2
 	reset_physics_interpolation()
 
 
-## Stops the dart at `end`: it quivers a moment where it struck, then fades.
 func land(end: Vector2) -> void:
 	if not flying:
 		return

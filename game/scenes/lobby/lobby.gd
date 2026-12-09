@@ -6,12 +6,10 @@ const LEVEL_COLORS := {
 	BotBrain.Level.NORMAL: Color(0.95, 0.8, 0.3),
 	BotBrain.Level.HARD: Color(0.95, 0.4, 0.35),
 }
-## Map buttons: smaller than the theme's buttons, so several fit on a line.
 const MAP_FONT_SIZE := 24
 const MAP_SIDE_MARGIN := 14.0
 const MAP_TRIM := 4.0
 const MAP_OFF_FONT := Color(0.75, 0.8, 0.74, 0.7)
-## The panel turns like a card: it narrows to nothing, swaps sides, then widens again.
 const FLIP_HALF_TIME := 0.14
 const FLIP_SHADE := Color(0.7, 0.7, 0.7)
 
@@ -37,7 +35,6 @@ var _focus_hidden := true
 @onready var _points_button: Button = %PointsButton
 @onready var _map_list: HFlowContainer = %MapList
 
-## MapGen.Kind -> its lobby button.
 var _map_buttons: Dictionary[int, Button] = {}
 var _showing_back := false
 var _flip_tween: Tween
@@ -142,7 +139,6 @@ func _show_side(back: bool) -> void:
 	_flip_button.text = "‹ Players" if back else "Match settings"
 
 
-## One button per map, in MapGen order: the list wraps, so new maps need no layout change.
 func _build_map_buttons() -> void:
 	for kind: int in MapGen.Kind.values():
 		var button := Button.new()
@@ -153,7 +149,6 @@ func _build_map_buttons() -> void:
 		_map_buttons[kind] = button
 
 
-## Host: tappable. Clients: the same look, read-only.
 func _refresh_match_settings() -> void:
 	var editable := Net.can_change_match_settings()
 	_points_button.text = str(Net.target_score)
@@ -265,7 +260,6 @@ func _make_clickable(row: PanelContainer, slot: int) -> void:
 func _cycle_slot(slot: int) -> void:
 	var focused := get_viewport().gui_get_focus_owner()
 	_focus_slot = slot if focused != null else -1
-	# Keep the focus ring only if it was showing (keyboard or gamepad use).
 	_focus_hidden = focused == null or not focused.has_focus(true)
 	Net.cycle_bot_slot(slot)
 	Audio.play("ui_slot", 0.0)

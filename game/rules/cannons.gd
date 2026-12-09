@@ -1,13 +1,9 @@
 class_name Cannons
 extends RefCounted
-## Pirate map: two cannons in the side walls fire in turn along their row. A shot burns like a
-## bomb's flame with the whole row as range: it passes behind rocks (they stay) and stops at the
-## first brick (and breaks it) or chest.
 
 ## Wall cell of each cannon, in firing order: left (fires right), then right (fires left).
 const CELLS: Array[Vector2i] = [Vector2i(0, 3), Vector2i(ArenaGrid.WIDTH - 1, 7)]
 const RANGE := ArenaGrid.WIDTH - 2
-## Cells in front of each cannon that never get a rock or chest (see MapGen.pirate_open_cells).
 const CLEAR_CELLS := 2
 
 
@@ -30,7 +26,6 @@ static func fire_time(shot: int) -> float:
 	return Tuning.CANNON_FIRST + shot * Tuning.CANNON_INTERVAL
 
 
-## Shots fired by round time `time`.
 static func fired_by(time: float) -> int:
 	if time < fire_time(0):
 		return 0

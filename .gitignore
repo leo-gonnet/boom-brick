@@ -21,3 +21,6 @@ export_credentials.cfg
 
 # Version stamp written by tools/build.sh during an export
 game/version.txt
+
+# Python caches
+__pycache__/

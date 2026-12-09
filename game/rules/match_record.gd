@@ -1,20 +1,13 @@
 class_name MatchRecord
 extends RefCounted
-## Host: what each player did during a match. Feeds the awards and the stats on the results screen.
 
-## What killed a player. A flame belongs to the closest bomb (mine, pineapple) that reached the cell.
 enum Cause { BOMB, MINE, PINEAPPLE, HAMMER, CANNON, WALL }
-## Medal colour on the results screen: rarer stories get a better medal.
 enum Medal { GOLD, SILVER, BRONZE }
 
 const MAX_AWARDS := 4
 const MAX_AWARDS_PER_PLAYER := 2
 const GOLD_WEIGHT := 70
 const SILVER_WEIGHT := 40
-## An award goes to one player only: a tie for the best value gives no award.
-## weight: higher shows first (rare stories first); GOLD_WEIGHT and up: gold medal, SILVER_WEIGHT: silver.
-## min: the value needed to win it.
-## Times count in tenths of a second (scale 10), so a near tie still has a winner; the text shows seconds.
 const AWARDS: Array[Dictionary] = [
 	{"id": "flawless", "title": "Flawless", "text": "Won every round", "weight": 100, "min": 1},
 	{"id": "remontada", "title": "Remontada", "text": "Won from last place", "weight": 95, "min": 1},
@@ -67,7 +60,6 @@ var lines: Dictionary[int, Line] = {}
 var kills_between: Dictionary[Vector2i, int] = {}
 var rounds := 0
 var duration := 0.0
-## victim -> who killed them last (a revenge is killing them back).
 var _last_killer_of: Dictionary[int, int] = {}
 var _round_ids: Array[int] = []
 ## Round time of this round's first death (-1: none yet): a blast can kill several at once.
@@ -122,7 +114,6 @@ func add_death(victim: int, killer: int, cause: Cause, round_time: float, sudden
 	_last_killer_of[victim] = killer
 
 
-## scores: after this round's points.
 func end_round(winners: Array[int], round_time: float, sudden_death_at: float, scores: Dictionary[int, int]) -> void:
 	rounds += 1
 	duration += round_time
@@ -133,7 +124,6 @@ func end_round(winners: Array[int], round_time: float, sudden_death_at: float, s
 		if player._died_at < 0.0:
 			player.alive_time += round_time
 			player.sudden_death_time += maxf(round_time - sudden_death_at, 0.0)
-	# Last place: alone at the bottom after a round (for the Remontada award).
 	if _round_ids.size() >= 2:
 		var lowest := 1 << 30
 		var lowest_id := 0
@@ -150,7 +140,6 @@ func end_round(winners: Array[int], round_time: float, sudden_death_at: float, s
 			line(lowest_id).was_last = true
 
 
-## A seat changed peer id (a phone came back): its record follows.
 func rekey(old_id: int, new_id: int) -> void:
 	if lines.has(old_id):
 		lines[new_id] = lines[old_id]
@@ -214,9 +203,6 @@ func value_of(award_id: String, peer_id: int, winner_id: int) -> int:
 	return 0
 
 
-## Up to MAX_AWARDS awards among `ids`, rare stories first, spread over as many players as possible.
-## A player gets at most MAX_AWARDS_PER_PLAYER.
-## Each: {id, title, text, peer_id, medal}.
 func awards(ids: Array[int], winner_id: int, limit: int = MAX_AWARDS) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for award: Dictionary in AWARDS:
@@ -261,7 +247,6 @@ static func _medal(weight: int) -> Medal:
 	return Medal.SILVER if weight >= SILVER_WEIGHT else Medal.BRONZE
 
 
-## The pair with the most kills from one on the other (2 or more), as {killer, victim, count}; else {}.
 func rivalry(ids: Array[int]) -> Dictionary:
 	var best := {}
 	for pair: Vector2i in kills_between:
@@ -271,7 +256,6 @@ func rivalry(ids: Array[int]) -> Dictionary:
 	return best
 
 
-## What the results screen shows, sent to every phone with the match end.
 func summary(ids: Array[int], winner_id: int) -> Dictionary:
 	var players := {}
 	for peer_id: int in ids:

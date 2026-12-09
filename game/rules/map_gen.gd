@@ -5,7 +5,6 @@ enum Kind { JUNGLE, RIVER, CHRISTMAS, PIRATE, ZOO }
 
 const NAMES: Array[String] = ["Jungle", "River", "Christmas", "Pirate", "Zoo"]
 const RIVER_RECT := Rect2i(4, 3, 5, 5)
-## Pirate: the sea row splits the arena into two ships; the bridge columns cross it.
 const SEA_ROW := ArenaGrid.HEIGHT / 2
 const BRIDGE_COLUMNS: Array[int] = [3, 6, 9]
 const SPAWN_ZONE := 2
@@ -52,8 +51,6 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 	return grid
 
 
-## A random map among `allowed` (the lobby's maps; empty: every map), never `previous` again unless it
-## is the only one allowed.
 static func pick_kind(rng: RandomNumberGenerator, previous: int, allowed: Array[int] = []) -> Kind:
 	var pool: Array[int] = allowed if not allowed.is_empty() else all_kinds()
 	var kinds: Array[Kind] = []
@@ -71,7 +68,6 @@ static func all_kinds() -> Array[int]:
 	return result
 
 
-## Lobby: the maps after a tap on `kind` (on to off, or off to on). The last map on stays on.
 static func toggle_kind(allowed: Array[int], kind: int) -> Array[int]:
 	var result: Array[int] = allowed.duplicate()
 	if not Kind.values().has(kind):
@@ -137,7 +133,6 @@ static func fits(grid: ArenaGrid) -> bool:
 	return true
 
 
-## Interior rows (x) and columns (y) with no rock, tree or other solid cell.
 static func open_lanes(grid: ArenaGrid) -> Vector2i:
 	var rows := 0
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
@@ -190,8 +185,6 @@ static func _add_river(grid: ArenaGrid) -> void:
 		grid.set_flow(cells[index], cells[(index + 1) % cells.size()] - cells[index])
 
 
-## Christmas: a mirrored pair of square ponds, a free cell from the walls, the spawn zones and
-## each other, so players can always walk around them.
 static func _add_ponds(grid: ArenaGrid, rng: RandomNumberGenerator) -> void:
 	var spots := pond_spots()
 	if spots.is_empty():
@@ -203,7 +196,6 @@ static func _add_ponds(grid: ArenaGrid, rng: RandomNumberGenerator) -> void:
 				grid.set_ice(Vector2i(x, y), true)
 
 
-## Every pond the Christmas map may use (its twin is mirror_rect).
 static func pond_spots() -> Array[Rect2i]:
 	var size := Tuning.POND_SIZE
 	var banned := {}
@@ -233,7 +225,6 @@ static func mirror_cell(cell: Vector2i) -> Vector2i:
 	return Vector2i(ArenaGrid.WIDTH - 1 - cell.x, ArenaGrid.HEIGHT - 1 - cell.y)
 
 
-## min_lanes: rows and columns that must stay open (see open_lanes); kept_open: cells never used.
 static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: ArenaGrid.Cell, count: int,
 		mirror: bool, min_lanes: int, kept_open: Array[Vector2i]) -> void:
 	var banned := {}

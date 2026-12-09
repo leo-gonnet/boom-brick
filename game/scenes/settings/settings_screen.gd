@@ -21,7 +21,6 @@ func _ready() -> void:
 	_touch_button.toggled.connect(_on_touch_toggled)
 	_vibration_button.button_pressed = Settings.vibration
 	_vibration_button.toggled.connect(_on_vibration_toggled)
-	# Only phones vibrate.
 	_vibration_row.visible = OS.has_feature("mobile")
 	_back_button.pressed.connect(_go_back)
 	resized.connect(ScreenSafe.place_in_corner.bind(_back_button, false, false))
@@ -48,7 +47,6 @@ func _on_touch_toggled(enabled: bool) -> void:
 
 func _on_vibration_toggled(enabled: bool) -> void:
 	Settings.set_vibration(enabled)
-	# A short buzz confirms it is on.
 	Settings.vibrate(Settings.VIBRATION_WIN_MS)
 	_show_values()
 

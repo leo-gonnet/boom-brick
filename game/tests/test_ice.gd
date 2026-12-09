@@ -19,7 +19,6 @@ func _init() -> void:
 	_grid.set_cell(Vector2i(8, 5), ArenaGrid.Cell.ROCK)
 
 
-## Slides from `start` until the slide ends; returns the end position.
 func _slide(start: Vector2, direction: Vector2i, solid: Callable) -> Vector2:
 	var pos := start
 	var distance := Ice.SPEED_PIXELS * STEP

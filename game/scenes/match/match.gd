@@ -41,29 +41,23 @@ var _sim_time := 0.0
 var _pace := 1.0
 
 var _ready_peers: Dictionary[int, bool] = {}
-## Host: a round break waits for phones joining the match until then (see READY_TIMEOUT).
 var _ready_deadline := 0
-## Anyone may hold the round break (scoreboard) with Hold; anyone ends it with Next round.
 var _hold := false
 var _holder := 0
 var _match_over := false
-## Host: Time.get_ticks_msec() when the round break ends on its own.
 var _break_ends_ms := 0
-## Time.get_ticks_msec() when the match froze (single player pause, or the host away); 0 = running.
 var _frozen_since := 0
 var _end_timer := 0.0
 ## Host: a death asked for a round end check; it runs once all deaths of the frame are applied.
 var _round_check_pending := false
 var _started_with_several := false
 var _hurried := false
-## Showdown: no human alive, the bots fight it out in sudden death at Tuning.SHOWDOWN_SPEED.
 var _showdown := false
 var _showdown_at := 0.0
 ## Wall clock (ms) when the showdown started, aligned to the host's; `_showdown_real` counts the
 ## same real seconds in physics steps for --sim-clock.
 var _showdown_ms := 0.0
 var _showdown_real := 0.0
-## Host only: seconds left before the showdown starts (-1 = not waiting), so players see the last death.
 var _showdown_wait := -1.0
 var _base_time_scale := Engine.time_scale
 var _last_tick := 0
@@ -89,7 +83,6 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	# Pausing stops the world; the HUD (pause dialog, notices) and this node's input keep running.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_view.process_mode = Node.PROCESS_MODE_PAUSABLE
 	resized.connect(_layout)
@@ -129,7 +122,6 @@ func _ready() -> void:
 		_pace = Tuning.FAST_ROUNDS_PACE
 	print("[Match] ready with %d players" % Net.players.size())
 	if Net.is_host():
-		# One seed drives the maps, drops and host bots: --seed=N replays a single player match exactly.
 		_state.rng.seed = int(DevFlags.get_value("seed", str(randi())))
 		print("[Match] seed=%d (single player: add --seed=%d to the same flags to replay)" % [_state.rng.seed, _state.rng.seed])
 		_target_score = maxi(1, int(DevFlags.get_value("target-score", str(Net.target_score))))
@@ -213,14 +205,12 @@ func _rpc_client_ready() -> void:
 		return
 	_ready_peers[sender] = true
 	_host_check_ready()
-	# A phone back during the round break sees the break (scores, Hold), not an empty screen.
 	if _state.phase == Phase.ROUND_OVER and _state.round_number > 0 and not _match_over:
 		var left_ms := maxi(_break_ends_ms - Time.get_ticks_msec(), 0)
 		_rpc_round_break.rpc_id(sender, _state.round_number, _scores.duplicate(), _target_score, _hold, _holder,
 				left_ms / 1000.0 * Engine.time_scale)
 
 
-## Host -> a phone that joined the match during the round break.
 @rpc("authority", "call_remote", "reliable")
 func _rpc_round_break(round_number: int, scores: Dictionary, target_score: int, holding: bool, holder: int,
 		seconds_left: float) -> void:
@@ -255,7 +245,6 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 			or closing[3] < 0 or closing[3] > 1:
 		push_error("[Match] invalid sudden death layout")
 		return
-	# Start corners: one per color slot, drawn by the host each round.
 	if not Seats.valid_corners(corners, Net.MAX_PLAYERS):
 		push_error("[Match] invalid start corners")
 		return
@@ -301,7 +290,6 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 		_state.record.start_round(ids)
 	for peer_id: int in ids:
 		var color_index := Net.get_color_index(peer_id)
-		# The host drives its bots and the seats of away players (autopilot).
 		var host_driven := Net.is_bot(peer_id) or Net.is_away(peer_id)
 		var driven_here := peer_id == Net.my_id() or (Net.is_host() and host_driven)
 		var player := PLAYER_SCENE.instantiate() as Player
@@ -361,7 +349,6 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 	if Net.is_host():
 		_host_give_dev_item()
 		_host_check_round_end()
-	# Tests: --fake-pause=AT:SECONDS pauses the app AT seconds (game time) after round 1's Go.
 	var fake_pause := DevFlags.get_value("fake-pause")
 	if _state.round_number == 1 and not fake_pause.is_empty():
 		get_tree().create_timer(float(fake_pause.get_slice(":", 0))).timeout.connect(
@@ -590,7 +577,6 @@ func _host_check_ready() -> void:
 
 func _host_start_first_round() -> void:
 	if _state.phase == Phase.WAITING and _state.round_number == 0 and is_inside_tree() and not _match_over:
-		# Everyone else left before round 1: the match ends rather than a round for one.
 		if _host_too_few_players():
 			_match_over = true
 			_host_end_match(_host_last_player())
@@ -629,7 +615,6 @@ func _host_go() -> void:
 # Wall clock, aligned to the host's: lost frames (a stall, the app paused) do not shift the closing.
 func _sync_round_clock() -> void:
 	if _showdown:
-		# The game speeds up step by step: the clock follows the same curve on every phone.
 		var elapsed := _showdown_elapsed()
 		Engine.time_scale = _base_time_scale * SuddenDeath.showdown_speed(elapsed)
 		if not _sim_clock:
@@ -663,7 +648,6 @@ func _advance_sudden_death() -> void:
 	_closing.advance(_state.round_time)
 
 
-# Pirate map: every phone runs the warning and recoil from the round clock; the host fires.
 func _advance_cannons() -> void:
 	var fired := Cannons.fired_by(_state.round_time)
 	while _state.cannon_shots < fired:
@@ -675,19 +659,16 @@ func _advance_cannons() -> void:
 		_cannons.advance(_state.round_time)
 
 
-# Zoo map: the host announces each keeper visit a warning ahead, then lands its bananas or fires
-# its darts on the round clock; every phone shows the keeper from the same clock.
 func _advance_keeper() -> void:
 	if Net.is_host() and _state.phase == Phase.PLAYING:
 		var planned := Keeper.planned_by(_state.round_time)
 		while _state.keeper_planned < planned:
 			var visit := _state.keeper_planned
 			_state.keeper_planned += 1
-			# The clock jumped past this whole warning (a stall, the app paused): skip the visit.
 			if _state.round_time - Keeper.plan_time(visit) <= Tuning.KEEPER_WARNING:
 				_host_plan_keeper_visit(visit)
 		_host_keeper_act()
-	if _state.phase == Phase.PLAYING:  # no throw or dart the host will not make
+	if _state.phase == Phase.PLAYING:
 		_zoo.advance(_state.round_time)
 
 
@@ -717,13 +698,11 @@ func _host_keeper_act() -> void:
 	_state.keeper_fed = true
 	var drops := PackedInt32Array()
 	for cell: Vector2i in _state.keeper_cells:
-		# A bomb, a power-up or a closing wall got there first: that banana is lost.
 		if Keeper.can_land(_arena.grid, cell, _state.bombs, _state.power_ups):
 			drops.append_array([cell.x, cell.y, PowerUp.roll(_state.rng, 1.0)])
 	_rpc_keeper_fed.rpc(_state.round_number, drops)
 
 
-## Host -> all: the keeper's next visit, a warning before it acts. cells: where bananas land (feeding).
 @rpc("authority", "call_local", "reliable")
 func _rpc_keeper_visit(round_number: int, visit: int, mood: int, post: Vector2i, cells: PackedInt32Array) -> void:
 	if round_number != _state.round_number or not _state.has_keeper or mood < 0 or mood >= Keeper.Mood.size() \
@@ -740,7 +719,6 @@ func _rpc_keeper_visit(round_number: int, visit: int, mood: int, post: Vector2i,
 		print("[Match] keeper visit %d mood=%d post=%s" % [visit, mood, post])
 
 
-## Host -> all: the keeper's bananas land as power-ups (x, y, kind per banana).
 @rpc("authority", "call_local", "reliable")
 func _rpc_keeper_fed(round_number: int, drops: PackedInt32Array) -> void:
 	if round_number != _state.round_number:
@@ -854,7 +832,6 @@ func _host_give_dev_item() -> void:
 func _host_check_round_end() -> void:
 	if _state.phase != Phase.PLAYING:
 		return
-	# Away seats play on autopilot: like bots, they do not keep a round going.
 	var ids: Array[int] = []
 	ids.assign(_state.players.keys())
 	var humans := Seats.active_humans(Net.players, ids)
@@ -874,9 +851,6 @@ func _host_check_round_end() -> void:
 		_rpc_showdown.rpc(_state.round_number, showdown, _state.round_time, Time.get_ticks_msec())
 
 
-## Host -> all: the showdown starts (no human alive, 2+ players left) or stops (an away player
-## is back in control) at `round_time`, which is `host_ms` on the host's clock.
-## Host -> all: the round is decided; it ends after END_DELAY. Nothing fires meanwhile (cannons, keeper).
 @rpc("authority", "call_local", "reliable")
 func _rpc_round_ending(round_number: int) -> void:
 	if round_number == _state.round_number and _state.phase == Phase.PLAYING:
@@ -890,7 +864,6 @@ func _rpc_showdown(round_number: int, on: bool, round_time: float, host_ms: int)
 		return
 	var now := float(Time.get_ticks_msec())
 	var host: Player = _state.players.get(Net.HOST_ID)
-	# When the switch happened on this phone's clock (received a bit late at most).
 	var switch_ms := float(host_ms) if Net.is_host() else now
 	if not Net.is_host() and host != null and host.clock_offset() != INF:
 		switch_ms = minf(now, host_ms + host.clock_offset())
@@ -906,7 +879,6 @@ func _rpc_showdown(round_number: int, on: bool, round_time: float, host_ms: int)
 		Audio.play("hurry_up", 0.0)
 		Audio.set_music_speed(HURRY_MUSIC_SPEED)
 	else:
-		# Back to normal speed: the round clock goes on from the same time.
 		_go_ms = switch_ms - round_time * 1000.0 / _base_time_scale
 		_host_go_ms = host_ms - round_time * 1000.0 / _base_time_scale
 	_showdown = on
@@ -915,7 +887,6 @@ func _rpc_showdown(round_number: int, on: bool, round_time: float, host_ms: int)
 	print("[Match] showdown %s at %.0f s" % ["on" if on else "off", round_time])
 
 
-# Real seconds since the showdown started.
 func _showdown_elapsed() -> float:
 	if _sim_clock:
 		return _showdown_real
@@ -938,7 +909,6 @@ func _host_finish_round() -> void:
 	if not match_over and _host_too_few_players():
 		match_over = true
 		winner = _host_last_player()
-	# Tests only: --max-rounds=N ends the match after round N; the leader wins, a tie is a draw.
 	var max_rounds := int(DevFlags.get_value("max-rounds", "0"))
 	if not match_over and max_rounds > 0 and _state.round_number >= max_rounds:
 		match_over = true
@@ -951,7 +921,6 @@ func _host_finish_round() -> void:
 	if match_over:
 		_after((Tuning.BANNER_TIME + 1.0) * _pace, _host_end_match.bind(winner))
 	else:
-		# The round break: phones waiting to join the match come in now and play the next round.
 		Net.admit_now = true
 		Net.admit_held()
 		_break_ends_ms = Time.get_ticks_msec() + int((Tuning.BANNER_TIME + Tuning.SCOREBOARD_TIME) * _pace * 1000.0
@@ -962,7 +931,6 @@ func _host_finish_round() -> void:
 func _host_next_round() -> void:
 	if _hold or _state.phase != Phase.ROUND_OVER or _match_over:
 		return
-	# Everyone else left during the round break: the match ends rather than a round for one.
 	if _host_too_few_players():
 		_match_over = true
 		_host_end_match(_host_last_player())
@@ -976,7 +944,6 @@ func _host_next_round() -> void:
 	_host_start_round()
 
 
-# A match that started with several players ends when fewer than 2 are left.
 func _host_too_few_players() -> bool:
 	return _started_with_several and Net.players.size() < 2
 
@@ -985,7 +952,6 @@ func _host_last_player() -> int:
 	return Net.get_player_ids()[0] if Net.players.size() == 1 else 0
 
 
-# Every phone that plays the next round has its match screen loaded.
 func _all_ready() -> bool:
 	if Net.has_pending_joins():
 		return false
@@ -1014,7 +980,6 @@ func _update_aim() -> void:
 	_aim.aim(me.position, Items.pineapple_landing(_arena.grid, cell, Player.direction_of(me.facing)))
 
 
-# Before Go: "MATCH POINT" and the names of the players who can win the match this round.
 func _show_match_point(ids: Array[int]) -> void:
 	var ready := Scoring.match_point_ids(_scores, ids, _target_score)
 	if ready.is_empty():
@@ -1035,7 +1000,6 @@ func _show_count(value: int) -> void:
 func _show_scoreboard() -> void:
 	_hud.show_scoreboard(Net.get_player_ids(), _scores, not Net.solo, _hold, Net.get_player_name(_holder),
 			Tuning.SCOREBOARD_TIME * _pace)
-	# Tests: --hold-break=SECONDS presses Hold at the first round break, then Next round SECONDS later.
 	var hold_break := float(DevFlags.get_value("hold-break", "0"))
 	if hold_break > 0.0 and _state.round_number == 1 and not _hold:
 		_on_hold_pressed()
@@ -1054,7 +1018,6 @@ func _layout() -> void:
 		return
 	var safe := ScreenSafe.safe_rect(self, size)
 	var shown_size := VIEW_RECT.size
-	# Fit the arena with its frame, so the corner posts and outline are never cut by the screen edge.
 	var framed := shown_size + Vector2.ONE * 2.0 * ArenaFrame.POST_OUT
 	var side_scale := minf((safe.size.x - 2.0 * (SIDE_GUTTER + 2.0 * MARGIN)) / framed.x,
 			safe.size.y / framed.y)
@@ -1097,8 +1060,6 @@ func _remove_round_player(peer_id: int) -> void:
 	_hud.remove_player(peer_id)
 
 
-# Host: an away player's seat is played by the autopilot; when the phone is back, it takes over again
-# where the autopilot left the player.
 func _on_player_away_changed(peer_id: int, away: bool) -> void:
 	_hud.set_away(peer_id, away)
 	var player: Player = _state.players.get(peer_id)
@@ -1130,7 +1091,7 @@ func _start_autopilot(peer_id: int) -> void:
 	player.set_driven_here(true)
 	var pilot := PilotController.Pilot.new()
 	pilot.ignored = _bombs_under(player.position)
-	pilot.busy = _state.stats_of(peer_id).sleep_left  # a sleeping monkey stays asleep
+	pilot.busy = _state.stats_of(peer_id).sleep_left
 	_state.pilots[peer_id] = pilot
 	var brain := BotBrain.new(Tuning.AUTOPILOT_LEVEL as BotBrain.Level)
 	brain.set_seed(_state.rng.randi())
@@ -1157,7 +1118,6 @@ func _bombs_under(at: Vector2) -> Array[Vector2i]:
 	return cells
 
 
-## Host -> a phone back from away: its player is where the autopilot left it.
 @rpc("authority", "call_remote", "reliable")
 func _rpc_handover(round_number: int, at: Vector2, facing: int) -> void:
 	_state.awaiting_handover = false
@@ -1176,7 +1136,6 @@ func _rpc_handover(round_number: int, at: Vector2, facing: int) -> void:
 	print("[Match] back in control")
 
 
-# Host: a phone came back to its seat. The score follows; the phone plays from the next round.
 func _on_player_rekeyed(old_id: int, new_id: int) -> void:
 	print("[Match] seat %d now played by %d" % [old_id, new_id])
 	if _scores.has(old_id):
@@ -1208,7 +1167,6 @@ func _on_hold_pressed() -> void:
 		_rpc_request_hold.rpc_id(Net.HOST_ID, _state.round_number, not _hold)
 
 
-## A player taps Hold or Next round. Host only.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_hold(round_number: int, holding: bool) -> void:
 	var sender := multiplayer.get_remote_sender_id()
@@ -1233,7 +1191,6 @@ func _ready_remote_peers() -> Array[int]:
 	return result
 
 
-## Host -> all: the round break is held by `by_id`, or released (the next round starts at once).
 @rpc("authority", "call_local", "reliable")
 func _rpc_hold(round_number: int, holding: bool, by_id: int) -> void:
 	if round_number != _state.round_number or _state.phase != Phase.ROUND_OVER:
@@ -1246,7 +1203,6 @@ func _rpc_hold(round_number: int, holding: bool, by_id: int) -> void:
 		_host_next_round()
 
 
-# Single player: the leave dialog is a pause menu.
 func _on_leave_dialog_toggled(open: bool) -> void:
 	if not Net.solo:
 		return
@@ -1261,7 +1217,6 @@ func _on_app_paused() -> void:
 		_hud.open_leave_dialog()
 
 
-# The host's own round clock skips the time its app was paused; a client waits for its handover.
 func _on_app_resumed(paused_ms: int) -> void:
 	if Net.solo:
 		return
@@ -1273,7 +1228,6 @@ func _on_app_resumed(paused_ms: int) -> void:
 	_state.awaiting_handover = me != null and me.alive and playing
 
 
-# Clients: the host's app is paused, so the match stands still until it is back.
 func _on_host_away_changed(away: bool, paused_ms: int) -> void:
 	if away:
 		_freeze()
@@ -1302,14 +1256,12 @@ func _unfreeze(host_paused_ms: int = -1) -> void:
 	get_tree().paused = false
 	_shift_round_clock(frozen, frozen if host_paused_ms < 0 else host_paused_ms)
 	if host_paused_ms >= 0:
-		# Everyone the host drives (itself, bots, autopilot seats) is stamped with its clock.
 		for peer_id: int in _state.players:
 			if peer_id == Net.HOST_ID or Net.is_bot(peer_id) or Net.is_away(peer_id):
 				_state.players[peer_id].reset_snapshots()
 	print("[Match] resumed after %d ms" % frozen)
 
 
-# The round clock follows the wall clock (see _sync_round_clock): skip a pause so no time is lost.
 func _shift_round_clock(paused_ms: int, host_paused_ms: int = paused_ms) -> void:
 	_go_ms += paused_ms
 	_host_go_ms += host_paused_ms
@@ -1330,7 +1282,6 @@ func _clear_round() -> void:
 	_last_tick = 0
 
 
-# Stops while the match is paused.
 func _after(seconds: float, callback: Callable) -> void:
 	get_tree().create_timer(seconds, false).timeout.connect(_run_if_same_round.bind(_state.round_number, callback))
 
@@ -1340,6 +1291,5 @@ func _run_if_same_round(round_number: int, callback: Callable) -> void:
 		callback.call()
 
 
-# The seat of an away player is driven by the host: a late request from its phone is ignored.
 func _sender_is_player(sender: int) -> bool:
 	return _state.players.has(sender) and not Net.is_away(sender)

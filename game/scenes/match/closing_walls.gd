@@ -13,16 +13,12 @@ const BLINK_HZ := 7.0
 const BLINK_DEPTH := 0.3
 const DUST_COLOR := Color(0.93, 0.88, 0.74)
 const SNOW_DUST_COLOR := Color(1.0, 1.0, 1.0)
-## The first block to close gets a red "!" and an arrow toward the next one, NOTICE_TIME s
-## before its shadow; it blinks slowly (NOTICE_BLINK_HZ) from see-through to full colour, and fades
-## in and out over NOTICE_FADE s. Every part has the same NOTICE_OUTLINE_WIDTH rounded outline.
 const NOTICE_TIME := 10.0
 const NOTICE_FADE := 0.25
 const NOTICE_COLOR := Color(0.93, 0.13, 0.1)
 const NOTICE_OUTLINE := Color(0.12, 0.02, 0.02)
 const NOTICE_BLINK_HZ := 0.8
 const NOTICE_OUTLINE_WIDTH := 3.0
-## Points per half circle in the sign's round ends.
 const NOTICE_CURVE_STEPS := 12
 const DUST_PUFFS: Array[Vector2] = [Vector2(-0.5, 0.45), Vector2(-0.25, 0.5), Vector2(0.0, 0.52),
 		Vector2(0.25, 0.5), Vector2(0.5, 0.45), Vector2(-0.5, 0.1), Vector2(0.5, 0.1)]
@@ -72,7 +68,6 @@ func reset(start: float) -> void:
 	queue_redraw()
 
 
-# Round over: blocks already down finish landing, the rest never come.
 func stop(landed: int) -> void:
 	_limit = landed
 	set_process(true)
@@ -119,7 +114,6 @@ func _draw() -> void:
 		_draw_dust(centre, since / DUST_TIME)
 
 
-# The first shadow shows at _start (CLOSE_WARNING before the first block lands).
 func _notice_from() -> float:
 	return _start - NOTICE_TIME
 
@@ -150,7 +144,6 @@ func _draw_notice() -> void:
 		tip = centre + ahead * 20.0 * unit + Vector2.RIGHT * 23.0 * unit
 	var arrow := PackedVector2Array([tip, tip - ahead * 12.0 * unit + side * 9.0 * unit,
 			tip - ahead * 12.0 * unit - side * 9.0 * unit])
-	# The "!": a bar and a dot.
 	var bar := _capsule(centre + Vector2(0.0, -20.0) * unit, centre + Vector2(0.0, 5.0) * unit, 4.5 * unit)
 	var dot := _circle(centre + Vector2(0.0, 16.0) * unit, 5.5 * unit)
 	var shapes: Array[PackedVector2Array] = [arrow, bar, dot]
@@ -162,7 +155,6 @@ func _draw_notice() -> void:
 		_draw_smooth(shape, NOTICE_COLOR)
 
 
-## A vertical bar with round ends, clockwise.
 static func _capsule(top: Vector2, bottom: Vector2, radius: float) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for step: int in NOTICE_CURVE_STEPS + 1:
@@ -179,7 +171,6 @@ static func _circle(centre: Vector2, radius: float) -> PackedVector2Array:
 	return points
 
 
-## A filled shape with a smooth (antialiased) edge.
 func _draw_smooth(points: PackedVector2Array, color: Color) -> void:
 	_notice.draw_colored_polygon(points, color)
 	var edge := points.duplicate()

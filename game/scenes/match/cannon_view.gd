@@ -1,8 +1,5 @@
 class_name CannonView
 extends Node2D
-## Pirate map: the two cannons in the side walls, the warning before each shot (blinking lane,
-## smoke at the muzzle) and the recoil when one fires. Driven by the round clock on every phone;
-## the shot itself is the host's explosion.
 
 const TEXTURE := preload("res://assets/sprites/pirate_cannon.png")
 const BLINK_HZ := 6.0
@@ -91,11 +88,10 @@ func advance(time: float) -> void:
 	queue_redraw()
 
 
-## Round over: the cannons stop where they are.
 func stop() -> void:
 	for smoke: CPUParticles2D in _smoke:
 		smoke.emitting = false
-	_time = -INF  # no warning lane left on screen
+	_time = -INF
 	queue_redraw()
 
 

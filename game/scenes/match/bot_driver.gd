@@ -1,6 +1,5 @@
 class_name BotDriver
 extends RefCounted
-## Runs the bot brains: the host's bots, the autopilot of away players, and the local player with --bot.
 
 var _match: Match
 var _state: MatchState
@@ -101,7 +100,6 @@ func _snapshot(peer_id: int) -> BotBrain.Snapshot:
 	return snap
 
 
-# The part of a snapshot every bot sees alike, built once per physics frame. The brain only reads it.
 func _shared_snapshot() -> BotBrain.Snapshot:
 	var frame := Engine.get_physics_frames()
 	if _shared != null and _shared_frame == frame:

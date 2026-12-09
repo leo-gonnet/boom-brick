@@ -17,7 +17,6 @@ var skate := false
 var item := PowerUp.Kind.NONE
 var item_uses := 0
 var confused_left := 0.0
-## Zoo keeper's dart: asleep, no move, bomb or item.
 var sleep_left := 0.0
 
 

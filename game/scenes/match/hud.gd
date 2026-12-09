@@ -2,9 +2,7 @@ class_name Hud
 extends Control
 
 signal leave_confirmed()
-## The leave dialog (the pause dialog in single player) opened or closed.
 signal leave_dialog_toggled(open: bool)
-## The host tapped Hold or Next round on the scoreboard.
 signal hold_pressed()
 ## The system safe-area insets changed (e.g. a 180 degree rotation); the owner must re-run its layout.
 signal safe_area_changed()
@@ -25,7 +23,6 @@ const SUDDEN_DEATH_TEXT := "SUDDEN DEATH"
 const AWAY_TEXT := "  (away)"
 const AWAY_COLOR := Color(0.75, 0.75, 0.75)
 const TAG_FONT_SIZE := 46
-## Kill feed: a few short lines under the player list (side layout only), each gone after FEED_TIME s.
 const FEED_LINES := 3
 const FEED_TIME := 4.0
 const FEED_FADE := 0.4
@@ -64,7 +61,6 @@ var _notice := Label.new()
 var _host_away_left := 0.0
 var _hold_button := Button.new()
 var _hold_label := Label.new()
-## The bar inside the Hold button fills up until the next round starts on its own.
 var _hold_fill := ColorRect.new()
 var _hold_total := 0.0
 var _hold_elapsed := 0.0
@@ -101,7 +97,6 @@ func _ready() -> void:
 	_pause_button.pressed.connect(open_leave_dialog)
 	_pause_button.visible = _touch_controls.visible
 	_hint.visible = not _touch_controls.visible
-	# Only single player pauses; in multiplayer the match keeps running while the dialog is open.
 	if Net.solo:
 		_leave_title.text = "Paused"
 		_stay_button.text = "Resume"
@@ -194,7 +189,6 @@ func place(arena_rect: Rect2, side_mode: bool, safe: Rect2, margin: float) -> vo
 		_stats_panel.position = Vector2(left, safe.end.y - margin - _stats_panel.size.y).round()
 	_overlay.position = arena_rect.position
 	_overlay.size = arena_rect.size
-	# The kill feed sits in the left gutter, under the player list; the top layout has no room for it.
 	_feed_shown = side_mode
 	_feed_margin = margin
 	_place_feed()
@@ -278,7 +272,6 @@ func set_timer(seconds_left: float) -> void:
 		_timer_label.scale = Vector2.ONE * (1.0 + TIMER_PULSE * beat * beat)
 
 
-## A gold line over the countdown ("MATCH POINT"); empty text hides it.
 func show_round_tag(text: String) -> void:
 	_tag.text = text
 	_tag.visible = not text.is_empty()
@@ -289,8 +282,6 @@ func show_round_tag(text: String) -> void:
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## Kill feed line: "killer [icon] victim". killer: 0 for nobody, the victim for an own goal.
-## own_goal: the word after the victim's name for an own goal.
 func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause, own_goal := "oops!") -> void:
 	var line := PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -362,7 +353,6 @@ func show_big_text(text: String, font_size: int = 120, hold: float = 0.0, banded
 		_banner_tween.tween_callback(_band.hide)
 
 
-## can_hold: multiplayer (a Hold button with a bar that fills in `wait` seconds; `wait_left` when joined late).
 func show_scoreboard(ids: Array[int], scores: Dictionary, can_hold: bool = false, holding: bool = false,
 		holder_name: String = "", wait: float = 0.0, wait_left: float = -1.0) -> void:
 	update_scoreboard(ids, scores)
@@ -384,7 +374,6 @@ func show_scoreboard(ids: Array[int], scores: Dictionary, can_hold: bool = false
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## New rows (players, stars) on the shown scoreboard; the Hold bar goes on.
 func update_scoreboard(ids: Array[int], scores: Dictionary) -> void:
 	for child: Node in _scoreboard_rows.get_children():
 		child.queue_free()
@@ -433,7 +422,6 @@ func set_away(peer_id: int, away: bool) -> void:
 	(_rows[peer_id].get_meta("badge") as PlayerBadge).set_bot_level(Net.get_look_level(peer_id))
 
 
-## The scoreboard between two rounds: any player may hold it (Hold) and go on (Next round).
 func set_hold(holding: bool, holder_name: String) -> void:
 	_holding = holding
 	_hold_button.text = "Next round  ›" if holding else "Hold"
@@ -486,7 +474,6 @@ func _make_hold_controls() -> void:
 	_hold_button.pressed.connect(hold_pressed.emit)
 	_hold_button.resized.connect(_place_hold_fill)
 	_scoreboard_box.add_child(_hold_button)
-	# Light, see-through fill over the button: the text stays readable.
 	_hold_fill.color = Color(1.0, 0.82, 0.25, 0.35)
 	_hold_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hold_button.add_child(_hold_fill)

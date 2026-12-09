@@ -4,11 +4,9 @@ extends RefCounted
 enum Hit { NONE, PUSH, KILL }
 
 
-## Start corners of the spiral, clockwise from the top-left.
 enum Corner { TOP_LEFT, TOP_RIGHT, BOTTOM_RIGHT, BOTTOM_LEFT }
 
 
-## The square nearest the centre of the playable area that the chain can end in.
 static func centre_area() -> Rect2i:
 	var top_left := Vector2i(ArenaGrid.WIDTH - Tuning.FINAL_AREA, ArenaGrid.HEIGHT - Tuning.FINAL_AREA) / 2
 	if not _on_chain_colour(top_left):
@@ -16,8 +14,6 @@ static func centre_area() -> Rect2i:
 	return Rect2i(top_left, Vector2i.ONE * Tuning.FINAL_AREA)
 
 
-## Host: a random final area that does not touch the outer ring of playable cells, among those
-## with the most cells a player can stand on or dig to (floor or brick, no water).
 static func pick_final_area(grid: ArenaGrid, rng: RandomNumberGenerator) -> Rect2i:
 	var best: Array[Rect2i] = []
 	var best_open := -1
@@ -35,8 +31,6 @@ static func pick_final_area(grid: ArenaGrid, rng: RandomNumberGenerator) -> Rect
 	return best[rng.randi_range(0, best.size() - 1)]
 
 
-## A final area the host may send: the right size, off the outer ring of playable cells, on a
-## square the chain can end in.
 static func is_valid_area(area: Rect2i) -> bool:
 	return area.size == Vector2i.ONE * Tuning.FINAL_AREA and area.position.x >= 2 and area.position.y >= 2 \
 			and area.end.x <= ArenaGrid.WIDTH - 2 and area.end.y <= ArenaGrid.HEIGHT - 2 \
@@ -49,9 +43,6 @@ static func _on_chain_colour(cell: Vector2i) -> bool:
 	return (cell.x + cell.y) % 2 == 0
 
 
-## The cells that close, in order: one unbroken chain (each block next to the one before) from
-## `corner` (a Corner), turning clockwise or not, that winds toward `final_area` along the cells
-## already closed, then closes the final area: its ring, then its middle.
 static func closing_order(final_area: Rect2i, corner: int = Corner.TOP_LEFT, clockwise: bool = true) -> Array[Vector2i]:
 	# Built clockwise from the top-left in a frame that is mirrored and turned to fit.
 	var flip_x := corner == Corner.TOP_RIGHT or corner == Corner.BOTTOM_RIGHT
@@ -67,12 +58,10 @@ static func closing_order(final_area: Rect2i, corner: int = Corner.TOP_LEFT, clo
 	return result
 
 
-## Index of the first final area cell in a closing order.
 static func final_area_index() -> int:
 	return (ArenaGrid.WIDTH - 2) * (ArenaGrid.HEIGHT - 2) - Tuning.FINAL_AREA * Tuning.FINAL_AREA
 
 
-## Clockwise from the top-left of a `size` arena: every playable cell outside `area`, then `area`.
 static func _chain(size: Vector2i, area: Rect2i) -> Array[Vector2i]:
 	var free: Dictionary[Vector2i, bool] = {}
 	for y: int in range(1, size.y - 1):
@@ -168,7 +157,6 @@ static func _can_finish(free: Dictionary[Vector2i, bool], at: Vector2i, ends: Di
 	return reached.size() == free.size()
 
 
-## The edge cells of `area`, clockwise from its top-left corner.
 static func _ring(area: Rect2i) -> Array[Vector2i]:
 	var right := area.end.x - 1
 	var bottom := area.end.y - 1
@@ -202,8 +190,6 @@ static func _open_cells(grid: ArenaGrid, area: Rect2i) -> int:
 	return open
 
 
-## When block `index` lands: CLOSE_INTERVAL apart, then CLOSE_SLOW_INTERVAL apart, with a
-## FINAL_AREA_TIME pause before the final area.
 static func land_time(index: int, start: float) -> float:
 	var fast := mini(index, Tuning.CLOSE_SLOW_AFTER)
 	var slow := maxi(index - Tuning.CLOSE_SLOW_AFTER, 0)
@@ -211,7 +197,6 @@ static func land_time(index: int, start: float) -> float:
 	return start + Tuning.CLOSE_WARNING + fast * Tuning.CLOSE_INTERVAL + slow * Tuning.CLOSE_SLOW_INTERVAL + pause
 
 
-## Showdown game speed (1 = normal) after `elapsed` real seconds.
 static func showdown_speed(elapsed: float) -> float:
 	return lerpf(1.0, Tuning.SHOWDOWN_SPEED, clampf(elapsed / Tuning.SHOWDOWN_RAMP, 0.0, 1.0))
 
@@ -231,7 +216,6 @@ static func landed_by(time: float, start: float, total: int) -> int:
 	var count := floori(since / Tuning.CLOSE_INTERVAL + 0.000001) + 1
 	if since >= fast_span:
 		count = Tuning.CLOSE_SLOW_AFTER + floori((since - fast_span) / Tuning.CLOSE_SLOW_INTERVAL + 0.000001) + 1
-	# The pause before the final area: nothing more lands until it is over.
 	var final := final_area_index()
 	if count > final:
 		var waited := time - land_time(final, start)

@@ -53,9 +53,6 @@ def db(x: float) -> float:
     return 10.0 ** (x / 20.0)
 
 
-# --------------------------------------------------------------------------
-# Chords
-# --------------------------------------------------------------------------
 CHORD_IV = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10),
             "maj7": (0, 4, 7, 11), "sus4": (0, 5, 7)}
 
@@ -121,9 +118,7 @@ def voicing(name: str, lo: int, hi: int, prev: list[int] | None) -> list[int]:
     return best
 
 
-# --------------------------------------------------------------------------
 # Melody notation: "E5/1 G5/.5 r/.5" (duration in beats, '!' = accent)
-# --------------------------------------------------------------------------
 def parse(text: str, start: float = 0.0) -> list[tuple[float, int, float, float]]:
     out, t = [], start
     for tok in text.split():
@@ -147,9 +142,6 @@ def phrase(bars: list[str], start_bar: int) -> list[tuple[float, int, float, flo
     return notes
 
 
-# --------------------------------------------------------------------------
-# Synthesis helpers
-# --------------------------------------------------------------------------
 def tvec(n: int) -> np.ndarray:
     return np.arange(n) / SR
 
@@ -209,9 +201,7 @@ def lowpass_fft(x: np.ndarray, cutoff: float, order: int = 2) -> np.ndarray:
     return np.fft.irfft(np.fft.rfft(x, axis=-1) * h, n, axis=-1)
 
 
-# --------------------------------------------------------------------------
 # Instruments (all return mono float arrays, peak around 1 at vel 1)
-# --------------------------------------------------------------------------
 def inst_marimba(f, dur, vel, rng):
     n = int(min(1.6, max(dur, 0.4) + 0.9) * SR)
     x = additive(f, n, [(1, 1.0, 3.2 + f / 400), (3.93, 0.32 * vel, 11), (9.2, 0.06 * vel, 24)], rng)
@@ -336,9 +326,7 @@ INSTRUMENTS = {"marimba": inst_marimba, "steelpan": inst_steelpan, "glock": inst
                "pizz": lambda f, d, v, r: inst_pluck(f, min(d, 0.25), v, r, bright=0.5, decay=4.0)}
 
 
-# --------------------------------------------------------------------------
 # Drums (pre-rendered one-shots, a few seeded variants each)
-# --------------------------------------------------------------------------
 def make_drums(seed: int) -> dict[str, list[np.ndarray]]:
     rng = np.random.default_rng(seed)
     kit: dict[str, list[np.ndarray]] = {}
@@ -452,9 +440,6 @@ DRUM_MIX = {  # name: (gain, pan, reverb send)
 }
 
 
-# --------------------------------------------------------------------------
-# Song: sequencer + mixer
-# --------------------------------------------------------------------------
 class Song:
     def __init__(self, name: str, bpm: float, bars: int, seed: int, intro_beats: float = 0.0):
         self.name, self.bpm, self.bars = name, bpm, bars
@@ -517,7 +502,6 @@ class Song:
             self.kicks.append(pos)
         self._put(self.drum, self.drum_rev, x, pos, pan, gain * v, rev)
 
-    # ---- pattern helpers ----
     def bass_line(self, ct, bar0, nbars, pattern, octave_lo=28, instr="bass", gain=1.0, vel=0.9):
         for b in range(bar0, bar0 + nbars):
             for beat, spec, dur in pattern:
@@ -575,7 +559,6 @@ class Song:
                     beat, v = (h, 1.0) if not isinstance(h, tuple) else h
                     self.hit(name, b * 4 + beat, v * vel)
 
-    # ---- rendering ----
     def render(self, loop: bool = True) -> np.ndarray:
         """loop=True: fold tails onto the loop start (seamless). False: linear, with tail."""
         # delay: ping-pong, dotted eighth, lowpassed
@@ -685,9 +668,6 @@ def limiter(x: np.ndarray, ceiling: float, block: int = 128) -> np.ndarray:
     return y
 
 
-# --------------------------------------------------------------------------
-# Compositions (all original)
-# --------------------------------------------------------------------------
 def song_menu() -> Song:
     s = Song("menu", 100, 24, seed=101)
     s.duck_depth = 0.12
@@ -992,9 +972,6 @@ SONGS = {"menu": song_menu, "jungle": song_jungle, "river": song_river,
          "results": song_results}
 
 
-# --------------------------------------------------------------------------
-# Output
-# --------------------------------------------------------------------------
 def write_wav(path: Path, x: np.ndarray) -> None:
     pcm = (np.clip(x, -1, 1) * 32767).round().astype("<i2").T.copy()
     with wave.open(str(path), "wb") as w:

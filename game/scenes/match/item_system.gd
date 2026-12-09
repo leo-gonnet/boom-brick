@@ -1,6 +1,5 @@
 class_name ItemSystem
 extends RefCounted
-## Held items in play: mines, blowgun darts, hammers and pineapples.
 
 const MINE_MARKER_TEXTURE := preload("res://assets/sprites/mine_marker.png")
 const MINE_MARKER_ALPHA := 0.55
@@ -51,7 +50,6 @@ func host_try_use(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 					_state.round_time)
 			_state.next_pineapple_id += 1
 		elif kind == PowerUp.Kind.BLOWGUN:
-			# From where the shooter stands, when the host knows them to be in the asked cell.
 			var shooter := player.latest_position if known == cell else ArenaGrid.cell_to_world(cell)
 			_match._rpc_dart_shot.rpc(_state.next_dart_id, peer_id, Items.dart_start(shooter, direction),
 					direction, _state.round_time)
@@ -172,7 +170,6 @@ func advance_pineapples(delta: float) -> void:
 		if Net.is_host():
 			var landing := pineapple.landing
 			if _state.arena.grid.is_solid(landing):
-				# Sudden death closed the cell in flight: land as near the thrower as at the throw.
 				var direction := Vector2i(signi(landing.x - origin.x), signi(landing.y - origin.y))
 				landing = Items.pineapple_landing(_state.arena.grid, origin, direction)
 				if _state.arena.grid.is_solid(landing):
@@ -284,7 +281,6 @@ func apply_dart_ended(dart_id: int, end: Vector2, victim_id: int, from_keeper: b
 		print("[Match] dart ended victim=%d" % victim_id)
 
 
-# Zoo keeper's dart: no move, bomb or item for SLEEP_TIME. The phone that drives the monkey holds it.
 func _put_to_sleep(victim_id: int) -> void:
 	var victim := _state.players[victim_id]
 	_state.stats[victim_id].sleep_left = Tuning.SLEEP_TIME

@@ -1,9 +1,5 @@
 class_name Keeper
 extends RefCounted
-## Zoo map: the zookeeper visits a side wall on the round clock. Each visit he either feeds the
-## monkeys (throws power-ups onto free cells) or is mad (shoots sleep darts along his row).
-## The host picks each visit's mood, wall cell and landing cells; every phone runs the warning
-## and the throw from the round clock.
 
 enum Mood { FEED, MAD }
 
@@ -13,17 +9,14 @@ const NO_POST := Vector2i(-1, -1)
 const RANGE := ArenaGrid.WIDTH - 2
 
 
-## Round time when visit `visit` acts: the throw, or the first dart.
 static func visit_time(visit: int) -> float:
 	return Tuning.KEEPER_FIRST + visit * Tuning.KEEPER_INTERVAL
 
 
-## Round time when the host announces visit `visit` (its warning starts).
 static func plan_time(visit: int) -> float:
 	return visit_time(visit) - Tuning.KEEPER_WARNING
 
 
-## Visits announced by round time `time`.
 static func planned_by(time: float) -> int:
 	if time < plan_time(0):
 		return 0
@@ -38,7 +31,6 @@ static func land_time(visit: int) -> float:
 	return visit_time(visit) + Tuning.KEEPER_THROW_FLIGHT
 
 
-## How long the keeper stays after his visit's time.
 static func stay_time(mood: Mood) -> float:
 	if mood == Mood.MAD:
 		return (Tuning.KEEPER_DARTS - 1) * Tuning.KEEPER_DART_GAP + 0.6
@@ -57,12 +49,10 @@ static func pick_mood(rng: RandomNumberGenerator) -> Mood:
 	return Mood.FEED if rng.randf() < Tuning.KEEPER_FEED_CHANCE else Mood.MAD
 
 
-## His darts fly over sudden death's stones, so he stays a threat while the arena closes.
 static func lets_dart_through(kind: ArenaGrid.Cell) -> bool:
 	return ArenaGrid.lets_flame_through(kind) or kind == ArenaGrid.Cell.STONE
 
 
-## A side wall cell whose row has an open cell a dart can reach (over stones).
 static func pick_post(grid: ArenaGrid, rng: RandomNumberGenerator) -> Vector2i:
 	var posts: Array[Vector2i] = []
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
@@ -80,7 +70,6 @@ static func dart_start(post: Vector2i) -> Vector2:
 	return ArenaGrid.cell_to_world(post) + Vector2(direction(post)) * ArenaGrid.CELL_SIZE * 0.3
 
 
-## A power-up can land here: an open floor cell with no bomb or power-up on it.
 static func can_land(grid: ArenaGrid, cell: Vector2i, bombs: Dictionary, power_ups: Dictionary) -> bool:
 	return ArenaGrid.is_inside(cell) and grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell) \
 			and not bombs.has(cell) and not power_ups.has(cell)
@@ -104,8 +93,6 @@ static func pick_feed_cells(grid: ArenaGrid, bombs: Dictionary, power_ups: Dicti
 	return result
 
 
-## Open cells a dart from `post` crosses before it stops at the first brick, rock or bomb in `bombs`.
-## It flies over stones; those cells are left out.
 static func lane(grid: ArenaGrid, post: Vector2i, bombs: Dictionary = {}) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var at := post + direction(post)

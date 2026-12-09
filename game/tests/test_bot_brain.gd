@@ -379,7 +379,6 @@ func test_danger_map_blind_to_chain() -> void:
 	check_near(danger[Vector2i(2, 1)][0].x, 1.0, "first blast still seen")
 
 
-# What `level` believes about one bomb (3 s left), for 40 seeds.
 func _seen_bombs(level: BotBrain.Level, owner: int, bomb_range := 3) -> Array[BotBrain.BombInfo]:
 	var seen: Array[BotBrain.BombInfo] = []
 	for seed_value: int in 40:
@@ -1204,7 +1203,6 @@ func _kept_snapshot(brain: BotBrain) -> BotBrain.Snapshot:
 	return snapshot
 
 
-# One tick: bombs and flying pineapples age as they do in a match.
 func _step(brain: BotBrain, snapshot: BotBrain.Snapshot) -> void:
 	for bomb: BotBrain.BombInfo in snapshot.bombs:
 		bomb.time_left -= DT

@@ -52,20 +52,17 @@ class Pineapple:
 	var time_left := 0.0
 
 
-## Where a dart leaves the blowgun: on the shooter's lane, level with where they stand along it.
 static func dart_start(shooter: Vector2, direction: Vector2i) -> Vector2:
 	var centre := ArenaGrid.cell_to_world(ArenaGrid.world_to_cell(shooter))
 	return Vector2(shooter.x, centre.y) if direction.x != 0 else Vector2(centre.x, shooter.y)
 
 
-## False when the cell ahead is a wall, a block or a bomb (the sea is fine): the dart could hit no one.
 static func can_shoot(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bombs: Dictionary) -> bool:
 	var ahead := cell + direction
 	return absi(direction.x) + absi(direction.y) == 1 and ArenaGrid.lets_flame_through(grid.get_cell(ahead)) \
 			and not bombs.has(ahead)
 
 
-## `over_stones`: the zoo keeper's darts fly over sudden death's stones.
 static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, distance: float,
 		bombs: Dictionary, players: Dictionary[int, Vector2], start_cell: Vector2i,
 		over_stones := false) -> DartHit:
@@ -83,7 +80,6 @@ static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, dist
 		hit.victim = _dart_victim(point, front, forward, players)
 		if hit.victim != 0:
 			break
-		# Like a flame, a dart flies over the sea.
 		var kind := grid.get_cell(front)
 		var open := ArenaGrid.lets_flame_through(kind) or (over_stones and kind == ArenaGrid.Cell.STONE)
 		if front != start_cell and (not open or bombs.has(front)):

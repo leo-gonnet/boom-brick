@@ -51,7 +51,6 @@ static func safe_rect(item: CanvasItem, area_size: Vector2) -> Rect2:
 	return Rect2(Vector2(inset.x, inset.y), area_size - Vector2(inset.x + inset.z, inset.y + inset.w))
 
 
-## Puts a button in one corner of its parent screen: inside the safe area, CORNER px from both edges.
 static func place_in_corner(control: Control, right: bool, bottom: bool) -> void:
 	var parent := control.get_parent_control()
 	if parent == null:

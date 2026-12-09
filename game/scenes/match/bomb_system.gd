@@ -1,6 +1,5 @@
 class_name BombSystem
 extends RefCounted
-## Bombs: placing, pushing, sliding, drifting on water, fuses and explosions.
 
 const BOMB_SCENE := preload("res://scenes/match/bomb.tscn")
 const FLAME_SCENE := preload("res://scenes/match/flame.tscn")
@@ -73,7 +72,6 @@ func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] =
 	for cell: Vector2i in _state.bombs:
 		if not _state.bombs[cell].is_moving():
 			ranges[cell] = _state.bombs[cell].flame_range
-	# A bomb resting on a mine goes off with it, with the larger range.
 	for cell: Vector2i in _state.mines:
 		ranges[cell] = maxi(ranges.get(cell, 0), _state.mines[cell].flame_range)
 	for cell: Vector2i in extra:
@@ -122,8 +120,6 @@ func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] =
 	host_start_slides(shaken, spots)
 
 
-# Each flame belongs to the closest bomb that reached its cell, even one set off by another
-# player's blast. A cell still burning keeps its owner unless the new bomb is closer.
 func _host_credit(result: Explosion.Result, extra: Dictionary[Vector2i, int], extra_owner: int,
 		extra_cause: MatchRecord.Cause) -> void:
 	var owners: Dictionary[Vector2i, MatchState.FlameCredit] = {}
@@ -164,7 +160,6 @@ func _host_credit(result: Explosion.Result, extra: Dictionary[Vector2i, int], ex
 		_state.flame_credits[cell] = credit
 
 
-## Pirate map: a cannon shot burns like a bomb in the wall with the whole row as range.
 func host_fire_cannon(cell: Vector2i) -> void:
 	var extra: Dictionary[Vector2i, int] = {cell: Cannons.RANGE}
 	host_explode([cell] as Array[Vector2i], extra, 0, MatchRecord.Cause.CANNON)
@@ -211,7 +206,6 @@ func host_drift_items() -> void:
 			_match._rpc_power_up_drift.rpc(item.cell, next)
 
 
-## Christmas: a power-up popped onto ice slides away from its tree until it is off the ice or blocked.
 func host_start_slides(trees: Array[Vector2i], spots: Array[Vector2i]) -> void:
 	for index: int in trees.size():
 		var item: PowerUpItem = _state.power_ups.get(spots[index])
@@ -234,7 +228,6 @@ func _blocks_power_up(cell: Vector2i) -> bool:
 	return _state.power_ups.has(cell) or _state.bombs.has(cell)
 
 
-## Key of the power-up drawn on `cell` (a drifting one is keyed ahead), or Items.NO_CELL.
 func power_up_at(cell: Vector2i) -> Vector2i:
 	var item: PowerUpItem = _state.power_ups.get(cell)
 	if item != null and item.drawn_cell() == cell:

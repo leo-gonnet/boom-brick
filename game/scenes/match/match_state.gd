@@ -1,6 +1,5 @@
 class_name MatchState
 extends RefCounted
-## What is on the table in a match. The match node owns one; its helpers read and change it.
 
 enum Phase { WAITING, COUNTDOWN, PLAYING, ENDING, ROUND_OVER }
 
@@ -13,25 +12,19 @@ var sudden_death_at := INF
 var closed := 0
 var closing_order := SuddenDeath.closing_order(SuddenDeath.centre_area())
 var has_water := false
-## Christmas map: ponds where players and power-ups slide (see Ice).
 var has_ice := false
-## Pirate map: the side cannons fire on the round clock; cannon_shots counts those already fired.
 var has_cannons := false
 var cannon_shots := 0
-## Zoo map: the keeper visits on the round clock (see Keeper). keeper_planned counts the visits
-## announced (host); the others describe the latest visit, the same on every phone.
 var has_keeper := false
 var keeper_planned := 0
 var keeper_visit := -1
 var keeper_mood := Keeper.Mood.FEED
 var keeper_post := Keeper.NO_POST
 var keeper_cells: Array[Vector2i] = []
-## Host: darts fired in the latest visit, and whether its bananas have landed.
 var keeper_shots := 0
 var keeper_fed := true
 var round_player_count := 0
 var rng := RandomNumberGenerator.new()
-## Client back from away: its player waits for the host's autopilot position (_rpc_handover).
 var awaiting_handover := false
 var is_solid: Callable
 
@@ -60,9 +53,7 @@ var darts: Dictionary[int, Dart] = {}
 var pineapples: Dictionary[int, Items.Pineapple] = {}
 var pineapple_origins: Dictionary[int, Vector2i] = {}
 var next_bomb_id := 1
-## Host: the whole match's stats (kills, bombs, ...) for the awards; kept across rounds.
 var record := MatchRecord.new()
-## Host: who owns the flame burning on each cell (the closest bomb that reached it).
 var flame_credits: Dictionary[Vector2i, FlameCredit] = {}
 var next_dart_id := 1
 var next_pineapple_id := 1
@@ -140,7 +131,6 @@ func spawn_power_up(cell: Vector2i, kind: PowerUp.Kind) -> void:
 	power_ups[cell] = item
 
 
-# Forget the previous round's things (their nodes are freed by the match).
 func clear_round() -> void:
 	players.clear()
 	stats.clear()

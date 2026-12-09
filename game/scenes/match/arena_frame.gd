@@ -1,8 +1,6 @@
 class_name ArenaFrame
 extends Control
 
-## Finishes the arena edge so it reads as a board, not a cropped picture.
-## One copy sits behind the arena view (shadow), one in front (outline and corner posts).
 
 enum Layer { BACK, FRONT }
 

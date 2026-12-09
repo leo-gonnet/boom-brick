@@ -5,7 +5,6 @@ enum Facing { DOWN, UP, LEFT, RIGHT }
 enum Action { NONE, BLOW, WIND_UP, SMASH, THROW }
 
 const COLOR_FILES: Array[String] = ["red", "blue", "green", "yellow"]
-## Bot sheets by BotBrain.Level: the robot monkey's eyes are round, square or slanted.
 const BOT_LEVEL_FILES: Array[String] = ["easy", "normal", "hard"]
 const INTERPOLATION_DELAY_MS := 100.0
 const SNAP_DISTANCE := 1.5 * ArenaGrid.CELL_SIZE
@@ -24,7 +23,6 @@ const ZZZ_TEXTURE := preload("res://assets/sprites/sleep_zzz.png")
 const ZZZ_FRAMES := 4
 const ZZZ_FPS := 5.0
 const ZZZ_OFFSET := Vector2(14.0, -40.0)
-## Asleep, the monkey leans over and breathes slowly.
 const SLEEP_TILT := 0.22
 const SLEEP_BREATH := 0.04
 const STARS_FPS := 10.0
@@ -34,7 +32,6 @@ const CROWN_OFFSET := Vector2(0.0, -31.0)
 const BADGE_SIZE := 24.0
 const MOUTH_OFFSETS: Array[Vector2] = [Vector2(0.0, 6.0), Vector2(0.0, -4.0), Vector2(-16.0, 4.0),
 		Vector2(16.0, 4.0)]
-# The blowgun sticks out this far from the mouth, and kicks back this much as the dart leaves.
 const BLOWGUN_REACH := 18.0
 const BLOWGUN_KICK := 5.0
 const HAMMER_FRAMES := 3
@@ -85,7 +82,6 @@ func _ready() -> void:
 	_make_item_nodes()
 
 
-## The sprite sheet of a seat. bot_level: a BotBrain.Level for a bot, anything else for a human.
 static func sheet_path(seat_color: int, bot_level: int) -> String:
 	var color := COLOR_FILES[clampi(seat_color, 0, COLOR_FILES.size() - 1)]
 	if bot_level < 0 or bot_level >= BOT_LEVEL_FILES.size():
@@ -106,11 +102,9 @@ func setup(id: int, seat_color: int, bot_level: int, spawn: Vector2, local: bool
 	reset_physics_interpolation()
 
 
-## Marks this monkey as the local player's until fade_you_marker (Go).
 func show_you_marker(color: Color) -> void:
 	_you_marker = YouMarker.new()
 	add_child(_you_marker)
-	# Above a monkey in the bottom half, below one in the top half: always inside the arena.
 	_you_marker.start(color, position.y >= ArenaGrid.HEIGHT * ArenaGrid.CELL_SIZE / 2.0)
 
 
@@ -119,7 +113,6 @@ func fade_you_marker() -> void:
 		_you_marker.finish()
 
 
-## Swaps between the human and the robot monkey (an away player's autopilot shows as a bot).
 func set_bot_level(bot_level: int) -> void:
 	_body.texture = load(sheet_path(color_index, bot_level)) as Texture2D
 
@@ -152,7 +145,6 @@ func set_confused(on: bool) -> void:
 		_crown.visible = alive and not _stars.visible
 
 
-## Zoo keeper's dart: the monkey sleeps (Z z z) until it wears off.
 func set_asleep(on: bool) -> void:
 	if on and not _zzz.visible:
 		_zzz_time = 0.0
@@ -161,7 +153,6 @@ func set_asleep(on: bool) -> void:
 		_body.rotation = 0.0
 
 
-## The match leader (alone in the lead) wears a small crown.
 func set_crown(on: bool) -> void:
 	if on and _crown == null:
 		_crown = Crown.new()
@@ -212,7 +203,6 @@ func stop_item_action() -> void:
 	_body.position.x = 0.0
 
 
-## The host's autopilot takes over this player (local) or hands it back to its phone (remote).
 func set_driven_here(local: bool) -> void:
 	is_local = local
 	position = latest_position
@@ -339,7 +329,6 @@ func _animate_item_action(delta: float) -> void:
 	_body.position.y = -RIDE_LIFT if _skate != null and _skate.visible else 0.0
 	match _action:
 		Action.BLOW:
-			# The dart is already off: cheeks puffed, the tube kicks back and settles.
 			_body.frame = _action_facing
 			var puff := 1.0 - progress
 			_body.scale = Vector2(1.0 + 0.08 * puff, 1.0 - 0.05 * puff)
@@ -371,7 +360,6 @@ func _place_blowgun() -> void:
 	var direction := Vector2(DIRECTIONS[_action_facing])
 	_blowgun.position = MOUTH_OFFSETS[_action_facing] + direction * BLOWGUN_REACH
 	_blowgun.rotation = direction.angle()
-	# Facing away, the tube is drawn behind the body.
 	move_child(_blowgun, _body.get_index() if _action_facing == Facing.UP else get_child_count() - 1)
 
 

@@ -18,7 +18,6 @@ func _init(slots: int) -> void:
 	_ends.fill(-INF)
 
 
-# Returns the slot to play on (a busy one is stolen), or SKIP.
 func claim(sound: String, now: float, length: float, max_voices: int, min_interval: float) -> int:
 	if _last_start.has(sound) and now - _last_start[sound] < min_interval:
 		return SKIP

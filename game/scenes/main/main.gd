@@ -9,9 +9,7 @@ const RESULTS := "res://scenes/results/results.tscn"
 const MATCH := "res://scenes/match/match.tscn"
 const REJOIN := "res://scenes/rejoin/rejoin.tscn"
 const BACKGROUND_PATH := "res://assets/sprites/menu_background.png"
-## Button types of the theme whose hover look phones drop (see _drop_hover_on_touch).
 const HOVER_TYPES: Array[StringName] = [&"Button", &"SecondaryButton"]
-## The app opens on the boot splash colour (the clear colour): the first screen fades in over it.
 const STARTUP_FADE_TIME := 0.3
 
 var _current_screen: Node
@@ -77,7 +75,6 @@ static func load_texture(path: String) -> Texture2D:
 
 
 func show_screen(scene_path: String) -> void:
-	# A paused single player match, or a match frozen while the host is away, never outlives its screen.
 	get_tree().paused = false
 	if _current_screen != null:
 		_screen_slot.remove_child(_current_screen)
@@ -123,7 +120,6 @@ func _on_go_back() -> void:
 		Input.parse_input_event(event)
 
 
-# A join during a match goes straight to the match; the round starts once this phone is ready.
 func _on_joined() -> void:
 	show_screen(MATCH if Net.match_running else LOBBY)
 
@@ -169,7 +165,6 @@ func _apply_dev_flags() -> void:
 		if error != OK:
 			show_message("Invalid address.")
 	elif Settings.has_rejoin():
-		# Android killed the app during a match: go straight back to that game.
 		Net.rejoin_saved()
 
 

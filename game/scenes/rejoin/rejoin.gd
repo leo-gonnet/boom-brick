@@ -1,5 +1,4 @@
 extends Control
-## Shown while this phone reconnects to a match, or waits for the next round to join it.
 
 signal navigate_requested(scene_path: String)
 
@@ -35,6 +34,6 @@ func _refresh() -> void:
 
 func _cancel() -> void:
 	if Net.is_connecting() or Net.is_reconnecting():
-		Net.leave()  # Main shows the menu
+		Net.leave()
 		return
 	navigate_requested.emit(Main.MENU)

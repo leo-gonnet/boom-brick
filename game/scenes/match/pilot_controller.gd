@@ -1,6 +1,5 @@
 class_name PilotController
 extends RefCounted
-## Drives the players this peer controls: the local one, and the bots when this peer is the host.
 
 const MOVE_ACTIONS: Dictionary[StringName, Vector2i] = {
 	&"move_up": Vector2i.UP,
@@ -201,7 +200,6 @@ func drift(delta: float) -> void:
 			player.set_local_state(drifted, player.facing)
 
 
-## Christmas: players on ice slide on until blocked or off the ice (see Ice).
 func slide(delta: float) -> void:
 	if not _state.has_ice:
 		return
@@ -221,7 +219,6 @@ func slide(delta: float) -> void:
 		player.set_local_state(slid, Player.facing_of(direction))
 
 
-# Sudden death: a block lands on a cell; pilots standing near it are pushed out (but not the dead).
 func push_out(cell: Vector2i, victims: Array[int]) -> void:
 	for peer_id: int in _state.pilots:
 		var player: Player = _state.players.get(peer_id)
@@ -243,5 +240,4 @@ class Pilot:
 	var ignored: Array[Vector2i] = []
 	var push_cooldown := 0.0
 	var busy := 0.0
-	## Christmas ice: the direction this player slides in, or ZERO.
 	var slide := Vector2i.ZERO

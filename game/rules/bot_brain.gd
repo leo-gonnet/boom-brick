@@ -21,7 +21,6 @@ const BAD_ESCAPE_SLACK := 1.0
 const CUT_OFF_TIME := 3.0
 const CLOSING_SOON := 6.0
 const MAX_WAIT := 1.5
-# How far a bomb, flame or block may stray from its predicted timer before the map is rebuilt.
 const KEEP_EPSILON := 0.004
 const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
@@ -38,11 +37,9 @@ class BombInfo:
 	var time_left := 0.0
 	var owner_id := 0
 	var drift_left := -1.0
-	## False: the bot does not see this bomb set off early by another blast.
 	var chains := true
 
 
-# How a bot misjudges one bomb, rolled once when it notices it. `seen` is what it believes.
 class Misread:
 	extends RefCounted
 	var fuse_error := 0.0
@@ -161,7 +158,6 @@ var _pending_time := 0.0
 var _pending_range := 0
 var _bad_spots: Dictionary[Vector2i, float] = {}
 var _blocked_cells: Dictionary[Vector2i, float] = {}
-## Bomb cells whose push was already rolled for (once per bomb, not once per frame).
 var _push_rolled: Dictionary[Vector2i, bool] = {}
 var _still_time := 0.0
 var _last_position := Vector2.INF
@@ -261,14 +257,12 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		return intent
 	_track_progress(delta)
 	if _stuck_time > STUCK_TIME or (_still_time > STILL_TIME and not _path.is_empty()):
-		# Bumped into a bomb not noticed yet: it counts from now on.
 		if _heading != _cell and _solid_bombs.has(_heading) and not _bombs.has(_heading):
 			_blocked_cells[_heading] = BLOCK_TIME
 		_drop_goal()
 		_think_left = 0.0
 
 	if _threatened():
-		# A bomb next to the bot always threatens it: the kick toward an enemy is decided here.
 		if _snap.can_push and _try_push(intent):
 			return intent
 		if _goal != Goal.ESCAPE or not _path_is_safe(_path, true):
@@ -388,7 +382,6 @@ func _roll_misread(bomb: BombInfo) -> void:
 		_misread[bomb.id] = misread
 
 
-# The bomb as this bot believes it is (the snapshot's own object when it reads it right).
 func _as_seen(bomb: BombInfo) -> BombInfo:
 	var misread: Misread = _misread.get(bomb.id)
 	if misread == null:
@@ -433,7 +426,6 @@ func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 	return result
 
 
-# Rebuilds the danger map unless it is still what a rebuild would give (shifted in time).
 func _refresh_danger() -> void:
 	var bombs := _with_pineapples(_bombs)
 	_shift = _age - _built_age
@@ -504,7 +496,6 @@ static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 		closing: Dictionary[Vector2i, float] = {}) -> Dictionary[Vector2i, PackedVector2Array]:
 	return BotDanger.danger_map(grid, bombs, flames, mines, closing)
 
-# When the first danger window of a cell starts (INF if never).
 func _burn_start(cell: Vector2i) -> float:
 	var first := INF
 	for window: Vector2 in _danger.get(cell, _no_windows):
@@ -519,8 +510,6 @@ func _burning_now(cell: Vector2i) -> bool:
 	return false
 
 
-# How long to wait before entering the cell (at time `enter`) so that no danger window
-# is crossed; INF when waiting does not help.
 func _entry_wait(cell: Vector2i, enter: float) -> float:
 	var windows: PackedVector2Array = _danger.get(cell, _no_windows)
 	var time := enter
@@ -617,7 +606,6 @@ func _cell_ok(cell: Vector2i, enter: float, leave: float, escaping: bool) -> boo
 		var start := maxf(window.x - _shift, 0.0)
 		if enter >= window.y - _shift + _margin:
 			continue
-		# A cell that only closes later can be crossed before its block lands.
 		var crossable := escaping or start >= _closing_time(cell) - 0.001
 		if not crossable or leave == INF or leave > start - _margin:
 			return false
@@ -675,7 +663,6 @@ func _search(escaping: bool) -> Reach:
 			var step := _step_time(current, direction)
 			var time := _start_time(next) if current == _cell else arrive[current] + step
 			var leave := maxf(time - 0.5 * step, 0.0)
-			# Wait on this cell while a flame burns out on the next one.
 			var wait := _entry_wait(next, leave)
 			if wait == INF:
 				continue
@@ -732,7 +719,6 @@ func _plan_escape() -> void:
 		best = _near_stay(reach, best)
 	var parents := reach.parents
 	if best == NO_CELL:
-		# No sure escape: run to the cell that burns last (or keep still).
 		parents = _search_free(true)
 		for cell: Vector2i in parents:
 			var start := _burn_start(cell)
@@ -760,7 +746,6 @@ func _best_stay(reach: Reach) -> Vector2i:
 	return best
 
 
-# A worse escape: any cell it can stay on, reached at most BAD_ESCAPE_SLACK later than `best`.
 func _near_stay(reach: Reach, best: Vector2i) -> Vector2i:
 	var latest := reach.enters[best] + BAD_ESCAPE_SLACK
 	var cells: Array[Vector2i] = []
@@ -805,7 +790,6 @@ func _think(intent: Intent) -> void:
 	if _snap.hurry and _take_shelter(intent, reachable, reach):
 		return
 
-	# 1. A near power-up (confused: only next door).
 	var power_up_reach := 1 if _snap.confused else _profile.power_up_reach
 	var best := NO_CELL
 	for cell: Vector2i in reachable:
@@ -826,13 +810,12 @@ func _think(intent: Intent) -> void:
 		_wander(reachable, reach)
 		return
 
-	# 2. Sometimes (more and more often), a near spot with an enemy in the blast line.
 	var hunt := _hunt_spot(reachable, depths)
 	if hunt != NO_CELL and depths[hunt] <= _profile.hunt_reach and _rng.randf() < _hunt_chance():
 		_set_goal(Goal.HUNT, _path_to(reach.parents, hunt))
 		return
 
-	# 3. A spot where a bomb breaks bricks or shakes a banana tree (not on water: the
+	# A spot where a bomb breaks bricks or shakes a banana tree (not on water: the
 	# bomb would drift away).
 	var best_score := -INF
 	for cell: Vector2i in reachable:
@@ -852,14 +835,12 @@ func _think(intent: Intent) -> void:
 		_set_goal(Goal.BRICK, _path_to(reach.parents, best))
 		return
 
-	# 4. Any spot with an enemy in the blast line.
 	if hunt != NO_CELL:
 		_set_goal(Goal.HUNT, _path_to(reach.parents, hunt))
 		return
 	_wander(reachable, reach)
 
 
-# Sudden death: head for the cells that close last, then play on among them.
 func _take_shelter(intent: Intent, reachable: Array[Vector2i], reach: Reach) -> bool:
 	var best := NO_CELL
 	for cell: Vector2i in reachable:
@@ -889,7 +870,6 @@ func _take_shelter(intent: Intent, reachable: Array[Vector2i], reach: Reach) -> 
 	return false
 
 
-# A spot whose bomb opens bricks toward cells that close later.
 func _dig_spot(reachable: Array[Vector2i], depths: Dictionary[Vector2i, int]) -> Vector2i:
 	var best := NO_CELL
 	var best_gain := 0.0
@@ -981,7 +961,6 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	mine.drift_left = 0.0
 	var saved := _danger
 	var saved_shift := _shift
-	# Asking again from the same cell in the same update (trap, then plain) reuses the map.
 	if _drop_cell != _cell:
 		var with_mine: Dictionary[Vector2i, BombInfo] = _bombs.duplicate()
 		with_mine[_cell] = mine
@@ -1151,7 +1130,6 @@ func _follow_path(intent: Intent) -> void:
 			_path.pop_front()
 			_correcting = Vector2i.ZERO
 			continue
-		# Already on the way to the next cell, in line: skip back-stepping.
 		if _path.size() >= 2 and _between(_snap.position, target, ArenaGrid.cell_to_world(_path[1])):
 			_path.pop_front()
 			continue
@@ -1190,7 +1168,6 @@ func _follow_path(intent: Intent) -> void:
 		return
 
 
-# Stand still on a safe cell while the cell ahead burns out.
 func _hold_for_flames(intent: Intent) -> void:
 	_holding = false
 	if intent.direction == Vector2i.ZERO or _heading == NO_CELL or _heading - _cell != intent.direction:

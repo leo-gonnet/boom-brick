@@ -11,7 +11,6 @@ func test_dpad_direction() -> void:
 	check_eq(TouchControls.dpad_direction(Vector2(5, 8)), Vector2i.ZERO, "dead zone")
 	check_eq(TouchControls.dpad_direction(Vector2(60, -60)), Vector2i(1, -1), "diagonal up-right")
 	check_eq(TouchControls.dpad_direction(Vector2(-60, 55)), Vector2i(-1, 1), "diagonal down-left")
-	# The wedge is 30 degrees: 15 on each side of the diagonal.
 	var inside := Vector2.from_angle(deg_to_rad(45.0 + 13.0)) * 100.0
 	var outside := Vector2.from_angle(deg_to_rad(45.0 + 17.0)) * 100.0
 	check_eq(TouchControls.dpad_direction(inside), Vector2i(1, 1), "13 degrees from the diagonal: both")

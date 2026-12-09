@@ -1,8 +1,5 @@
 class_name YouMarker
 extends Node2D
-## A large "YOU" arrow and pulse rings on the local player's monkey, from the countdown until
-## shortly after Go, so a player sees at once which monkey and which corner is theirs.
-## It points from inside the arena, so it never leaves the view: below a monkey in the top half.
 
 const TEXT := "YOU"
 const FONT_SIZE := 46
@@ -21,7 +18,6 @@ const RING_PERIOD := 0.9
 const RING_WIDTH := 7.0
 const RING_COUNT := 2
 const POP_TIME := 0.3
-## Seconds the marker stays after Go, then the time it takes to fade out.
 const STAY_AFTER_GO := 2.0
 const FADE_TIME := 0.5
 
@@ -29,7 +25,6 @@ var _color := Color.WHITE
 ## 1 when the arrow sits above the monkey and points down, -1 when it sits below and points up.
 var _side := 1.0
 var _time := 0.0
-## How far the arrow's tip is from the monkey's centre this frame.
 var _tip_distance := ARROW_GAP
 var _label := Label.new()
 
@@ -52,7 +47,6 @@ func start(color: Color, above: bool) -> void:
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## Go: the marker stays a moment, then fades out and frees itself.
 func finish() -> void:
 	var tween := create_tween()
 	tween.tween_interval(STAY_AFTER_GO)
@@ -63,7 +57,6 @@ func finish() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_tip_distance = ARROW_GAP + (sin(_time * BOUNCE_SPEED) * 0.5 + 0.5) * BOUNCE
-	# The label sits past the arrow's base, its near edge 4 px away.
 	var label_near := -_side * (_tip_distance + ARROW_HEIGHT + 4.0)
 	_label.position = Vector2(-LABEL_SIZE.x / 2.0, label_near - LABEL_SIZE.y if _side > 0.0 else label_near)
 	queue_redraw()

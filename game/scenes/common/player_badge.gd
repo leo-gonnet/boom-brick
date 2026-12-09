@@ -8,7 +8,6 @@ var _color_index := -1
 var _sprite: TextureRect
 
 
-## bot_level: a BotBrain.Level shows the robot monkey; Net.SLOT_NONE (or any other value) a human.
 static func create(color_index: int, bot_level: int = Net.SLOT_NONE) -> PlayerBadge:
 	var badge := PlayerBadge.new()
 	badge.custom_minimum_size = Vector2(SIZE, SIZE)
@@ -37,7 +36,6 @@ static func create(color_index: int, bot_level: int = Net.SLOT_NONE) -> PlayerBa
 	return badge
 
 
-## Swaps between the human and the robot monkey (an away player's autopilot shows as a bot).
 func set_bot_level(bot_level: int) -> void:
 	if _sprite == null:
 		return

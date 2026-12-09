@@ -9,14 +9,10 @@ signal player_joined(peer_id: int)
 signal player_left(peer_id: int)
 signal match_started()
 signal match_ended()
-## The host holds this join until the next round (or until the match ends).
 signal join_waiting()
-## The host went silent during a match: this client tries to join again (see RECONNECT_WINDOW_MS).
 signal reconnecting()
 signal player_away_changed(peer_id: int, away: bool)
-## Host only: a phone came back to its seat under a new peer id.
 signal player_rekeyed(old_id: int, new_id: int)
-## Clients: the host's app was paused (away) or came back after paused_ms.
 signal host_away_changed(away: bool, paused_ms: int)
 signal app_paused()
 signal app_resumed(paused_ms: int)
@@ -31,15 +27,11 @@ const SLOT_CYCLE: Array[int] = [BotBrain.Level.EASY, BotBrain.Level.NORMAL,
 const HOST_ID := 1
 const CONNECT_TIMEOUT := 5.0
 const ENET_MAX_CLIENTS := MAX_PLAYERS + 4
-## A silent peer is dropped after this long; a peer that said it is away (app paused) after AWAY_TIMEOUT_MS.
 const PEER_TIMEOUT_MS := 10000
 const AWAY_TIMEOUT_MS := 120000
 const AUTH_OK := "OK"
-## Let in while a match runs: the client goes straight to the match screen.
 const AUTH_OK_MATCH := "OK_MATCH"
-## Held until the next round; the client waits.
 const AUTH_WAIT := "WAIT"
-## How long a held join may wait: the rest of a round, plus a host away for AWAY_TIMEOUT_MS.
 const HELD_JOIN_TIMEOUT := 600.0
 const RECONNECT_WINDOW_MS := 120000
 const RECONNECT_RETRY := 2.0
@@ -49,7 +41,6 @@ const AUTH_REFUSED_PREFIX := "REFUSED:"
 const MATCH_STARTED_REFUSAL := "A match is in progress. Try again when it ends."
 const MATCH_FULL_REFUSAL := "A match is in progress and every seat is taken."
 const SOLO_REFUSAL := "This is a single player game."
-## A multiplayer match needs this many humans; bots fill the other slots.
 const MIN_MULTIPLAYER_HUMANS := 2
 const LOOPBACK := "127.0.0.1"
 const PLAYER_COLORS: Array[Color] = [
@@ -58,7 +49,6 @@ const PLAYER_COLORS: Array[Color] = [
 	Color(0.30, 0.78, 0.31),
 	Color(0.98, 0.82, 0.18),
 ]
-## A bot's name, by colour slot.
 const BOT_NAMES: Array[String] = ["Chili", "Splash", "Kiwi", "Banana"]
 ## Written by tools/build.sh from git; absent when running from the editor or tests.
 const VERSION_PATH := "res://version.txt"
@@ -67,16 +57,11 @@ const DEV_VERSION := "dev"
 var players: Dictionary[int, Dictionary] = {}
 var match_running: bool = false
 var discoverable: bool = false
-## Single player: hidden from the network, refuses joins, starts with one human.
 var solo: bool = false
 var last_results: Dictionary = {}
 var game_version: String = _read_version()
-## Clients: the host's app is paused.
 var host_away := false
-## Host, set by the match between two rounds: a join during the match is let in at once, not held.
 var admit_now := false
-## Lobby match settings: the host picks them, clients get them with the player list. Never saved:
-## each new game starts with the defaults.
 var target_score: int = Tuning.DEFAULT_TARGET_SCORE
 var map_kinds: Array[int] = MapGen.all_kinds()
 
@@ -91,13 +76,10 @@ var _tokens: Dictionary[int, String] = {}
 var _host_closing := false
 var _late_join := false
 var _held := false
-## Clients: Time.get_ticks_msec() until which a lost connection is retried; 0 = not reconnecting.
 var _reconnect_until := 0
 var _app_paused_at := 0
 var _connect_timer: Timer
-## The connection of a leave, off the multiplayer API, polled until the other side closes it.
 var _leaving_peer: ENetMultiplayerPeer
-## Host leaving: its clients, until each has taken the goodbye and disconnected.
 var _leaving_goodbyes: Array[ENetPacketPeer] = []
 var _leaving_until := 0
 var _slot_mode: Array[int] = [BotBrain.Level.NORMAL, BotBrain.Level.NORMAL,
@@ -105,7 +87,6 @@ var _slot_mode: Array[int] = [BotBrain.Level.NORMAL, BotBrain.Level.NORMAL,
 
 
 func _ready() -> void:
-	# Keeps networking timers running while a match is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(false)
 	_connect_timer = Timer.new()
@@ -114,7 +95,6 @@ func _ready() -> void:
 	add_child(_connect_timer)
 	var scene_multiplayer := _scene_multiplayer()
 	scene_multiplayer.auth_callback = _on_auth_data
-	# The client's connect timer catches a host that never answers; a held join waits much longer.
 	scene_multiplayer.auth_timeout = HELD_JOIN_TIMEOUT
 	scene_multiplayer.peer_authenticating.connect(_on_peer_authenticating)
 	scene_multiplayer.peer_authentication_failed.connect(_on_peer_authentication_failed)
@@ -148,7 +128,6 @@ func _await_goodbyes(goodbyes: Array[ENetPacketPeer]) -> void:
 		enet.host.service(5)
 
 
-# Polls a left connection until the other side closes it (it saw the goodbye) or LEAVE_LINGER_MS passes.
 func _process(_delta: float) -> void:
 	if _leaving_peer == null:
 		set_process(false)
@@ -206,15 +185,12 @@ func on_app_resumed() -> void:
 	app_resumed.emit(paused_ms)
 
 
-## Tests (--fake-pause, see Match): acts like Android pausing the app for `seconds` of wall clock.
-## The process sleeps, so it sends and answers nothing.
 func fake_pause(seconds: float) -> void:
 	on_app_paused()
 	OS.delay_msec(int(seconds * 1000.0))
 	on_app_resumed()
 
 
-## --connect-timeout=SECONDS shortens the wait for a host that never answers (tests).
 func _connect_timeout() -> float:
 	return float(DevFlags.get_value("connect-timeout", str(CONNECT_TIMEOUT)))
 
@@ -237,7 +213,6 @@ func host_game(player_name: String, as_solo: bool = false) -> Error:
 	_state = State.ONLINE
 	solo = as_solo
 	_local_name = Settings.clean_name(player_name)
-	# A random color (the bots take the others' names); --seed picks the same one for a replay.
 	var color := posmod(int(DevFlags.get_value("seed", str(randi()))), MAX_PLAYERS)
 	players = {HOST_ID: {"name": _local_name, "color": color, "is_bot": false}}
 	_slot_mode.fill(SLOT_NONE if DevFlags.has("no-bots") else BotBrain.Level.NORMAL)
@@ -267,7 +242,6 @@ func join_game(address: String, player_name: String) -> Error:
 	return OK
 
 
-## Launch after Android killed the app mid-match: join the saved game again, retrying for a while.
 func rejoin_saved() -> Error:
 	_log("rejoining '%s' at %s" % [Settings.rejoin_game, Settings.rejoin_address])
 	_reconnect_until = Time.get_ticks_msec() + RECONNECT_WINDOW_MS
@@ -328,7 +302,6 @@ func _end_linger() -> void:
 	set_process(false)
 
 
-# Host leaving on purpose: the connections to its clients, to close once they have its goodbye.
 func _goodbye_peers() -> Array[ENetPacketPeer]:
 	var goodbyes: Array[ENetPacketPeer] = []
 	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
@@ -365,7 +338,6 @@ func is_reconnecting() -> bool:
 	return _reconnect_until != 0
 
 
-## The host holds this client's join until the next round.
 func is_held() -> bool:
 	return _held
 
@@ -405,12 +377,10 @@ func is_bot(peer_id: int) -> bool:
 	return Seats.is_bot(players, peer_id)
 
 
-## A human whose app is paused or who dropped during the match: the host's autopilot plays the seat.
 func is_away(peer_id: int) -> bool:
 	return Seats.is_away(players, peer_id)
 
 
-## Host: lets in every join held until the round break. Called by the match between two rounds.
 func admit_held() -> void:
 	if not is_host():
 		return
@@ -427,7 +397,6 @@ func has_pending_joins() -> bool:
 	return not _pending_joins.is_empty()
 
 
-## The build version (see tools/version.sh); joining needs the exact same string.
 static func _read_version() -> String:
 	if not FileAccess.file_exists(VERSION_PATH):
 		return DEV_VERSION
@@ -511,8 +480,6 @@ func get_bot_level(peer_id: int) -> int:
 	return int(players[peer_id].get("bot_level", BotBrain.Level.NORMAL))
 
 
-## The level whose robot look a seat shows during a match: a bot's own level, the autopilot's for
-## an away player, SLOT_NONE (the human look) otherwise.
 func get_look_level(peer_id: int) -> int:
 	if is_away(peer_id):
 		return Tuning.AUTOPILOT_LEVEL
@@ -542,7 +509,6 @@ func can_start_match() -> bool:
 			and _pending_joins.is_empty() and has_enough_humans(solo, human_count())
 
 
-## Single player starts alone; multiplayer needs MIN_MULTIPLAYER_HUMANS (bots fill the rest).
 static func has_enough_humans(is_solo: bool, humans: int) -> bool:
 	return humans >= (1 if is_solo else MIN_MULTIPLAYER_HUMANS)
 
@@ -554,7 +520,6 @@ func start_match() -> void:
 	_rpc_start_match.rpc()
 
 
-## record: the match stats for the results screen (MatchRecord.summary).
 func end_match(scores: Dictionary, winner_id: int, record: Dictionary = {}) -> void:
 	if not is_host() or not match_running:
 		push_warning("Net.end_match: only the host can end a running match.")
@@ -605,7 +570,6 @@ func _rpc_end_match(results: Dictionary) -> void:
 	Settings.clear_rejoin()
 	match_ended.emit()
 	if is_host():
-		# A dropped player's seat lasts until the match ends; an away player who is still connected stays.
 		for peer_id: int in players.keys():
 			if bool(players[peer_id].get("dropped", false)):
 				_log("seat of '%s' freed" % get_player_name(peer_id))
@@ -618,7 +582,6 @@ func _rpc_end_match(results: Dictionary) -> void:
 		admit_held()
 
 
-## A client saves the game to rejoin at each round start (see Settings.save_rejoin).
 func mark_rejoin_point() -> void:
 	if not is_host() and _state == State.ONLINE:
 		Settings.save_rejoin(_join_address, "%s's game" % get_player_name(HOST_ID))
@@ -660,7 +623,6 @@ func _rpc_sync_players(new_players: Dictionary, running: bool, settings: Diction
 	players_changed.emit()
 
 
-## A client's app is paused (away) or back. Host only.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_set_away(away: bool) -> void:
 	var sender := multiplayer.get_remote_sender_id()
@@ -678,7 +640,6 @@ func _rpc_host_away(away: bool, paused_ms: int) -> void:
 	host_away_changed.emit(away, maxi(paused_ms, 0))
 
 
-## A client leaves on purpose (Leave button): its seat is freed, not kept like after a drop. Host only.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_leaving() -> void:
 	var sender := multiplayer.get_remote_sender_id()
@@ -688,7 +649,6 @@ func _rpc_leaving() -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(sender)
 
 
-## Sent by a host that leaves on purpose, so its clients do not try to reconnect.
 @rpc("authority", "call_remote", "reliable")
 func _rpc_host_closing() -> void:
 	_host_closing = true
@@ -707,7 +667,6 @@ func _set_away(peer_id: int, away: bool) -> void:
 	players_changed.emit()
 
 
-## Sent just before the host drops a peer that was admitted but arrived as a match started.
 @rpc("authority", "call_remote", "reliable")
 func _rpc_refused(reason: String) -> void:
 	_refusal = reason
@@ -771,13 +730,10 @@ func _check_join_request(peer_id: int, text: String) -> void:
 	get_tree().create_timer(1.0).timeout.connect(_kick_pending.bind(peer_id))
 
 
-# A join during a match: back to the phone's own seat, or into a free seat (a bot's or an empty slot).
-# Held until the round break, so the phone never sees half a round.
 func _hold_join(peer_id: int, player_name: String, token: String) -> void:
 	var scene_multiplayer := _scene_multiplayer()
 	var seat := Seats.seat_for_token(players, _tokens, token, HOST_ID)
 	if seat != 0:
-		# The same phone (same token) trying again: the newest attempt gets the seat.
 		for other_id: int in _pending_joins.keys():
 			if int(_pending_joins[other_id]["seat"]) == seat:
 				_log("peer %d replaces the pending join %d for seat %d" % [peer_id, other_id, seat])
@@ -800,7 +756,6 @@ func _hold_join(peer_id: int, player_name: String, token: String) -> void:
 		scene_multiplayer.disconnect_peer(seat)
 		_on_peer_disconnected(seat)
 	_pending_joins[peer_id] = {"name": player_name, "token": token, "seat": seat, "held": true, "late": true}
-	# Held for the rest of the round, maybe longer if the host is away: wait like for an away phone.
 	_set_peer_timeout(peer_id, AWAY_TIMEOUT_MS)
 	_log("holding peer %d '%s' for %s" % [peer_id, player_name,
 			"seat %d" % seat if seat != 0 else "a free seat"])
@@ -891,7 +846,6 @@ func _on_peer_disconnected(peer_id: int) -> void:
 			players_changed.emit()
 		return
 	if match_running and not solo and not is_bot(peer_id) and not bool(players[peer_id].get("leaving", false)):
-		# The seat and its score stay for the rest of the match; the autopilot plays it.
 		_log("player %d '%s' dropped, seat kept" % [peer_id, get_player_name(peer_id)])
 		players[peer_id]["dropped"] = true
 		if is_away(peer_id):
@@ -1016,7 +970,6 @@ func _close() -> void:
 	_reset_match_settings()
 
 
-## A newcomer's color: any slot without a human (empty or a bot's), at random.
 func _random_free_slot(avoid_bots: bool = false) -> int:
 	var free := Seats.free_slots(players, MAX_PLAYERS)
 	if avoid_bots:

@@ -289,7 +289,6 @@ func _animate_trees() -> void:
 	for cell: Vector2i in _tree_fruit:
 		var fruit := _tree_fruit[cell]
 		if not _tree_emptied.has(cell):
-			# Gold in a chest does not sway like fruit on a tree.
 			var sway := 0.0 if _kind == MapGen.Kind.PIRATE else SWAY_ANGLE
 			fruit.rotation = sin(now * SWAY_SPEED + cell.x * 1.7 + cell.y) * sway
 			var shining := fmod(now + cell.x * 0.37 + cell.y * 0.21, SHINE_PERIOD) < SHINE_TIME
@@ -396,7 +395,6 @@ func _fruit_color() -> Color:
 	return BANANA_COLOR
 
 
-# Pirate map: animated sea under the whole middle row; a bridge on top where it crosses.
 func _add_sea(cell: Vector2i, bridge: bool) -> void:
 	var sprites: Array[Sprite2D] = []
 	var sea := Sprite2D.new()
@@ -451,7 +449,6 @@ func _draw_rim_shadow() -> void:
 			[clear, RIM_SHADOW_COLOR, RIM_SHADOW_COLOR, clear])
 
 
-# The border is one continuous rim. Top and bottom rows are only half on screen.
 static func _wall_tile(cell: Vector2i) -> Tile:
 	var left := cell.x == 0
 	var right := cell.x == ArenaGrid.WIDTH - 1

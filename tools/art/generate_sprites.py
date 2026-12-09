@@ -2583,7 +2583,6 @@ def save_adaptive_icons(bg, fg, suffix=""):
         down(bg, (size, size)).save(ROOT / "game" / "icon_adaptive_bg.png", optimize=True)
 
 
-# ---------------------------------------------------------------- Pirate map
 PIRATE = {
     "deck": "#C99A62",
     "deck_alt": "#BC8C55",

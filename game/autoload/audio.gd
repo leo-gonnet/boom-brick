@@ -95,7 +95,6 @@ func _notification(what: int) -> void:
 		AudioServer.set_bus_mute(0, what == NOTIFICATION_APPLICATION_PAUSED)
 
 
-# Plays a sound by name (variants name_1..name_4 are picked at random). False if skipped or missing.
 func play(sound: String, pitch_jitter := DEFAULT_JITTER, pan := 0.0, pitch := 1.0) -> bool:
 	var streams := _variants(sound)
 	if streams.is_empty() or _pool.is_empty() or _silent:
@@ -116,7 +115,6 @@ func play(sound: String, pitch_jitter := DEFAULT_JITTER, pan := 0.0, pitch := 1.
 	return true
 
 
-# Pan for a point at `ratio` (0 left edge .. 1 right edge) of the arena.
 func pan_for(ratio: float) -> float:
 	return clampf(ratio * 2.0 - 1.0, -1.0, 1.0) * MAX_PAN
 
@@ -147,7 +145,6 @@ func music_path(track: String) -> String:
 	return path if ResourceLoader.exists(path) else ""
 
 
-# Crossfades to a looping track; a missing file just fades the current one out.
 func play_music(track: String) -> void:
 	if track == _music:
 		return
@@ -179,7 +176,6 @@ func set_music_speed(speed: float) -> void:
 		deck.pitch_scale = speed
 
 
-# Lowers the music to half for `hold` seconds (under a sting).
 func duck_music(hold: float) -> void:
 	if _duck_tween != null:
 		_duck_tween.kill()

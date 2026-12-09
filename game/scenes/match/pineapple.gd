@@ -16,7 +16,6 @@ var _fruit := Sprite2D.new()
 
 
 func _ready() -> void:
-	# Flies in _process.
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 
 

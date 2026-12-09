@@ -19,7 +19,6 @@ static var _textures: Dictionary[PowerUp.Kind, Texture2D] = {}
 
 var kind := PowerUp.Kind.BOMB
 var cell := Vector2i.ZERO
-## Host only: the way it slides on Christmas ice, or ZERO.
 var slide := Vector2i.ZERO
 
 var _elapsed := 0.0
@@ -30,7 +29,6 @@ var _speed := Conveyor.SPEED_PIXELS
 
 
 func _ready() -> void:
-	# Drifts in _process.
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 
 
@@ -57,7 +55,6 @@ func drift_to(next: Vector2i, speed: float) -> void:
 	_speed = speed
 
 
-## The cell the item is drawn on: while drifting, `cell` is already the one it heads to.
 func drawn_cell() -> Vector2i:
 	return ArenaGrid.world_to_cell(position)
 

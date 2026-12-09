@@ -4,10 +4,8 @@ signal navigate_requested(scene_path: String)
 
 const GOLD := Color(1, 0.82, 0.25)
 const STATS_FONT_SIZE := 18
-## Medal colours by MatchRecord.Medal: gold, silver, bronze.
 const MEDAL_COLORS: Array[Color] = [Color(1, 0.82, 0.25), Color(0.82, 0.86, 0.9), Color(0.85, 0.55, 0.3)]
 const CHIP_BACK := Color(0.06, 0.14, 0.09, 0.85)
-## The medals pop in one after the other, rarest first.
 const MEDAL_FIRST := 0.5
 const MEDAL_STEP := 0.45
 
@@ -41,12 +39,10 @@ func _ready() -> void:
 	var rank := 0
 	for index: int in rows.size():
 		var row: Dictionary = rows[index]
-		# Rows come best first: equal scores share a rank (1, 2, 2, 4).
 		if index == 0 or int(row.get("score", 0)) != int(rows[index - 1].get("score", 0)):
 			rank = index + 1
 		var peer_id := int(row.get("peer_id", 0))
 		names[peer_id] = row.get("name", "?")
-		# The row's medals stand on its right, beside the score.
 		var medals := VBoxContainer.new()
 		medals.add_theme_constant_override("separation", 4)
 		medals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -139,7 +135,6 @@ static func _stats_text(stats: Dictionary) -> String:
 	return "  ·  ".join(parts)
 
 
-## A medal chip: medal, title in the medal's colour, then what earned it.
 func _make_medal(award: Dictionary) -> Control:
 	var color := MEDAL_COLORS[clampi(int(award.get("medal", 0)), 0, MEDAL_COLORS.size() - 1)]
 	var chip := PanelContainer.new()
@@ -198,7 +193,6 @@ func _go_back() -> void:
 	navigate_requested.emit(Main.LOBBY if Net.is_online() else Main.MENU)
 
 
-## A round medal on a ribbon, drawn in the medal's colour.
 class Medal:
 	extends Control
 

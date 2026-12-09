@@ -364,7 +364,6 @@ func _pineapple_safe(landing: Vector2i) -> bool:
 	return not danger.has(brain._cell)
 
 
-# A bot that does not hunt with pineapples never throws one onto a player.
 func _pineapple_allowed(landing: Vector2i, enemies: Array[Vector2i]) -> bool:
 	if brain._profile.pineapple_hunts:
 		return true

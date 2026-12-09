@@ -29,7 +29,6 @@ class Flame:
 class Result:
 	extends RefCounted
 	var flames: Dictionary[Vector2i, Explosion.Flame] = {}
-	## Link bits of every burning cell; always filled (flames only on request).
 	var links: Dictionary[Vector2i, int] = {}
 	var exploded_bombs: Array[Vector2i] = []
 	var destroyed_bricks: Array[Vector2i] = []

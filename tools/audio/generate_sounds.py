@@ -38,7 +38,6 @@ CATEGORIES = {
 }
 
 
-# ---------------------------------------------------------------- DSP helpers
 
 def times(duration):
     return np.arange(int(duration * SR)) / SR
@@ -166,7 +165,6 @@ def note(freq):
     return 440.0 * 2 ** ((base + 12 * (int(rest) - 4)) / 12)
 
 
-# ---------------------------------------------------------------- sounds
 
 def bomb_place():
     d = 0.28
@@ -565,7 +563,6 @@ SOUNDS = {
 }
 
 
-# ---------------------------------------------------------------- mastering and checks
 
 def db(value):
     return 20 * math.log10(max(value, 1e-12))

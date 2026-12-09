@@ -2,14 +2,10 @@ class_name Scoring
 extends RefCounted
 
 
-## The round ends at one survivor (none when playing alone). Bots alone do not end it: they
-## fight it out in the showdown.
 static func round_over(alive_ids: Array[int], player_count: int) -> bool:
 	return alive_ids.size() <= (1 if player_count > 1 else 0)
 
 
-## Showdown: no human who plays is alive (an away player's autopilot counts like a bot), but the
-## round goes on.
 static func showdown(alive_ids: Array[int], human_ids: Array[int], player_count: int) -> bool:
 	if player_count < 2 or round_over(alive_ids, player_count):
 		return false
@@ -26,7 +22,6 @@ static func round_winners(alive_ids: Array[int], player_count: int) -> Array[int
 	return winners
 
 
-## Lobby: the points to win after a tap on `current` (the next option, back to the first after the last).
 static func next_target_score(current: int) -> int:
 	var options := Tuning.TARGET_SCORE_OPTIONS
 	return options[(options.find(current) + 1) % options.size()]
@@ -46,7 +41,6 @@ static func match_winner(scores: Dictionary[int, int], target: int) -> int:
 	return best_id if best >= target and not tied else 0
 
 
-## Players one round win away from the match: one more point puts them at the target, alone in the lead.
 static func match_point_ids(scores: Dictionary[int, int], ids: Array[int], target: int) -> Array[int]:
 	var result: Array[int] = []
 	if ids.size() < 2:
@@ -64,7 +58,6 @@ static func match_point_ids(scores: Dictionary[int, int], ids: Array[int], targe
 	return result
 
 
-## The player alone in the lead with at least one point (wears the crown), or 0.
 static func leader(scores: Dictionary[int, int], ids: Array[int]) -> int:
 	var best_id := 0
 	var best := 0

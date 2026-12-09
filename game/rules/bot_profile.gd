@@ -1,6 +1,5 @@
 class_name BotProfile
 extends RefCounted
-## Bot difficulty: every number a bot level can change.
 
 const SAFETY_MARGIN := 0.2
 const REACTION_MIN := 0.15
@@ -52,7 +51,6 @@ var quick_items := false
 var mine_reach := 8
 var careful_mines := true
 var random_throw_chance := 0.0
-## Pineapples aimed at players (false: only at bricks and trees, never landing on a player).
 var pineapple_hunts := true
 ## Misjudged bombs, rolled once per bomb (only with BotBrain.mistakes): the fuse error is
 ## added to an enemy bomb's time left (positive: thinks it has more time).
@@ -63,9 +61,7 @@ var own_fuse_error_max := 0.0
 ## the first (a 1-cell blast is always read right), up to the max.
 var short_range_per_cell := 0.04
 var short_range_max := 0.15
-## Chance not to see that a bomb is set off early by another blast.
 var chain_blind_chance := 0.5
-## Chance to run to any safe cell nearly as close as the best one.
 var bad_escape_chance := 0.0
 
 

@@ -1,13 +1,10 @@
 class_name ZooView
 extends Node2D
-## Zoo map: the "DO NOT FEED" sign and the keeper: his warning, his thrown bananas and his mood.
-## Driven by the round clock on every phone; the host lands the bananas and fires the darts.
 
 const KEEPER_TEXTURE := preload("res://assets/sprites/zoo_keeper.png")
 const SIGN_TEXTURE := preload("res://assets/sprites/zoo_sign.png")
 const BANANA_TEXTURE := preload("res://assets/sprites/zoo_banana.png")
 enum KeeperFrame { HAPPY, THROW, ANGRY, BLOW }
-## The sign hangs on the bottom rim (the half row shown), clear of the round timer at the top.
 const SIGN_TOP := Arena.PIXEL_SIZE.y - ArenaGrid.CELL_SIZE + 2.0
 const POP_TIME := 0.2
 const BLINK_HZ := 6.0
@@ -58,7 +55,6 @@ func reset(on: bool) -> void:
 	queue_redraw()
 
 
-## A new visit announced by the host: the warning starts.
 func show_visit(visit: int, mood: Keeper.Mood, post: Vector2i, cells: Array[Vector2i]) -> void:
 	_visit = visit
 	_mood = mood
@@ -70,7 +66,6 @@ func show_visit(visit: int, mood: Keeper.Mood, post: Vector2i, cells: Array[Vect
 	Audio.play("keeper_whistle" if mood == Keeper.Mood.FEED else "keeper_angry", 0.03, _pan())
 
 
-## The host's bananas landed: stop drawing them in the air.
 func bananas_landed() -> void:
 	_landed = true
 	queue_redraw()
@@ -87,7 +82,6 @@ func advance(time: float) -> void:
 	queue_redraw()
 
 
-## Round over: the keeper leaves at once.
 func stop() -> void:
 	_keeper.hide()
 	_visit = -1
@@ -103,7 +97,6 @@ func _place_keeper() -> void:
 	_keeper.visible = since >= 0.0 and until > 0.0
 	if not _keeper.visible:
 		return
-	# He rises from behind the wall, and sinks back when he leaves.
 	var pop := clampf(minf(since, until) / POP_TIME, 0.0, 1.0)
 	_keeper.scale = Vector2(1.0, pop)
 	_keeper.offset = Vector2(0.0, ArenaGrid.CELL_SIZE * 0.5 * (1.0 - pop) / maxf(pop, 0.05))
@@ -131,7 +124,6 @@ func _draw() -> void:
 		_draw_feeding()
 
 
-# The dart lane blinks from the warning until the last dart leaves.
 func _draw_lane() -> void:
 	var last := Keeper.shot_time(_visit, Tuning.KEEPER_DARTS - 1)
 	if _time > last or fmod(_time * BLINK_HZ, 1.0) >= 0.5:
@@ -145,7 +137,6 @@ func _draw_lane() -> void:
 		draw_rect(Rect2(Vector2(cell) * ArenaGrid.CELL_SIZE + Vector2.ONE * LANE_INSET, size), LANE_COLOR)
 
 
-# Blinking shadows where the bananas will land, then the bananas flying in an arc.
 func _draw_feeding() -> void:
 	if _landed:
 		return

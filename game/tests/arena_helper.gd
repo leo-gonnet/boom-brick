@@ -1,5 +1,4 @@
 extends RefCounted
-## Random bricks-and-pillars arena used by the unit tests (the game uses MapGen).
 
 const DEFAULT_BRICK_RATIO := 0.7
 

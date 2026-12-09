@@ -5,7 +5,6 @@ signal volumes_changed()
 const FILE_PATH := "user://settings.cfg"
 ## This phone's seat token and the game to rejoin; kept apart so dev and test runs never rewrite settings.
 const SESSION_PATH := "user://session.cfg"
-## After a match round starts, a killed app rejoins that game on launch for this long.
 const REJOIN_WINDOW_SECONDS := 300
 const NAME_MIN_LENGTH := 3
 const NAME_MAX_LENGTH := 12
@@ -20,13 +19,10 @@ const VIBRATION_WIN_MS := 120
 var player_name: String = DEFAULT_NAME
 var music_volume := DEFAULT_MUSIC_VOLUME
 var sfx_volume := DEFAULT_SFX_VOLUME
-## Until the player picks, touch controls follow the device: on when it has a touchscreen.
 var touch_controls := DisplayServer.is_touchscreen_available()
 var vibration := DEFAULT_VIBRATION
-## Tests point this at their own file so they never touch the player's settings.
 var file_path := FILE_PATH
 var session_path := SESSION_PATH
-## The game to rejoin on launch (see save_rejoin); empty when there is none.
 var rejoin_address := ""
 var rejoin_game := ""
 var rejoin_until := 0
@@ -76,7 +72,6 @@ func set_vibration(enabled: bool) -> void:
 	_save()
 
 
-## Buzzes the phone for `duration_ms`, unless vibration is off. Does nothing on PC.
 func vibrate(duration_ms: int) -> void:
 	if vibration and OS.has_feature("mobile"):
 		Input.vibrate_handheld(duration_ms)
@@ -89,8 +84,6 @@ func player_token() -> String:
 	return DevFlags.get_value("token", "name:" + dev_name if not dev_name.is_empty() else _token)
 
 
-## Remembers the game this client plays in, so the app can rejoin it after Android kills it.
-## Not for test copies started with --auto-join or --auto-discover.
 func save_rejoin(address: String, game_name: String) -> void:
 	if DevFlags.has("auto-join") or DevFlags.has("auto-discover"):
 		return
