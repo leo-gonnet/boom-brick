@@ -2,6 +2,9 @@ class_name Bomb
 extends Node2D
 
 const FUSE_TIME := Tuning.BOMB_FUSE
+# The bomb sorts almost a full player reach above its centre: a player still overlapping it
+# (on it, free to walk back) draws in front, and only one blocked above it goes behind.
+const SORT_LIFT := ArenaGrid.CELL_SIZE / 2.0 + Movement.RADIUS - 1.0
 
 var id := 0
 var cell := Vector2i.ZERO
@@ -16,8 +19,14 @@ var previous_cell := Vector2i.ZERO
 
 var _elapsed := 0.0
 
-@onready var _body: Sprite2D = $Body
-@onready var _spark: Sprite2D = $Body/Spark
+@onready var _sort: Node2D = $Sort
+@onready var _body: Sprite2D = $Sort/Body
+@onready var _spark: Sprite2D = $Sort/Body/Spark
+
+
+func _ready() -> void:
+	_sort.position.y = -SORT_LIFT
+	_body.position.y = SORT_LIFT
 
 
 func setup(bomb_id: int, bomb_cell: Vector2i, bomb_owner: int, bomb_range: int) -> void:

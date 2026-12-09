@@ -470,9 +470,6 @@ class Crown:
 	const EDGE := Color(0.35, 0.15, 0.02)
 	const JEWEL := Color(0.85, 0.15, 0.2)
 
-	func _ready() -> void:
-		z_index = 2
-
 	func _draw() -> void:
 		var half := WIDTH / 2.0
 		var points := PackedVector2Array([

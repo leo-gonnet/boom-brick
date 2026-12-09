@@ -61,6 +61,7 @@ unique_name_in_owner = true
 
 [node name="Bombs" type="Node2D" parent="View/World"]
 unique_name_in_owner = true
+y_sort_enabled = true
 
 [node name="Flames" type="Node2D" parent="View/World"]
 unique_name_in_owner = true

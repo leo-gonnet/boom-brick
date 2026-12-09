@@ -5,11 +5,14 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/bomb_spark.png" id="3_spark"]
 
 [node name="Bomb" type="Node2D"]
+y_sort_enabled = true
 script = ExtResource("1_bomb")
 
-[node name="Body" type="Sprite2D" parent="."]
+[node name="Sort" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Sort"]
 texture = ExtResource("2_bomb")
 
-[node name="Spark" type="Sprite2D" parent="Body"]
+[node name="Spark" type="Sprite2D" parent="Sort/Body"]
 position = Vector2(20, -28)
 texture = ExtResource("3_spark")

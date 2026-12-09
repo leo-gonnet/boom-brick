@@ -171,6 +171,7 @@ func _ready() -> void:
 	_blocks.y_sort_origin = -BLOCK_SORT_LIFT
 	_apply_theme(MapGen.Kind.JUNGLE)
 	_effects.name = "Effects"
+	_effects.z_index = 1
 	_trees.name = "Trees"
 	_trees.y_sort_enabled = true
 	_water.name = "Water"
