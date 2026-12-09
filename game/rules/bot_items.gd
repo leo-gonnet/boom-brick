@@ -239,7 +239,7 @@ func _can_bury(cell: Vector2i) -> bool:
 func _leaves_room(cell: Vector2i) -> bool:
 	for direction: Vector2i in BotBrain.DIRECTIONS:
 		var first := cell + direction
-		if brain._is_blocked(first) or brain._mine_zone.has(first):
+		if brain._walk_blocked(first) or brain._mine_zone.has(first):
 			continue
 		var seen: Dictionary[Vector2i, bool] = {cell: true, first: true}
 		var queue: Array[Vector2i] = [first]
@@ -249,7 +249,7 @@ func _leaves_room(cell: Vector2i) -> bool:
 			head += 1
 			for next_direction: Vector2i in BotBrain.DIRECTIONS:
 				var next := current + next_direction
-				if seen.has(next) or brain._is_blocked(next) or brain._mine_zone.has(next):
+				if seen.has(next) or brain._walk_blocked(next) or brain._mine_zone.has(next):
 					continue
 				seen[next] = true
 				queue.append(next)

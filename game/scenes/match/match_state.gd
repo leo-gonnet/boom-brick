@@ -13,6 +13,8 @@ var sudden_death_at := INF
 var closed := 0
 var closing_order := SuddenDeath.closing_order(SuddenDeath.centre_area())
 var has_water := false
+## Christmas map: ponds where players and power-ups slide (see Ice).
+var has_ice := false
 ## Pirate map: the side cannons fire on the round clock; cannon_shots counts those already fired.
 var has_cannons := false
 var cannon_shots := 0

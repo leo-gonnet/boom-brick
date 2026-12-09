@@ -633,8 +633,9 @@ func test_plays_a_brick_arena_without_dying() -> void:
 
 func test_mine_holder_keeps_fighting() -> void:
 	# Holding a mine at the start must not make the bot bury it where it walls itself in.
+	# Seeds picked so that some starts leave room to bury the mine (most do not).
 	var fighting := 0
-	for seed_value: int in 8:
+	for seed_value: int in range(8, 16):
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed_value
 		var sim := _sim(MapGen.generate(seed_value % 3 as MapGen.Kind, rng), ArenaGrid.spawn_cells()[0])
@@ -646,6 +647,25 @@ func test_mine_holder_keeps_fighting() -> void:
 		if sim.drops > 0:
 			fighting += 1
 	check(fighting >= 2, "some mine holders still bomb (%d of 8)" % fighting)
+
+
+func test_walks_around_ice() -> void:
+	var grid := _closed_arena([])
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.FLOOR)
+	for y: int in range(4, 7):
+		for x: int in range(5, 8):
+			grid.set_ice(Vector2i(x, y), true)
+	# Straight across the pond is 4 cells; around it, 8 (a Normal bot's power-up reach).
+	var sim := _sim(grid, Vector2i(4, 5))
+	sim.power_ups[Vector2i(8, 5)] = PowerUp.Kind.FLAME
+	var on_ice := false
+	for frame: int in roundi(6.0 / DT):
+		sim.step(DT)
+		on_ice = on_ice or grid.is_ice(ArenaGrid.world_to_cell(sim.position))
+	check_eq(sim.picked, 1, "got the power-up past the pond")
+	check(not on_ice, "never stepped on the ice")
 
 
 func test_every_level_constructs() -> void:

@@ -579,7 +579,7 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 	var arrive := 0.0
 	for index: int in cells.size():
 		var cell := cells[index]
-		if index > 0 and _is_blocked(cell):
+		if index > 0 and _walk_blocked(cell):
 			return false
 		if index == cells.size() - 1:
 			return _can_stay(cell, enter)
@@ -639,6 +639,12 @@ func _is_blocked(cell: Vector2i) -> bool:
 			or _blocked_cells.has(cell)
 
 
+## Christmas: bots walk around the ponds, as a slide would carry them off their plan. A bot
+## already on the ice may walk on it, or it could be stuck there.
+func _walk_blocked(cell: Vector2i) -> bool:
+	return _is_blocked(cell) or (_snap.grid.is_ice(cell) and not _snap.grid.is_ice(_cell))
+
+
 func _search(escaping: bool) -> Reach:
 	var reach := Reach.new()
 	reach.parents[_cell] = _cell
@@ -659,7 +665,7 @@ func _search(escaping: bool) -> Reach:
 		done[current] = true
 		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
-			if done.has(next) or _is_blocked(next):
+			if done.has(next) or _walk_blocked(next):
 				continue
 			var step := _step_time(current, direction)
 			var time := _start_time(next) if current == _cell else arrive[current] + step
@@ -768,7 +774,7 @@ func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:
 		head += 1
 		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
-			if not parents.has(next) and not _is_blocked(next) \
+			if not parents.has(next) and not _walk_blocked(next) \
 					and not (avoid_flames and _burning_now(next)):
 				parents[next] = current
 				queue.append(next)
@@ -1027,7 +1033,7 @@ func _has_escape_from(start: Vector2i) -> bool:
 			return true
 		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
-			if arrive.has(next) or _is_blocked(next):
+			if arrive.has(next) or _walk_blocked(next):
 				continue
 			var step := _step_time(current, direction)
 			var leave := arrive[current] + 0.5 * step

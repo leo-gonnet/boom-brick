@@ -19,9 +19,12 @@ static var _textures: Dictionary[PowerUp.Kind, Texture2D] = {}
 
 var kind := PowerUp.Kind.BOMB
 var cell := Vector2i.ZERO
+## Host only: the way it slides on Christmas ice, or ZERO.
+var slide := Vector2i.ZERO
 
 var _elapsed := 0.0
 var _leaving := false
+var _speed := Conveyor.SPEED_PIXELS
 
 @onready var _icon: Sprite2D = $Icon
 
@@ -48,9 +51,10 @@ static func icon(power_up_kind: PowerUp.Kind) -> Texture2D:
 	return _textures[power_up_kind]
 
 
-func drift_to(next: Vector2i) -> void:
+func drift_to(next: Vector2i, speed: float) -> void:
 	position = ArenaGrid.cell_to_world(cell)
 	cell = next
+	_speed = speed
 
 
 ## The cell the item is drawn on: while drifting, `cell` is already the one it heads to.
@@ -63,7 +67,7 @@ func is_drifting() -> bool:
 
 
 func _process(delta: float) -> void:
-	position = position.move_toward(ArenaGrid.cell_to_world(cell), Conveyor.SPEED_PIXELS * delta)
+	position = position.move_toward(ArenaGrid.cell_to_world(cell), _speed * delta)
 	if _leaving:
 		return
 	_elapsed += delta

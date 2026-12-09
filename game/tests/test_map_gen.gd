@@ -61,7 +61,7 @@ func test_counts() -> void:
 			for y: int in ArenaGrid.HEIGHT:
 				for x: int in ArenaGrid.WIDTH:
 					var cell := Vector2i(x, y)
-					if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell):
+					if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell) and not grid.is_ice(cell):
 						dry += 1
 			var free := dry - ArenaGrid.spawn_safe_cells().size()
 			var bricks := grid.count(ArenaGrid.Cell.BRICK)
@@ -93,7 +93,8 @@ func test_river_loop() -> void:
 					exits += 1
 		check_eq(water, loop.size(), "only the loop is water")
 		check(exits >= 2, "loop opens on the rest of the map")
-	check_eq(_shared_map(MapGen.Kind.JUNGLE, 1).to_array().slice(ArenaGrid.WIDTH * ArenaGrid.HEIGHT).count(0),
+	var size := ArenaGrid.WIDTH * ArenaGrid.HEIGHT
+	check_eq(_shared_map(MapGen.Kind.JUNGLE, 1).to_array().slice(size, 2 * size).count(0),
 			ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "no water in the jungle")
 
 
@@ -146,6 +147,44 @@ func test_christmas_is_symmetric() -> void:
 				var cell := Vector2i(x, y)
 				check_eq(grid.get_cell(cell), grid.get_cell(MapGen.mirror_cell(cell)), "christmas seed %d: %s mirrored" % [seed_value, cell])
 				check(not grid.is_water(cell), "christmas: no water")
+
+
+func test_christmas_ponds() -> void:
+	check(not MapGen.pond_spots().is_empty(), "some pond spots")
+	var pond_cells := 2 * Tuning.POND_SIZE * Tuning.POND_SIZE
+	var banned := {}
+	for cell: Vector2i in MapGen.rock_free_cells() + ArenaGrid.spawn_safe_cells():
+		banned[cell] = true
+	for seed_value: int in SEEDS:
+		var grid := _shared_map(MapGen.Kind.CHRISTMAS, seed_value)
+		var label := "christmas seed %d" % seed_value
+		var ice := 0
+		for y: int in ArenaGrid.HEIGHT:
+			for x: int in ArenaGrid.WIDTH:
+				var cell := Vector2i(x, y)
+				if not grid.is_ice(cell):
+					continue
+				ice += 1
+				check(grid.is_ice(MapGen.mirror_cell(cell)), "%s: %s ice mirrored" % [label, cell])
+				check_eq(grid.get_cell(cell), ArenaGrid.Cell.FLOOR, "%s: %s ice is open" % [label, cell])
+				check(not banned.has(cell), "%s: %s ice off the spawn zones" % [label, cell])
+				check(x > 1 and y > 1 and x < ArenaGrid.WIDTH - 2 and y < ArenaGrid.HEIGHT - 2,
+						"%s: %s ice a cell from the walls" % [label, cell])
+		check_eq(ice, pond_cells, "%s: two ponds" % label)
+	for kind: MapGen.Kind in [MapGen.Kind.JUNGLE, MapGen.Kind.RIVER, MapGen.Kind.PIRATE, MapGen.Kind.ZOO]:
+		check(not _shared_map(kind, 0).has_ice(), "%s: no ice" % MapGen.NAMES[kind])
+
+
+func test_connected_means_without_crossing_ice() -> void:
+	var grid := ArenaGrid.new()
+	for y: int in ArenaGrid.HEIGHT:
+		for x: int in ArenaGrid.WIDTH:
+			if x == 0 or y == 0 or x == ArenaGrid.WIDTH - 1 or y == ArenaGrid.HEIGHT - 1:
+				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.WALL)
+	check(MapGen.is_all_connected(grid), "open arena connected")
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		grid.set_ice(Vector2i(6, y), true)
+	check(not MapGen.is_all_connected(grid), "a column of ice cuts the arena")
 
 
 func test_same_seed_same_map() -> void:

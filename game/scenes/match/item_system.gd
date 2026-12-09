@@ -132,6 +132,7 @@ func _host_shake_tree(tree: Vector2i) -> void:
 	_match._rpc_explosion.rpc(PackedInt32Array(), PackedInt32Array(), PackedInt32Array(),
 			MatchState.pack_cells([tree]), PackedInt32Array(),
 			PackedInt32Array([spot.x, spot.y, PowerUp.roll(_state.rng, 1.0)]))
+	_match.bomb_system.host_start_slides([tree] as Array[Vector2i], [spot] as Array[Vector2i])
 
 
 func advance_darts(delta: float) -> void:

@@ -13,6 +13,10 @@ const FLAME_LIFETIME := 0.5
 const BOMB_SLIDE_SPEED := 7.0
 
 const CONVEYOR_SPEED := 1.0
+## Christmas ice: players and power-ups slide at this speed (cells/s), faster than any walk.
+const ICE_SLIDE_SPEED := 4.0
+## Christmas: frozen ponds of POND_SIZE x POND_SIZE cells, a mirrored pair.
+const POND_SIZE := 3
 
 const ROCK_COUNT := 20
 const RIVER_ROCK_COUNT := ROCK_COUNT - 6

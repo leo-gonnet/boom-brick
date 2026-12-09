@@ -37,6 +37,8 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 		rocks = Tuning.PIRATE_ROCK_COUNT
 		kept_open = pirate_open_cells()
 	var mirror := kind == Kind.CHRISTMAS
+	if kind == Kind.CHRISTMAS:
+		_add_ponds(grid, rng)
 	if kind == Kind.PIRATE:
 		# Chests go first, so the rocks never leave them without room: always 1, sometimes 2.
 		var chests := 2 if rng.randf() < Tuning.PIRATE_SECOND_CHEST_CHANCE else 1
@@ -131,14 +133,17 @@ static func has_solid_square(grid: ArenaGrid) -> bool:
 	return false
 
 
+## Every open cell is reachable from a spawn; on Christmas, without crossing a pond, so players
+## and bots (who walk around ice) can go anywhere on the snow.
 static func is_all_connected(grid: ArenaGrid) -> bool:
 	var start := ArenaGrid.spawn_cells()[0]
 	var total := 0
 	for y: int in ArenaGrid.HEIGHT:
 		for x: int in ArenaGrid.WIDTH:
-			if not grid.is_indestructible(Vector2i(x, y)):
+			var cell := Vector2i(x, y)
+			if not grid.is_indestructible(cell) and not grid.is_ice(cell):
 				total += 1
-	return _reach(grid, start, {}).size() == total
+	return _reach(grid, start, {}, true).size() == total
 
 
 static func spawn_exits(grid: ArenaGrid, spawn: Vector2i) -> int:
@@ -160,6 +165,43 @@ static func _add_river(grid: ArenaGrid) -> void:
 		grid.set_flow(cells[index], cells[(index + 1) % cells.size()] - cells[index])
 
 
+## Christmas: a mirrored pair of square ponds, a free cell from the walls, the spawn zones and
+## each other, so players can always walk around them.
+static func _add_ponds(grid: ArenaGrid, rng: RandomNumberGenerator) -> void:
+	var spots := pond_spots()
+	if spots.is_empty():
+		return
+	var pond := spots[rng.randi_range(0, spots.size() - 1)]
+	for rect: Rect2i in [pond, mirror_rect(pond)]:
+		for y: int in range(rect.position.y, rect.end.y):
+			for x: int in range(rect.position.x, rect.end.x):
+				grid.set_ice(Vector2i(x, y), true)
+
+
+## Every pond the Christmas map may use (its twin is mirror_rect).
+static func pond_spots() -> Array[Rect2i]:
+	var size := Tuning.POND_SIZE
+	var banned := {}
+	for cell: Vector2i in rock_free_cells() + ArenaGrid.spawn_safe_cells():
+		banned[cell] = true
+	var result: Array[Rect2i] = []
+	for y: int in range(2, ArenaGrid.HEIGHT - 1 - size):
+		for x: int in range(2, ArenaGrid.WIDTH - 1 - size):
+			var pond := Rect2i(x, y, size, size)
+			if pond.grow(1).intersects(mirror_rect(pond)):
+				continue
+			var free := true
+			for cell: Vector2i in banned:
+				free = free and not pond.has_point(cell)
+			if free:
+				result.append(pond)
+	return result
+
+
+static func mirror_rect(rect: Rect2i) -> Rect2i:
+	return Rect2i(mirror_cell(rect.end - Vector2i.ONE), rect.size)
+
+
 static func mirror_cell(cell: Vector2i) -> Vector2i:
 	return Vector2i(ArenaGrid.WIDTH - 1 - cell.x, ArenaGrid.HEIGHT - 1 - cell.y)
 
@@ -174,7 +216,8 @@ static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: Arena
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
 		for x: int in range(1, ArenaGrid.WIDTH - 1):
 			var cell := Vector2i(x, y)
-			if not banned.has(cell) and grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell):
+			if not banned.has(cell) and grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell) \
+					and not grid.is_ice(cell):
 				candidates.append(cell)
 	_shuffle(candidates, rng)
 	var placed := 0
@@ -214,7 +257,8 @@ static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator, mirror: boo
 	for y: int in ArenaGrid.HEIGHT:
 		for x: int in ArenaGrid.WIDTH:
 			var cell := Vector2i(x, y)
-			if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell) and not safe.has(cell):
+			if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell) and not grid.is_ice(cell) \
+					and not safe.has(cell):
 				candidates.append(cell)
 	if mirror:
 		var half: Array[Vector2i] = []
@@ -299,7 +343,7 @@ static func _spawn_zone(spawn: Vector2i) -> Array[Vector2i]:
 	return result
 
 
-static func _reach(grid: ArenaGrid, start: Vector2i, within: Dictionary) -> Array[Vector2i]:
+static func _reach(grid: ArenaGrid, start: Vector2i, within: Dictionary, avoid_ice := false) -> Array[Vector2i]:
 	var seen := {start: true}
 	var queue: Array[Vector2i] = [start]
 	var head := 0
@@ -308,7 +352,7 @@ static func _reach(grid: ArenaGrid, start: Vector2i, within: Dictionary) -> Arra
 		head += 1
 		for direction: Vector2i in _DIRECTIONS:
 			var next := cell + direction
-			if seen.has(next) or grid.is_indestructible(next):
+			if seen.has(next) or grid.is_indestructible(next) or (avoid_ice and grid.is_ice(next)):
 				continue
 			if not within.is_empty() and not within.has(next):
 				continue

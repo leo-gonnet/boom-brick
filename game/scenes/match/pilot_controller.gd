@@ -31,6 +31,8 @@ func drive(peer_id: int, primary: Vector2i, secondary: Vector2i, delta: float) -
 	if player == null or pilot == null or not player.alive:
 		return Vector2.ZERO if player == null else player.position
 	pilot.push_cooldown -= delta
+	if pilot.slide != Vector2i.ZERO:
+		return player.position
 	if pilot.busy > 0.0 or (primary == Vector2i.ZERO and pilot.intent.buffered() == Vector2i.ZERO):
 		pilot.intent.stop()
 		return player.position
@@ -49,7 +51,7 @@ func drive_straight(peer_id: int, direction: Vector2i, max_distance: float, delt
 	if player == null or pilot == null or not player.alive or direction == Vector2i.ZERO:
 		return
 	pilot.push_cooldown -= delta
-	if pilot.busy > 0.0:
+	if pilot.busy > 0.0 or pilot.slide != Vector2i.ZERO:
 		return
 	var distance := minf(_state.stats_of(peer_id).speed_pixels() * delta, max_distance)
 	var moved := Movement.move(player.position, direction, distance, _state.is_solid, pilot.ignored)
@@ -118,6 +120,10 @@ func _place_player(player: Player, pilot: PilotController.Pilot, new_position: V
 	pilot.ignored = Movement.still_overlapping(new_position, pilot.ignored)
 	if new_position.distance_squared_to(player.position) > 0.01:
 		player.mark_walking()
+		if _state.has_ice and direction != Vector2i.ZERO and Ice.is_on_ice(_state.arena.grid, new_position):
+			# Slide the way the player pressed: the move itself may be a corner nudge.
+			pilot.slide = direction
+			pilot.intent.stop()
 	player.set_local_state(new_position, Player.facing_of(direction))
 
 
@@ -195,6 +201,26 @@ func drift(delta: float) -> void:
 			player.set_local_state(drifted, player.facing)
 
 
+## Christmas: players on ice slide on until blocked or off the ice (see Ice).
+func slide(delta: float) -> void:
+	if not _state.has_ice:
+		return
+	var distance := Ice.SPEED_PIXELS * delta
+	for peer_id: int in _state.pilots:
+		var pilot := _state.pilots[peer_id]
+		var player: Player = _state.players.get(peer_id)
+		if pilot.slide == Vector2i.ZERO or player == null or not player.alive:
+			continue
+		var slid := Ice.slide(player.position, pilot.slide, distance, _state.is_solid, pilot.ignored)
+		var direction := pilot.slide
+		if Ice.slide_ended(_state.arena.grid, player.position, slid, direction, distance):
+			pilot.slide = Vector2i.ZERO
+		pilot.ignored = Movement.still_overlapping(slid, pilot.ignored)
+		if slid.distance_squared_to(player.position) > 0.01:
+			player.mark_walking()
+		player.set_local_state(slid, Player.facing_of(direction))
+
+
 # Sudden death: a block lands on a cell; pilots standing near it are pushed out (but not the dead).
 func push_out(cell: Vector2i, victims: Array[int]) -> void:
 	for peer_id: int in _state.pilots:
@@ -205,6 +231,7 @@ func push_out(cell: Vector2i, victims: Array[int]) -> void:
 		pilot.ignored.erase(cell)
 		var pushed := SuddenDeath.push_out(player.position, cell, _state.is_solid)
 		if pushed != player.position:
+			pilot.slide = Vector2i.ZERO
 			pilot.ignored = Movement.still_overlapping(pushed, pilot.ignored)
 			player.set_local_state(pushed, player.facing)
 			player.reset_physics_interpolation()
@@ -216,3 +243,5 @@ class Pilot:
 	var ignored: Array[Vector2i] = []
 	var push_cooldown := 0.0
 	var busy := 0.0
+	## Christmas ice: the direction this player slides in, or ZERO.
+	var slide := Vector2i.ZERO

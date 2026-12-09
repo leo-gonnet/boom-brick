@@ -59,13 +59,15 @@ func test_same_seed_same_grid() -> void:
 func test_array_round_trip() -> void:
 	var grid := _make(7)
 	grid.set_flow(Vector2i(3, 3), Vector2i.LEFT)
+	grid.set_ice(Vector2i(5, 3), true)
 	var data := grid.to_array()
-	check_eq(data.size(), 2 * ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "array size: cells then flows")
+	check_eq(data.size(), 3 * ArenaGrid.WIDTH * ArenaGrid.HEIGHT, "array size: cells, flows, then ice")
 	var copy := ArenaGrid.from_array(data)
 	check(copy != null, "valid data accepted")
 	if copy != null:
 		check_eq(copy.to_array(), data, "round trip")
 		check_eq(copy.flow(Vector2i(3, 3)), Vector2i.LEFT, "flow kept")
+		check(copy.is_ice(Vector2i(5, 3)) and not copy.is_ice(Vector2i(3, 3)), "ice kept")
 		copy.set_cell(Vector2i(1, 1), ArenaGrid.Cell.BRICK)
 		check(grid.get_cell(Vector2i(1, 1)) == ArenaGrid.Cell.FLOOR, "copy is independent")
 	check(ArenaGrid.from_array(PackedByteArray([0, 1])) == null, "wrong size rejected")

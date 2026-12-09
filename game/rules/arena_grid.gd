@@ -12,6 +12,8 @@ const CELL_SIZE := 64.0
 
 var _cells := PackedByteArray()
 var _flows := PackedByteArray()
+## Christmas ponds: 1 on an ice cell. Players and power-ups slide on ice (see Ice).
+var _ice := PackedByteArray()
 ## Bumped on every change, so readers can cache work per grid state cheaply.
 var revision := 0
 
@@ -21,27 +23,34 @@ func _init() -> void:
 	_cells.fill(Cell.FLOOR)
 	_flows.resize(WIDTH * HEIGHT)
 	_flows.fill(0)
+	_ice.resize(WIDTH * HEIGHT)
+	_ice.fill(0)
 
 
 func duplicate() -> ArenaGrid:
 	var copy := ArenaGrid.new()
 	copy._cells = _cells.duplicate()
 	copy._flows = _flows.duplicate()
+	copy._ice = _ice.duplicate()
 	return copy
 
 
 static func from_array(data: PackedByteArray) -> ArenaGrid:
 	var size := WIDTH * HEIGHT
-	if data.size() != 2 * size:
+	if data.size() != 3 * size:
 		return null
 	var grid := ArenaGrid.new()
 	grid._cells = data.slice(0, size)
-	grid._flows = data.slice(size)
+	grid._flows = data.slice(size, 2 * size)
+	grid._ice = data.slice(2 * size)
 	for value: int in grid._cells:
 		if value >= Cell.size():
 			return null
 	for value: int in grid._flows:
 		if value >= FLOWS.size():
+			return null
+	for value: int in grid._ice:
+		if value > 1:
 			return null
 	return grid
 
@@ -120,9 +129,23 @@ func is_water(cell: Vector2i) -> bool:
 	return flow(cell) != Vector2i.ZERO
 
 
+func is_ice(cell: Vector2i) -> bool:
+	return is_inside(cell) and _ice[cell.y * WIDTH + cell.x] == 1
+
+
+func set_ice(cell: Vector2i, on: bool) -> void:
+	if is_inside(cell):
+		_ice[cell.y * WIDTH + cell.x] = 1 if on else 0
+		revision += 1
+
+
+func has_ice() -> bool:
+	return _ice.has(1)
+
+
 func count(kind: Cell) -> int:
 	return _cells.count(kind)
 
 
 func to_array() -> PackedByteArray:
-	return _cells + _flows
+	return _cells + _flows + _ice

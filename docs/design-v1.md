@@ -17,7 +17,8 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Flames | Last 0.5 s, kill, destroy power-ups; cross the sea (Pirate); first brick per direction stops them; a bomb not yet exploded stops them (and chains), one already exploded in the same chain does not |
 | Glove push | Bomb slides 7 cells/s; explodes only centred on a cell |
 | River current | 1 cell/s on water (players, bombs, power-ups) |
-| Bricks | 75 % of free cells, never on water or sea or in spawn L-shapes (bridges may get one) |
+| Ice slide | 4 cells/s on Christmas ponds (players, tree-popped power-ups) (`Tuning.ICE_SLIDE_SPEED`) |
+| Bricks | 75 % of free cells, never on water, sea or ice or in spawn L-shapes (bridges may get one) |
 | Rocks | 24 (Jungle), 20 (Christmas, Zoo), 16 (Pirate), 14 (River) |
 | Banana trees | 0-2; indestructible; flame or hammer on a ripe tree pops a random power-up on a free neighbour, then it regrows in 6 s (bananas grow green to yellow, ripe ones sway and shine) |
 | Power-up drop | 30 % per brick |
@@ -42,6 +43,10 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Jungle: rocks at random, 0-2 trees; at least 1 row and 1 column stay free of rocks and trees, so a flame can run a whole lane.
 - River: 5 x 5 clockwise water loop around a 3 x 3 island, 0-2 trees.
 - Christmas: snowy arena, gift boxes for bricks, firs and snowmen for rocks, a decorated tree for banana trees (same rules). Layout is mirrored by a half turn, so trees come as a pair (or one in the centre cell when it fits).
+- Christmas ice (`rules/ice.gd`): two frozen ponds of 3 x 3 cells (`Tuning.POND_SIZE`), a mirrored pair, each a free cell from the walls, the spawn zones and the other pond. Nothing is placed on ice (no brick, rock or tree). The snow stays connected without crossing a pond (`MapGen.is_all_connected`), so every snow cell can be reached on foot.
+  - A player who moves onto ice slides on in the pressed direction at 4 cells/s, input ignored, centred on the lane. The slide stops against a solid cell or a bomb (the player can then walk off, and slides again on the next step), or once the player's centre is off the ice (walking resumes at once). Other players never stop a slide. Each phone slides its own player (no new message); the host slides the bots.
+  - A power-up a decorated tree pops onto ice slides away from the tree, a cell at a time (`_rpc_power_up_drift`), and stops on the first cell off the ice, or before a solid cell, a bomb or another power-up. Glove-pushed bombs already slide until blocked: ice changes nothing for them.
+  - Bots plan their walks around the ponds (a slide would carry them off their plan); one already on ice may walk on it.
 - Pirate: two ships split by a row of sea (row 5). Nobody walks on the sea (bombs, mines and players stop at it; a pineapple landing there moves back toward the thrower, like on any solid cell); flames and darts cross it. Bridges at columns 3, 6, 9 are the only crossings. Barrels and crates for bricks, masts and anchors for rocks, a treasure chest for the banana tree (same rules, the gold heap is the fruit). Always 1 chest, a second one 20 % of the time (`Tuning.PIRATE_SECOND_CHEST_CHANCE`); chests are placed before the rocks so they always fit. No rock or tree on a bridge or on the 2 cells in front of each cannon (`Cannons.CLEAR_CELLS`).
 - Pirate cannons (`rules/cannons.gd`): one in the left wall at row 3 (fires right), one in the right wall at row 7 (fires left). They fire in turn on the round clock, from 12 s every 9 s (each cannon every 18 s) (`Tuning.CANNON_FIRST`, `CANNON_INTERVAL`); for 1.5 s before (`CANNON_WARNING`) the cannon smokes and its lane blinks. A shot is the host's explosion from the wall cell with the whole row as range: it passes behind rocks (masts and anchors stay; the flame shows through and around them), stops at the first brick (and breaks it) or chest, and a bomb in the row goes off and stops it (same as a bomb flame). Every phone runs the warning and recoil from the round clock; only the host fires, and only while the round is playing.
 - Zoo: the monkeys are the exhibit. Sandy enclosure, food crates and hay bales for bricks, tyre stacks and boulders for rocks, banana trees (same rules). The rim is a cage: bars on the arena side, a visitors' path behind them, a "MONKEYS - DO NOT FEED" sign on the bottom rim. A single round winner reads "Name is the star of the zoo!" (match win unchanged); the kill feed says "bad monkey!" for an own goal.
@@ -156,7 +161,7 @@ RPCs, client to host (`any_peer`):
 
 ## Code layout
 - `game/autoload/`: `net.gd` (host/join, players), `lan_discovery.gd`, `settings.gd`, `audio.gd`, `voice_limiter.gd`
-- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `scoring`, `match_record` (kill credit, stats, awards), `sudden_death`, `cannons` (Pirate), `keeper` (Zoo), `seats` (who sits where during a match), `bot_brain` with `bot_profile`, `bot_danger`, `bot_items`)
+- `game/rules/`: pure logic, no nodes (`tuning`, `arena_grid`, `map_gen`, `explosion`, `movement`, `move_intent`, `player_stats`, `power_up`, `items`, `bomb_slide`, `conveyor`, `ice` (Christmas ponds), `scoring`, `match_record` (kill credit, stats, awards), `sudden_death`, `cannons` (Pirate), `keeper` (Zoo), `seats` (who sits where during a match), `bot_brain` with `bot_profile`, `bot_danger`, `bot_items`)
 - `game/scenes/`: `main` (screen routing), `menu`, `settings`, `join`, `rejoin`, `lobby`, `match`, `results`, `common`
 - `game/tests/`: headless tests, `run_tests.gd` (finds `test_*.gd`, fails on engine errors); `bench.gd` micro benchmarks
 - `tools/`: `build.sh` (stamps the version), `version.sh`, `test.sh` (all tests, used by CI), `net_smoke_test.sh`, `match_smoke_test.sh`, `profile_match.sh`, `art/generate_sprites.py`, `audio/generate_sounds.py`

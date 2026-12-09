@@ -98,6 +98,7 @@ func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] =
 		if kind != PowerUp.Kind.NONE:
 			drops.append_array([cell.x, cell.y, kind])
 	var shaken: Array[Vector2i] = []
+	var spots: Array[Vector2i] = []
 	var taken: Dictionary[Vector2i, bool] = {}
 	for cell: Vector2i in result.hit_trees:
 		var spot := host_banana_spot(cell, result, taken)
@@ -105,6 +106,7 @@ func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] =
 			continue
 		taken[spot] = true
 		shaken.append(cell)
+		spots.append(spot)
 		drops.append_array([spot.x, spot.y, PowerUp.roll(_state.rng, 1.0)])
 		_state.tree_timers[cell] = Tuning.TREE_REGROW_TIME
 	var bomb_ids := PackedInt32Array()
@@ -117,6 +119,7 @@ func host_explode(triggered: Array[Vector2i], extra: Dictionary[Vector2i, int] =
 			_state.mines.erase(cell)
 	_match._rpc_explosion.rpc(flames, bomb_ids, MatchState.pack_cells(result.destroyed_bricks),
 			MatchState.pack_cells(shaken), MatchState.pack_cells(result.destroyed_power_ups), drops)
+	host_start_slides(shaken, spots)
 
 
 # Each flame belongs to the closest bomb that reached its cell, even one set off by another
@@ -185,6 +188,8 @@ func host_banana_spot(tree: Vector2i, result: Explosion.Result, taken: Dictionar
 
 
 func host_drift_items() -> void:
+	if _state.has_ice:
+		_host_slide_power_ups()
 	if not _state.has_water:
 		return
 	for bomb: Bomb in _state.bombs.values():
@@ -201,12 +206,35 @@ func host_drift_items() -> void:
 			_match._rpc_power_up_drift.rpc(item.cell, next)
 
 
+## Christmas: a power-up popped onto ice slides away from its tree until it is off the ice or blocked.
+func host_start_slides(trees: Array[Vector2i], spots: Array[Vector2i]) -> void:
+	for index: int in trees.size():
+		var item: PowerUpItem = _state.power_ups.get(spots[index])
+		if item != null and _state.arena.grid.is_ice(spots[index]):
+			item.slide = spots[index] - trees[index]
+
+
+func _host_slide_power_ups() -> void:
+	for item: PowerUpItem in _state.power_ups.values():
+		if item.slide == Vector2i.ZERO or item.is_drifting():
+			continue
+		var next := Ice.next_cell(_state.arena.grid, item.cell, item.slide, _blocks_power_up)
+		if next == item.cell:
+			item.slide = Vector2i.ZERO
+		else:
+			_match._rpc_power_up_drift.rpc(item.cell, next)
+
+
+func _blocks_power_up(cell: Vector2i) -> bool:
+	return _state.power_ups.has(cell) or _state.bombs.has(cell)
+
+
 ## Key of the power-up drawn on `cell` (a drifting one is keyed ahead), or Items.NO_CELL.
 func power_up_at(cell: Vector2i) -> Vector2i:
 	var item: PowerUpItem = _state.power_ups.get(cell)
 	if item != null and item.drawn_cell() == cell:
 		return cell
-	if _state.has_water:
+	if _state.has_water or _state.has_ice:
 		for key: Vector2i in _state.power_ups:
 			if _state.power_ups[key].drawn_cell() == cell:
 				return key

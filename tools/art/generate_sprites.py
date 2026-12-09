@@ -1428,6 +1428,8 @@ XMAS = {
     "ice_light": "#B5DBF3",
     "ice_dark": "#4E86B8",
     "ice_deep": "#33608C",
+    "pond": "#A6D2F0",
+    "pond_alt": "#9DCBEB",
     "fir": "#2F9460",
     "fir_dark": "#1E6B47",
     "fir_light": "#52BC82",
@@ -1464,6 +1466,38 @@ def draw_snow_floor(base, seed):
     for _ in range(3):
         x, y = rnd.randint(16, 112), rnd.randint(16, 112)
         d.ellipse((x - 2, y - 1, x + 2, y + 2), fill=rgba(XMAS["snow_shade"]))
+    return down(img)
+
+
+def draw_ice_floor(base, seed):
+    """Frozen pond cell on the Christmas map: glossy blue, a light shine and a few thin cracks.
+    It must read apart from snow at a glance, as players slide on it."""
+    img = Image.new("RGBA", (HI, HI), rgba(base))
+    rnd = random.Random(seed)
+    d = ImageDraw.Draw(img)
+    gloss, gd = mask((HI, HI))
+    for _ in range(3):
+        x, y, r = rnd.randint(16, 112), rnd.randint(16, 112), rnd.randint(14, 24)
+        gd.ellipse((x - r, y - r * 0.6, x + r, y + r * 0.6), fill=255)
+    paint(img, soft(gloss, 9), XMAS["ice_light"], 160)
+    deep, dd = mask((HI, HI))
+    for _ in range(2):
+        x, y, r = rnd.randint(16, 112), rnd.randint(16, 112), rnd.randint(10, 18)
+        dd.ellipse((x - r, y - r * 0.7, x + r, y + r * 0.7), fill=255)
+    paint(img, soft(deep, 8), XMAS["ice"], 90)
+    for _ in range(2):
+        x, y = rnd.randint(20, 100), rnd.randint(30, 110)
+        length = rnd.randint(22, 34)
+        d.line((x, y, x + length, y - length), fill=rgba("#FFFFFF", 190), width=5)
+        d.line((x + 10, y + 4, x + 10 + length // 2, y + 4 - length // 2), fill=rgba("#FFFFFF", 140), width=3)
+    for _ in range(2):
+        x, y = rnd.randint(14, 114), rnd.randint(14, 114)
+        points = [(x, y)]
+        for _ in range(3):
+            x += rnd.randint(-14, 14)
+            y += rnd.randint(-14, 14)
+            points.append((x, y))
+        d.line(points, fill=rgba(XMAS["ice"], 200), width=2)
     return down(img)
 
 
@@ -3470,6 +3504,8 @@ def main():
     save(draw_rock(), "rock.png")
     save(draw_snow_floor(XMAS["snow"], 11), "xmas_floor.png")
     save(draw_snow_floor(XMAS["snow_alt"], 12), "xmas_floor_alt.png")
+    save(draw_ice_floor(XMAS["pond"], 13), "xmas_ice.png")
+    save(draw_ice_floor(XMAS["pond_alt"], 14), "xmas_ice_alt.png")
     save(draw_ice_wall(), "xmas_border.png")
     for side in EDGE_SIDES:
         save(draw_edge(side, "ice"), f"xmas_border_{side}.png")

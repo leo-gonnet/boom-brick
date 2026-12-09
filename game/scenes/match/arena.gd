@@ -4,7 +4,7 @@ extends Node2D
 enum Tile {
 	FLOOR, FLOOR_ALT, WALL, BRICK, ROCK, TREE, TREE_EMPTY, BRICK_B, BRICK_C, BRICK_D, ROCK_B, STONE,
 	BORDER_TOP, BORDER_BOTTOM, BORDER_LEFT, BORDER_RIGHT,
-	BORDER_TOP_LEFT, BORDER_TOP_RIGHT, BORDER_BOTTOM_LEFT, BORDER_BOTTOM_RIGHT,
+	BORDER_TOP_LEFT, BORDER_TOP_RIGHT, BORDER_BOTTOM_LEFT, BORDER_BOTTOM_RIGHT, ICE, ICE_ALT,
 }
 
 const TEXTURES: Dictionary[Tile, Texture2D] = {
@@ -53,6 +53,8 @@ const XMAS_TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.TREE: preload("res://assets/sprites/xmas_tree_base.png"),
 	Tile.TREE_EMPTY: preload("res://assets/sprites/xmas_tree_base.png"),
 	Tile.STONE: preload("res://assets/sprites/xmas_ice_block.png"),
+	Tile.ICE: preload("res://assets/sprites/xmas_ice.png"),
+	Tile.ICE_ALT: preload("res://assets/sprites/xmas_ice_alt.png"),
 }
 const PIRATE_TEXTURES: Dictionary[Tile, Texture2D] = {
 	Tile.FLOOR: preload("res://assets/sprites/pirate_floor.png"),
@@ -209,7 +211,11 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 	for y: int in ArenaGrid.HEIGHT:
 		for x: int in ArenaGrid.WIDTH:
 			var cell := Vector2i(x, y)
-			_floor.set_cell(cell, Tile.FLOOR if (x + y) % 2 == 0 else Tile.FLOOR_ALT, Vector2i.ZERO)
+			var even := (x + y) % 2 == 0
+			if grid.is_ice(cell):
+				_floor.set_cell(cell, Tile.ICE if even else Tile.ICE_ALT, Vector2i.ZERO)
+			else:
+				_floor.set_cell(cell, Tile.FLOOR if even else Tile.FLOOR_ALT, Vector2i.ZERO)
 			var kind := grid.get_cell(cell)
 			if kind == ArenaGrid.Cell.WALL:
 				_blocks.set_cell(cell, _wall_tile(cell), Vector2i.ZERO)

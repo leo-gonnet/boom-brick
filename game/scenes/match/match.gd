@@ -195,6 +195,7 @@ func _tick(delta: float) -> void:
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
+		pilot_controller.slide(delta)
 		bomb_system.advance(delta)
 		item_system.advance_darts(delta)
 		item_system.advance_pineapples(delta)
@@ -276,6 +277,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	for frame: ArenaFrame in _frames:
 		frame.set_map(_map_kind)
 	_state.has_water = _arena.has_water()
+	_state.has_ice = grid.has_ice()
 	_state.has_cannons = _map_kind == MapGen.Kind.PIRATE
 	_cannons.reset(_state.has_cannons)
 	_state.has_keeper = _map_kind == MapGen.Kind.ZOO
@@ -409,7 +411,7 @@ func _rpc_power_up_drift(from: Vector2i, to: Vector2i) -> void:
 		return
 	_state.power_ups.erase(from)
 	_state.power_ups[to] = item
-	item.drift_to(to)
+	item.drift_to(to, Ice.SPEED_PIXELS if _state.arena.grid.is_ice(from) else Conveyor.SPEED_PIXELS)
 
 
 @rpc("authority", "call_local", "reliable")
