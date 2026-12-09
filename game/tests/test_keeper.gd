@@ -49,6 +49,26 @@ func test_lane_stops_at_bricks_blocks_and_bombs() -> void:
 			"right wall: starts next to the keeper")
 
 
+func test_lane_and_post_go_over_stones() -> void:
+	var grid := _border_only()
+	var post := Vector2i(0, 3)
+	for x: int in [1, 2, 5]:
+		grid.set_cell(Vector2i(x, 3), ArenaGrid.Cell.STONE)
+	var lane := Keeper.lane(grid, post)
+	check_eq(lane[0], Vector2i(3, 3), "over the stones, first open cell")
+	check_eq(lane.size(), Keeper.RANGE - 3, "stone cells left out")
+	check(not lane.has(Vector2i(5, 3)), "no stone in the lane")
+	# Sudden death closed the whole rim: only row 3 still has an open cell.
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			if y != 3:
+				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.STONE)
+	var rng := RandomNumberGenerator.new()
+	for seed_value: int in 10:
+		rng.seed = seed_value
+		check_eq(Keeper.pick_post(grid, rng).y, 3, "seed %d: the row with open cells" % seed_value)
+
+
 func test_feed_cells_are_free_floor() -> void:
 	var rng := RandomNumberGenerator.new()
 	for seed_value: int in 20:

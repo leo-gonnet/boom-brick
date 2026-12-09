@@ -148,7 +148,7 @@ func _fly_dart(dart: Dart, distance: float) -> void:
 	if Net.is_host():
 		targets = _state.alive_positions(dart.owner_id)
 	var hit := Items.trace_dart(_state.arena.grid, dart.position, dart.direction, distance,
-			_state.bombs, targets, dart.start_cell)
+			_state.bombs, targets, dart.start_cell, dart.owner_id == Keeper.OWNER_ID)
 	dart.position += Vector2(dart.direction) * hit.travelled
 	if not hit.is_over():
 		return

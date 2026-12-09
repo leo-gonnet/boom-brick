@@ -65,8 +65,10 @@ static func can_shoot(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bomb
 			and not bombs.has(ahead)
 
 
+## `over_stones`: the zoo keeper's darts fly over sudden death's stones.
 static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, distance: float,
-		bombs: Dictionary, players: Dictionary[int, Vector2], start_cell: Vector2i) -> DartHit:
+		bombs: Dictionary, players: Dictionary[int, Vector2], start_cell: Vector2i,
+		over_stones := false) -> DartHit:
 	var hit := DartHit.new()
 	if absi(direction.x) + absi(direction.y) != 1:
 		hit.blocked = true
@@ -82,7 +84,9 @@ static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, dist
 		if hit.victim != 0:
 			break
 		# Like a flame, a dart flies over the sea.
-		if front != start_cell and (not ArenaGrid.lets_flame_through(grid.get_cell(front)) or bombs.has(front)):
+		var kind := grid.get_cell(front)
+		var open := ArenaGrid.lets_flame_through(kind) or (over_stones and kind == ArenaGrid.Cell.STONE)
+		if front != start_cell and (not open or bombs.has(front)):
 			hit.blocked = true
 			break
 		if travelled >= limit:

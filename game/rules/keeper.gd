@@ -57,13 +57,18 @@ static func pick_mood(rng: RandomNumberGenerator) -> Mood:
 	return Mood.FEED if rng.randf() < Tuning.KEEPER_FEED_CHANCE else Mood.MAD
 
 
-## A side wall cell whose first cell inward is not a block or a wall, so a dart can fly in.
+## His darts fly over sudden death's stones, so he stays a threat while the arena closes.
+static func lets_dart_through(kind: ArenaGrid.Cell) -> bool:
+	return ArenaGrid.lets_flame_through(kind) or kind == ArenaGrid.Cell.STONE
+
+
+## A side wall cell whose row has an open cell a dart can reach (over stones).
 static func pick_post(grid: ArenaGrid, rng: RandomNumberGenerator) -> Vector2i:
 	var posts: Array[Vector2i] = []
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
 		for x: int in [0, ArenaGrid.WIDTH - 1]:
 			var post := Vector2i(x, y)
-			if ArenaGrid.lets_flame_through(grid.get_cell(post + direction(post))):
+			if not lane(grid, post).is_empty():
 				posts.append(post)
 	if posts.is_empty():
 		return Vector2i(0, rng.randi_range(1, ArenaGrid.HEIGHT - 2))
@@ -99,13 +104,16 @@ static func pick_feed_cells(grid: ArenaGrid, bombs: Dictionary, power_ups: Dicti
 	return result
 
 
-## Cells a dart from `post` crosses before it stops at the first brick, block or bomb in `bombs`.
+## Open cells a dart from `post` crosses before it stops at the first brick, rock or bomb in `bombs`.
+## It flies over stones; those cells are left out.
 static func lane(grid: ArenaGrid, post: Vector2i, bombs: Dictionary = {}) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var at := post + direction(post)
 	for index: int in RANGE:
-		if not ArenaGrid.lets_flame_through(grid.get_cell(at)) or bombs.has(at):
+		var kind := grid.get_cell(at)
+		if not lets_dart_through(kind) or bombs.has(at):
 			break
-		result.append(at)
+		if kind != ArenaGrid.Cell.STONE:
+			result.append(at)
 		at += direction(post)
 	return result
