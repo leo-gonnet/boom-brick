@@ -38,8 +38,12 @@ func _ready() -> void:
 	var rows: Array = results.get("rows", [])
 	var names := {}
 	var medal_boxes := {}
+	var rank := 0
 	for index: int in rows.size():
 		var row: Dictionary = rows[index]
+		# Rows come best first: equal scores share a rank (1, 2, 2, 4).
+		if index == 0 or int(row.get("score", 0)) != int(rows[index - 1].get("score", 0)):
+			rank = index + 1
 		var peer_id := int(row.get("peer_id", 0))
 		names[peer_id] = row.get("name", "?")
 		# The row's medals stand on its right, beside the score.
@@ -47,7 +51,7 @@ func _ready() -> void:
 		medals.add_theme_constant_override("separation", 4)
 		medals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		medal_boxes[peer_id] = medals
-		_rows.add_child(_make_row(index + 1, row, peer_id == winner_id, players.get(peer_id, {}), medals))
+		_rows.add_child(_make_row(rank, row, peer_id == winner_id, players.get(peer_id, {}), medals))
 	var shown := 0
 	for award: Dictionary in awards:
 		var medals: VBoxContainer = medal_boxes.get(int(award.get("peer_id", 0)))

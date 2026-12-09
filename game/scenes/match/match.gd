@@ -260,7 +260,8 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 		push_error("[Match] invalid start corners")
 		return
 	_state.round_number = round_number
-	_state.awaiting_handover = false
+	# Back from a pause the host has not seen yet: its autopilot plays this round until the handover.
+	_state.awaiting_handover = not Net.is_host() and Net.is_away(Net.my_id())
 	_hold = false
 	_holder = 0
 	_match_over = false
@@ -858,8 +859,8 @@ func _host_check_round_end() -> void:
 	ids.assign(_state.players.keys())
 	var humans := Seats.active_humans(Net.players, ids)
 	if Scoring.round_over(_state.alive_ids(), _state.round_player_count):
-		_state.phase = Phase.ENDING
 		_end_timer = Tuning.END_DELAY * _pace
+		_rpc_round_ending.rpc(_state.round_number)
 		return
 	var showdown := Scoring.showdown(_state.alive_ids(), humans, _state.round_player_count)
 	if showdown and not _showdown:
@@ -875,6 +876,13 @@ func _host_check_round_end() -> void:
 
 ## Host -> all: the showdown starts (no human alive, 2+ players left) or stops (an away player
 ## is back in control) at `round_time`, which is `host_ms` on the host's clock.
+## Host -> all: the round is decided; it ends after END_DELAY. Nothing fires meanwhile (cannons, keeper).
+@rpc("authority", "call_local", "reliable")
+func _rpc_round_ending(round_number: int) -> void:
+	if round_number == _state.round_number and _state.phase == Phase.PLAYING:
+		_state.phase = Phase.ENDING
+
+
 @rpc("authority", "call_local", "reliable")
 func _rpc_showdown(round_number: int, on: bool, round_time: float, host_ms: int) -> void:
 	if round_number != _state.round_number or _state.phase != Phase.PLAYING or on == _showdown \
