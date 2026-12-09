@@ -18,8 +18,9 @@ const RING_PERIOD := 0.9
 const RING_WIDTH := 7.0
 const RING_COUNT := 2
 const POP_TIME := 0.3
-const STAY_AFTER_GO := 2.0
+const STAY_AFTER_GO := 5.0
 const FADE_TIME := 0.5
+const MOVE_FADE_TIME := 0.3
 
 var _color := Color.WHITE
 ## 1 when the arrow sits above the monkey and points down, -1 when it sits below and points up.
@@ -27,6 +28,8 @@ var _side := 1.0
 var _time := 0.0
 var _tip_distance := ARROW_GAP
 var _label := Label.new()
+var _fade: Tween
+var _gone := false
 
 
 func start(color: Color, above: bool) -> void:
@@ -48,10 +51,20 @@ func start(color: Color, above: bool) -> void:
 
 
 func finish() -> void:
-	var tween := create_tween()
-	tween.tween_interval(STAY_AFTER_GO)
-	tween.tween_property(self, "modulate:a", 0.0, FADE_TIME)
-	tween.tween_callback(queue_free)
+	_fade = create_tween()
+	_fade.tween_interval(STAY_AFTER_GO)
+	_fade.tween_property(self, "modulate:a", 0.0, FADE_TIME)
+	_fade.tween_callback(queue_free)
+
+
+func fade_now() -> void:
+	if _fade == null or _gone:
+		return
+	_gone = true
+	_fade.kill()
+	_fade = create_tween()
+	_fade.tween_property(self, "modulate:a", 0.0, MOVE_FADE_TIME)
+	_fade.tween_callback(queue_free)
 
 
 func _process(delta: float) -> void:

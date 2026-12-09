@@ -221,6 +221,8 @@ func reset_snapshots() -> void:
 
 
 func set_local_state(new_position: Vector2, new_facing: Facing) -> void:
+	if new_position != position and is_instance_valid(_you_marker):
+		_you_marker.fade_now()
 	position = new_position
 	latest_position = new_position
 	facing = new_facing
