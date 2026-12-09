@@ -28,6 +28,21 @@ func test_kills_own_goals_and_revenge() -> void:
 	check_near(record.line(-3).sudden_death_time, 5.0, "5 s into sudden death")
 
 
+func test_same_blast_first_outs_and_revenge_after_rekey() -> void:
+	var record := MatchRecord.new()
+	record.start_round(IDS)
+	record.add_death(1, -3, Cause.BOMB, 10.0, 90.0)
+	record.add_death(2, -3, Cause.BOMB, 10.0, 90.0)
+	check_eq(record.line(1).first_outs, 1, "first of the blast")
+	check_eq(record.line(2).first_outs, 1, "same blast: also first out")
+	record.add_death(-3, 0, Cause.WALL, 20.0, 90.0)
+	check_eq(record.line(-3).first_outs, 0, "later death: not first")
+	record.rekey(1, 7)
+	record.start_round([7, 2, -3] as Array[int])
+	record.add_death(-3, 7, Cause.BOMB, 5.0, 90.0)
+	check_eq(record.line(7).revenges, 1, "revenge still counts after a rejoin")
+
+
 func test_alive_time_and_remontada() -> void:
 	var record := MatchRecord.new()
 	record.start_round(IDS)

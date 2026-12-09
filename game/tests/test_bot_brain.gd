@@ -547,6 +547,28 @@ func test_never_walks_through_flames() -> void:
 	check_eq(sim.picked, 1, "took the power-up once the flame was out")
 
 
+func test_kicks_adjacent_bomb_at_enemy() -> void:
+	var brain := BotBrain.new(BotBrain.Level.HARD)
+	brain.set_seed(7)
+	brain.reaction_min = 0.0
+	brain.reaction_max = 0.0
+	brain.mistakes = false
+	var snapshot := BotBrain.Snapshot.new()
+	snapshot.grid = _open_arena()
+	snapshot.me_id = ME
+	snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snapshot.can_push = true
+	snapshot.add_bomb(1, Vector2i(2, 1), 2, 2.0, 9)
+	snapshot.add_enemy(9, ArenaGrid.cell_to_world(Vector2i(4, 1)), Vector2i.LEFT)
+	var pushed := Vector2i.ZERO
+	for i: int in 3:
+		var intent := brain.update(snapshot, DT)
+		if intent.push_direction != Vector2i.ZERO:
+			pushed = intent.push_direction
+			break
+	check_eq(pushed, Vector2i.RIGHT, "kicks the bomb beside it toward the enemy")
+
+
 func test_no_bomb_without_escape() -> void:
 	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1)]
 	var grid := _closed_arena(cells)

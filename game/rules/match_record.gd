@@ -69,7 +69,8 @@ var duration := 0.0
 ## victim -> who killed them last (a revenge is killing them back).
 var _last_killer_of: Dictionary[int, int] = {}
 var _round_ids: Array[int] = []
-var _deaths_this_round := 0
+## Round time of this round's first death (-1: none yet): a blast can kill several at once.
+var _first_death_at := -1.0
 
 
 func line(peer_id: int) -> Line:
@@ -80,7 +81,7 @@ func line(peer_id: int) -> Line:
 
 func start_round(ids: Array[int]) -> void:
 	_round_ids = ids.duplicate()
-	_deaths_this_round = 0
+	_first_death_at = -1.0
 	for peer_id: int in ids:
 		line(peer_id)._died_at = -1.0
 
@@ -92,9 +93,9 @@ func add_death(victim: int, killer: int, cause: Cause, round_time: float, sudden
 		return
 	dead._died_at = round_time
 	dead.deaths += 1
-	if _deaths_this_round == 0:
+	if _first_death_at < 0.0 or round_time == _first_death_at:
+		_first_death_at = round_time
 		dead.first_outs += 1
-	_deaths_this_round += 1
 	dead.alive_time += round_time
 	dead.sudden_death_time += maxf(round_time - sudden_death_at, 0.0)
 	if cause == Cause.WALL:
@@ -158,6 +159,11 @@ func rekey(old_id: int, new_id: int) -> void:
 		var key := Vector2i(new_id if pair.x == old_id else pair.x, new_id if pair.y == old_id else pair.y)
 		moved[key] = kills_between[pair]
 	kills_between = moved
+	var killers: Dictionary[int, int] = {}
+	for victim: int in _last_killer_of:
+		var killer := _last_killer_of[victim]
+		killers[new_id if victim == old_id else victim] = new_id if killer == old_id else killer
+	_last_killer_of = killers
 	var index := _round_ids.find(old_id)
 	if index >= 0:
 		_round_ids[index] = new_id

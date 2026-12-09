@@ -260,7 +260,8 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 		push_error("[Match] invalid start corners")
 		return
 	_state.round_number = round_number
-	_state.awaiting_handover = false
+	# Back from a pause the host has not seen yet: its autopilot plays this round until the handover.
+	_state.awaiting_handover = not Net.is_host() and Net.is_away(Net.my_id())
 	_hold = false
 	_holder = 0
 	_match_over = false
@@ -565,8 +566,8 @@ func _rpc_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vecto
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_dart_ended(dart_id: int, end: Vector2, victim_id: int) -> void:
-	item_system.apply_dart_ended(dart_id, end, victim_id)
+func _rpc_dart_ended(dart_id: int, end: Vector2, victim_id: int, from_keeper: bool) -> void:
+	item_system.apply_dart_ended(dart_id, end, victim_id, from_keeper)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -669,7 +670,9 @@ func _advance_cannons() -> void:
 		if Net.is_host() and _state.phase == Phase.PLAYING:
 			bomb_system.host_fire_cannon(Cannons.cell(_state.cannon_shots))
 		_state.cannon_shots += 1
-	_cannons.advance(_state.round_time)
+	# Once the round is decided (ENDING) nothing fires: no boom or recoil without a flame.
+	if _state.phase == Phase.PLAYING:
+		_cannons.advance(_state.round_time)
 
 
 # Zoo map: the host announces each keeper visit a warning ahead, then lands its bananas or fires
@@ -684,7 +687,8 @@ func _advance_keeper() -> void:
 			if _state.round_time - Keeper.plan_time(visit) <= Tuning.KEEPER_WARNING:
 				_host_plan_keeper_visit(visit)
 		_host_keeper_act()
-	_zoo.advance(_state.round_time)
+	if _state.phase == Phase.PLAYING:  # no throw or dart the host will not make
+		_zoo.advance(_state.round_time)
 
 
 func _host_plan_keeper_visit(visit: int) -> void:
@@ -855,8 +859,8 @@ func _host_check_round_end() -> void:
 	ids.assign(_state.players.keys())
 	var humans := Seats.active_humans(Net.players, ids)
 	if Scoring.round_over(_state.alive_ids(), _state.round_player_count):
-		_state.phase = Phase.ENDING
 		_end_timer = Tuning.END_DELAY * _pace
+		_rpc_round_ending.rpc(_state.round_number)
 		return
 	var showdown := Scoring.showdown(_state.alive_ids(), humans, _state.round_player_count)
 	if showdown and not _showdown:
@@ -872,6 +876,13 @@ func _host_check_round_end() -> void:
 
 ## Host -> all: the showdown starts (no human alive, 2+ players left) or stops (an away player
 ## is back in control) at `round_time`, which is `host_ms` on the host's clock.
+## Host -> all: the round is decided; it ends after END_DELAY. Nothing fires meanwhile (cannons, keeper).
+@rpc("authority", "call_local", "reliable")
+func _rpc_round_ending(round_number: int) -> void:
+	if round_number == _state.round_number and _state.phase == Phase.PLAYING:
+		_state.phase = Phase.ENDING
+
+
 @rpc("authority", "call_local", "reliable")
 func _rpc_showdown(round_number: int, on: bool, round_time: float, host_ms: int) -> void:
 	if round_number != _state.round_number or _state.phase != Phase.PLAYING or on == _showdown \
@@ -1119,6 +1130,7 @@ func _start_autopilot(peer_id: int) -> void:
 	player.set_driven_here(true)
 	var pilot := PilotController.Pilot.new()
 	pilot.ignored = _bombs_under(player.position)
+	pilot.busy = _state.stats_of(peer_id).sleep_left  # a sleeping monkey stays asleep
 	_state.pilots[peer_id] = pilot
 	var brain := BotBrain.new(Tuning.AUTOPILOT_LEVEL as BotBrain.Level)
 	brain.set_seed(_state.rng.randi())
@@ -1158,6 +1170,9 @@ func _rpc_handover(round_number: int, at: Vector2, facing: int) -> void:
 	var pilot: PilotController.Pilot = _state.pilots.get(Net.my_id())
 	if pilot != null:
 		pilot.ignored = _bombs_under(place)
+		# A slide or move from before the pause would carry the player off on its own.
+		pilot.slide = Vector2i.ZERO
+		pilot.intent.stop()
 	print("[Match] back in control")
 
 
@@ -1276,21 +1291,28 @@ func _freeze() -> void:
 	print("[Match] paused")
 
 
-## shift_ms: how far the round clock moves on (-1: as long as the freeze lasted here).
-func _unfreeze(shift_ms: int = -1) -> void:
+## The round clock skips the freeze as timed here. host_paused_ms: the host's own count of its pause
+## (-1: none). Its clock can stop while the phone sleeps, so it only moves the host's clock, and its
+## positions are timed afresh (see _sync_round_clock).
+func _unfreeze(host_paused_ms: int = -1) -> void:
 	if _frozen_since == 0:
 		return
 	var frozen := Time.get_ticks_msec() - _frozen_since
 	_frozen_since = 0
 	get_tree().paused = false
-	_shift_round_clock(frozen if shift_ms < 0 else shift_ms)
+	_shift_round_clock(frozen, frozen if host_paused_ms < 0 else host_paused_ms)
+	if host_paused_ms >= 0:
+		# Everyone the host drives (itself, bots, autopilot seats) is stamped with its clock.
+		for peer_id: int in _state.players:
+			if peer_id == Net.HOST_ID or Net.is_bot(peer_id) or Net.is_away(peer_id):
+				_state.players[peer_id].reset_snapshots()
 	print("[Match] resumed after %d ms" % frozen)
 
 
 # The round clock follows the wall clock (see _sync_round_clock): skip a pause so no time is lost.
-func _shift_round_clock(paused_ms: int) -> void:
+func _shift_round_clock(paused_ms: int, host_paused_ms: int = paused_ms) -> void:
 	_go_ms += paused_ms
-	_host_go_ms += paused_ms
+	_host_go_ms += host_paused_ms
 	_showdown_ms += paused_ms
 
 

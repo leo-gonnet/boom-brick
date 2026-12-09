@@ -145,8 +145,9 @@ func load_file() -> void:
 		player_name = clean_name(stored)
 	music_volume = clampi(int(config.get_value("audio", "music", DEFAULT_MUSIC_VOLUME)), 0, 100)
 	sfx_volume = clampi(int(config.get_value("audio", "sfx", DEFAULT_SFX_VOLUME)), 0, 100)
-	touch_controls = bool(config.get_value("controls", "touch", touch_controls))
-	vibration = bool(config.get_value("controls", "vibration", DEFAULT_VIBRATION))
+	# `== true`, not bool(): a damaged value (a string) must not stop the load halfway.
+	touch_controls = config.get_value("controls", "touch", touch_controls) == true
+	vibration = config.get_value("controls", "vibration", DEFAULT_VIBRATION) == true
 
 
 func _save() -> void:

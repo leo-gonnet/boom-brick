@@ -91,8 +91,10 @@ var _held := false
 var _reconnect_until := 0
 var _app_paused_at := 0
 var _connect_timer: Timer
-## Clients: the connection of a leave, off the multiplayer API, polled until the host closes it.
+## The connection of a leave, off the multiplayer API, polled until the other side closes it.
 var _leaving_peer: ENetMultiplayerPeer
+## Host leaving: its clients, until each has taken the goodbye and disconnected.
+var _leaving_goodbyes: Array[ENetPacketPeer] = []
 var _leaving_until := 0
 var _slot_mode: Array[int] = [BotBrain.Level.NORMAL, BotBrain.Level.NORMAL,
 		BotBrain.Level.NORMAL, BotBrain.Level.NORMAL]
@@ -120,19 +122,37 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	var goodbyes := _goodbye_peers()
 	_announce_closing()
+	_await_goodbyes(goodbyes)
 	_close()
 	_end_linger()
 
 
-# Polls a left connection until the host closes it (it saw _rpc_leaving) or LEAVE_LINGER_MS passes.
+# The app is closing: no frame is left to linger in, so wait here (up to LEAVE_LINGER_MS) until the
+# clients have the goodbye, or they would try to reconnect (see leave).
+func _await_goodbyes(goodbyes: Array[ENetPacketPeer]) -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if goodbyes.is_empty() or enet == null:
+		return
+	for peer: ENetPacketPeer in goodbyes:
+		peer.peer_disconnect_later()
+	var until := Time.get_ticks_msec() + LEAVE_LINGER_MS
+	# Serve the connection itself, not the multiplayer peer: its events would run the game's
+	# disconnect handlers (and their RPCs) while the app closes.
+	while not _all_disconnected(goodbyes) and Time.get_ticks_msec() < until:
+		enet.host.service(5)
+
+
+# Polls a left connection until the other side closes it (it saw the goodbye) or LEAVE_LINGER_MS passes.
 func _process(_delta: float) -> void:
 	if _leaving_peer == null:
 		set_process(false)
 		return
 	_leaving_peer.poll()
-	if _leaving_peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED \
-			or Time.get_ticks_msec() >= _leaving_until:
+	var closed := _leaving_peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED \
+			or not _leaving_goodbyes.is_empty() and _goodbyes_done()
+	if closed or Time.get_ticks_msec() >= _leaving_until:
 		_end_linger()
 
 
@@ -201,6 +221,7 @@ func game_port() -> int:
 
 func host_game(player_name: String, as_solo: bool = false) -> Error:
 	_close()
+	_end_linger()  # a host that just left still holds the port
 	var peer := ENetMultiplayerPeer.new()
 	if as_solo:
 		peer.set_bind_ip(LOOPBACK)
@@ -264,8 +285,15 @@ func leave() -> void:
 			left.emit()
 		return
 	_log("leaving")
+	var goodbyes := _goodbye_peers()
 	_announce_closing()
-	if not is_host() and _state == State.ONLINE:
+	if not goodbyes.is_empty():
+		# Closing at once would drop the goodbye on the clients: ENet resets a peer's incoming queue
+		# on disconnect, and they would try to reconnect. Disconnect once it is delivered instead.
+		for peer: ENetPacketPeer in goodbyes:
+			peer.peer_disconnect_later()
+		_linger(goodbyes)
+	elif not is_host() and _state == State.ONLINE:
 		_rpc_leaving.rpc_id(HOST_ID)
 		_flush()
 		_linger()
@@ -275,12 +303,13 @@ func leave() -> void:
 
 # Closing at once would race _rpc_leaving: the host could see the disconnect first and keep the seat
 # as a drop. The connection leaves the multiplayer API (this phone is offline now) and waits for the
-# host to close it.
-func _linger() -> void:
+# host to close it. A leaving host waits for its clients (`goodbyes`) to take its goodbye.
+func _linger(goodbyes: Array[ENetPacketPeer] = []) -> void:
 	_end_linger()
 	_leaving_peer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if _leaving_peer == null:
 		return
+	_leaving_goodbyes = goodbyes
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_leaving_until = Time.get_ticks_msec() + LEAVE_LINGER_MS
 	set_process(true)
@@ -290,7 +319,33 @@ func _end_linger() -> void:
 	if _leaving_peer != null:
 		_leaving_peer.close()
 		_leaving_peer = null
+	_leaving_goodbyes.clear()
 	set_process(false)
+
+
+# Host leaving on purpose: the connections to its clients, to close once they have its goodbye.
+func _goodbye_peers() -> Array[ENetPacketPeer]:
+	var goodbyes: Array[ENetPacketPeer] = []
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if not is_host() or solo or _state != State.ONLINE or enet == null:
+		return goodbyes
+	for peer_id: int in multiplayer.get_peers():
+		var peer := enet.get_peer(peer_id)
+		# Only a connected peer can take a packet (one closing or half open has no channel).
+		if peer != null and peer.get_state() == ENetPacketPeer.STATE_CONNECTED:
+			goodbyes.append(peer)
+	return goodbyes
+
+
+func _goodbyes_done() -> bool:
+	return _all_disconnected(_leaving_goodbyes)
+
+
+static func _all_disconnected(peers: Array[ENetPacketPeer]) -> bool:
+	for peer: ENetPacketPeer in peers:
+		if peer.get_state() != ENetPacketPeer.STATE_DISCONNECTED:
+			return false
+	return true
 
 
 func is_online() -> bool:
@@ -754,7 +809,8 @@ func _on_peer_connected(peer_id: int) -> void:
 	if match_running and seat != 0 and players.has(seat):
 		_return_to_seat(peer_id, seat, player_name, str(join["token"]))
 		return
-	var slot := _random_free_slot()
+	# Mid-round, a bot keeps its seat until the break: take an empty slot over a bot's if there is one.
+	var slot := _random_free_slot(match_running and not admit_now)
 	players[peer_id] = {"name": player_name, "color": slot, "is_bot": false}
 	_tokens[peer_id] = str(join["token"])
 	_log("player %d '%s' joined%s" % [peer_id, player_name, " during the match" if match_running else ""])
@@ -916,9 +972,23 @@ func _close() -> void:
 
 
 ## A newcomer's color: any slot without a human (empty or a bot's), at random.
-func _random_free_slot() -> int:
+func _random_free_slot(avoid_bots: bool = false) -> int:
 	var free := Seats.free_slots(players, MAX_PLAYERS)
+	if avoid_bots:
+		var empty: Array[int] = []
+		for slot: int in free:
+			if not _bot_in_slot(slot):
+				empty.append(slot)
+		if not empty.is_empty():
+			free = empty
 	return free[randi() % free.size()] if not free.is_empty() else 0
+
+
+func _bot_in_slot(slot: int) -> bool:
+	for peer_id: int in players:
+		if is_bot(peer_id) and get_color_index(peer_id) == slot:
+			return true
+	return false
 
 
 # During a match: a newcomer took a bot's slot; the bot goes, but only at a round break (admit_now),

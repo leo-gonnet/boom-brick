@@ -154,6 +154,15 @@ func test_mine_arms_when_owner_leaves() -> void:
 	check(mine.armed, "armed")
 	check(mine.update(Vector2i(4, 3), on_it), "someone steps on it: blast")
 	check(mine.update(Vector2i(3, 3), on_it), "the owner coming back sets it off too")
+	var late := Items.Mine.new()
+	late.cell = Vector2i(3, 3)
+	check(not late.update(Vector2i(2, 3), none, 0.03), "owner not seen on it yet (late position): not armed")
+	check(not late.update(Vector2i(3, 3), on_it, 0.03), "owner seen on it: no blast")
+	check(late.update(Vector2i(4, 3), none, 0.03) == false and late.armed, "owner left after being seen: armed")
+	var unseen := Items.Mine.new()
+	unseen.cell = Vector2i(3, 3)
+	unseen.update(Vector2i(2, 3), none, Tuning.MINE_ARM_GRACE)
+	check(unseen.armed, "owner never seen on it: armed after the grace")
 
 
 func test_mine_arms_when_owner_gone() -> void:

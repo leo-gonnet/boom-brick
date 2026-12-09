@@ -168,6 +168,8 @@ func test_christmas_ponds() -> void:
 				check(grid.is_ice(MapGen.mirror_cell(cell)), "%s: %s ice mirrored" % [label, cell])
 				check_eq(grid.get_cell(cell), ArenaGrid.Cell.FLOOR, "%s: %s ice is open" % [label, cell])
 				check(not banned.has(cell), "%s: %s ice off the spawn zones" % [label, cell])
+				for direction: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					check(not banned.has(cell + direction), "%s: %s ice a cell from the spawn zones" % [label, cell])
 				check(x > 1 and y > 1 and x < ArenaGrid.WIDTH - 2 and y < ArenaGrid.HEIGHT - 2,
 						"%s: %s ice a cell from the walls" % [label, cell])
 		check_eq(ice, pond_cells, "%s: two ponds" % label)

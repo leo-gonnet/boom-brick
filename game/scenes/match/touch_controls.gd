@@ -113,6 +113,11 @@ func handle_event(event: InputEvent) -> bool:
 			return _on_touch_down(touch.index, touch.position)
 		return _on_touch_up(touch.index)
 	var drag := local as InputEventScreenDrag
+	# A thumb that was already down when the controls came on (round start, Stay) takes the D-pad.
+	var free_thumb := active and _pad_index == -1 and drag.index != _bomb_index \
+			and drag.position.x < size.x * DPAD_ZONE_SHARE
+	if free_thumb:
+		_pad_index = drag.index
 	if drag.index == _pad_index:
 		_set_direction(dpad_direction(drag.position - dpad_center()))
 		return true

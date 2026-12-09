@@ -115,7 +115,7 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 	for bomb: Bomb in _state.bombs.values():
 		# Clients do not count fuses; the bomb's age gives the same value.
 		var left := bomb.fuse_left if Net.is_host() else Bomb.FUSE_TIME - bomb.age()
-		var cell := bomb.slide_end if bomb.sliding else bomb.cell
+		var cell := slide_stop(bomb, left) if bomb.sliding else bomb.cell
 		var drift_left := 0.0
 		if bomb.drifting:
 			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / Conveyor.SPEED_PIXELS
@@ -129,7 +129,9 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 			snap.add_pineapple(Cannons.cell(_state.cannon_shots), Cannons.RANGE, shot_in)
 	if _state.has_keeper and _state.keeper_mood == Keeper.Mood.MAD and _state.keeper_visit >= 0:
 		# A mad keeper's next dart is seen like a bomb in the wall: bots leave his row.
-		var last := Keeper.shot_time(_state.keeper_visit, Tuning.KEEPER_DARTS - 1)
+		# The last dart still flies after it is shot: up to the far end of his row.
+		var last := Keeper.shot_time(_state.keeper_visit, Tuning.KEEPER_DARTS - 1) \
+				+ Keeper.RANGE / Tuning.DART_SPEED
 		var dart_in := Keeper.visit_time(_state.keeper_visit) - _state.round_time
 		if _state.round_time <= last and dart_in <= Tuning.BOMB_FUSE:
 			snap.add_pineapple(_state.keeper_post, Keeper.RANGE, maxf(dart_in, 0.0))
@@ -148,6 +150,18 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 			snap.closing[_state.closing_order[index]] = SuddenDeath.land_time(index, _state.sudden_death_at) - _state.round_time
 	_shared = snap
 	return snap
+
+
+# A glove-pushed bomb whose fuse runs out goes off on the next cell centre, not at the slide's end.
+static func slide_stop(bomb: Bomb, fuse_left: float) -> Vector2i:
+	# bomb.cell is the centre it is heading to: the fuse must outlast that first stretch.
+	var to_centre := bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / BombSlide.SPEED_PIXELS
+	var cell := bomb.cell
+	for step: int in ceili(maxf(fuse_left - to_centre, 0.0) * BombSlide.SPEED):
+		if cell == bomb.slide_end:
+			break
+		cell += bomb.slide_direction
+	return cell
 
 
 func send_states(delta: float) -> void:

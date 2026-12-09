@@ -21,7 +21,7 @@ func host_tick(delta: float) -> void:
 		bomb.fuse_left -= delta
 		if bomb.fuse_left <= 0.0 and not bomb.is_moving():
 			expired.append(cell)
-	for cell: Vector2i in _match.item_system.host_triggered_mines():
+	for cell: Vector2i in _match.item_system.host_triggered_mines(delta):
 		if not expired.has(cell):
 			expired.append(cell)
 	if not expired.is_empty():
@@ -128,14 +128,19 @@ func _host_credit(result: Explosion.Result, extra: Dictionary[Vector2i, int], ex
 		extra_cause: MatchRecord.Cause) -> void:
 	var owners: Dictionary[Vector2i, MatchState.FlameCredit] = {}
 	for origin: Vector2i in result.exploded_bombs:
+		# Two blasts on one cell (a bomb on a mine, a pineapple on a bomb) go off as the larger one:
+		# credit the one that set its range, the bomb on a tie.
 		var credit := MatchState.FlameCredit.new()
+		var best := 0
 		var bomb: Bomb = _state.bombs.get(origin)
 		if bomb != null and not bomb.is_moving():
 			credit.owner_id = bomb.owner_id
-		elif _state.mines.has(origin):
+			best = bomb.flame_range
+		if _state.mines.has(origin) and _state.mines[origin].flame_range > best:
 			credit.owner_id = _state.mines[origin].owner_id
 			credit.cause = MatchRecord.Cause.MINE
-		elif extra.has(origin):
+			best = _state.mines[origin].flame_range
+		if extra.has(origin) and (extra[origin] > best or best == 0):
 			credit.owner_id = extra_owner
 			credit.cause = extra_cause
 		owners[origin] = credit

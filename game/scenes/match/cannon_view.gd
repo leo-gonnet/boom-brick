@@ -95,6 +95,8 @@ func advance(time: float) -> void:
 func stop() -> void:
 	for smoke: CPUParticles2D in _smoke:
 		smoke.emitting = false
+	_time = -INF  # no warning lane left on screen
+	queue_redraw()
 
 
 func _fire(shot: int) -> void:
