@@ -7,48 +7,119 @@ func _no_solid() -> Callable:
 	return func(_cell: Vector2i) -> bool: return false
 
 
-func test_spiral_covers_every_playable_cell_once() -> void:
-	var order := SuddenDeath.spiral()
-	var seen: Dictionary[Vector2i, bool] = {}
-	for cell: Vector2i in order:
-		check(not seen.has(cell), "%s listed once" % cell)
-		seen[cell] = true
-		check(cell.x >= 1 and cell.y >= 1 and cell.x <= ArenaGrid.WIDTH - 2 and cell.y <= ArenaGrid.HEIGHT - 2,
-				"%s is playable" % cell)
-	check_eq(order.size(), (ArenaGrid.WIDTH - 2) * (ArenaGrid.HEIGHT - 2), "every playable cell")
+func _playable_cells() -> int:
+	return (ArenaGrid.WIDTH - 2) * (ArenaGrid.HEIGHT - 2)
 
 
-func test_spiral_runs_clockwise_from_top_left_inward() -> void:
-	var order := SuddenDeath.spiral()
-	check_eq(order[0], Vector2i(1, 1), "starts top-left")
-	check_eq(order[1], Vector2i(2, 1), "goes right first")
-	check_eq(order[ArenaGrid.WIDTH - 2], Vector2i(ArenaGrid.WIDTH - 2, 2), "then down the right side")
-	check_eq(order[35], Vector2i(1, 2), "outer ring ends below the start")
-	check_eq(order[36], Vector2i(2, 2), "next ring starts inside")
-	check_eq(order.back(), Vector2i(7, 5), "ends in the centre line")
-	for index: int in range(1, order.size()):
-		var step := order[index] - order[index - 1]
-		check_eq(absi(step.x) + absi(step.y), 1, "step %d is to a neighbour" % index)
+func _valid_areas() -> Array[Rect2i]:
+	var areas: Array[Rect2i] = []
+	for y: int in range(1, ArenaGrid.HEIGHT - Tuning.FINAL_AREA):
+		for x: int in range(1, ArenaGrid.WIDTH - Tuning.FINAL_AREA):
+			var area := Rect2i(x, y, Tuning.FINAL_AREA, Tuning.FINAL_AREA)
+			if SuddenDeath.is_valid_area(area):
+				areas.append(area)
+	return areas
 
 
-func test_spiral_odd_sizes() -> void:
-	check_eq(SuddenDeath.spiral(5, 5), [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(3, 2),
-			Vector2i(3, 3), Vector2i(2, 3), Vector2i(1, 3), Vector2i(1, 2), Vector2i(2, 2)] as Array[Vector2i],
-			"3 x 3 spiral")
-	check_eq(SuddenDeath.spiral(3, 5).size(), 3, "single column")
+func test_every_layout_is_one_unbroken_chain() -> void:
+	var areas := _valid_areas()
+	check(areas.size() > 15, "many final areas (%d)" % areas.size())
+	var started := Time.get_ticks_usec()
+	for area: Rect2i in areas:
+		for corner: int in SuddenDeath.Corner.size():
+			for clockwise: bool in [true, false]:
+				var label := "%s corner %d clockwise %s" % [area, corner, clockwise]
+				var order := SuddenDeath.closing_order(area, corner, clockwise)
+				var seen: Dictionary[Vector2i, bool] = {}
+				var broken := -1
+				for index: int in order.size():
+					var cell := order[index]
+					seen[cell] = cell.x >= 1 and cell.y >= 1 and cell.x <= ArenaGrid.WIDTH - 2 and cell.y <= ArenaGrid.HEIGHT - 2
+					var step := cell - order[maxi(index - 1, 0)]
+					if index > 0 and absi(step.x) + absi(step.y) != 1 and broken < 0:
+						broken = index
+				check_eq(order.size(), _playable_cells(), "%s: every playable cell" % label)
+				check_eq(seen.size(), _playable_cells(), "%s: each cell once" % label)
+				check(not seen.values().has(false), "%s: only playable cells" % label)
+				check_eq(broken, -1, "%s: each block next to the one before" % label)
+				var last := order.slice(SuddenDeath.final_area_index())
+				check(last.all(func(cell: Vector2i) -> bool: return area.has_point(cell)), "%s: final area last" % label)
+	var per_order := float(Time.get_ticks_usec() - started) / (areas.size() * 8)
+	check(per_order < 20000.0, "built fast enough (%.0f us each)" % per_order)
+
+
+func test_start_corner_and_direction() -> void:
+	var area := SuddenDeath.centre_area()
+	var right := ArenaGrid.WIDTH - 2
+	var bottom := ArenaGrid.HEIGHT - 2
+	var cases: Array[Array] = [
+		[SuddenDeath.Corner.TOP_LEFT, true, Vector2i(1, 1), Vector2i(2, 1)],
+		[SuddenDeath.Corner.TOP_LEFT, false, Vector2i(1, 1), Vector2i(1, 2)],
+		[SuddenDeath.Corner.TOP_RIGHT, true, Vector2i(right, 1), Vector2i(right, 2)],
+		[SuddenDeath.Corner.TOP_RIGHT, false, Vector2i(right, 1), Vector2i(right - 1, 1)],
+		[SuddenDeath.Corner.BOTTOM_RIGHT, true, Vector2i(right, bottom), Vector2i(right - 1, bottom)],
+		[SuddenDeath.Corner.BOTTOM_RIGHT, false, Vector2i(right, bottom), Vector2i(right, bottom - 1)],
+		[SuddenDeath.Corner.BOTTOM_LEFT, true, Vector2i(1, bottom), Vector2i(1, bottom - 1)],
+		[SuddenDeath.Corner.BOTTOM_LEFT, false, Vector2i(1, bottom), Vector2i(2, bottom)],
+	]
+	for case: Array in cases:
+		var order := SuddenDeath.closing_order(area, case[0], case[1])
+		check_eq(order[0], case[2], "corner %d clockwise %s starts there" % [case[0], case[1]])
+		check_eq(order[1], case[3], "corner %d clockwise %s turns that way" % [case[0], case[1]])
+	# The outer ring closes first, in full, like a spiral (unless the final area leaves a dead-end
+	# strip one cell wide by the border: that strip must close last).
+	var ring := 2 * (right - 1) + 2 * (bottom - 1)
+	for case: Array in cases:
+		var order := SuddenDeath.closing_order(Rect2i(4, 2, 3, 3), case[0], case[1])
+		for index: int in ring:
+			var cell := order[index]
+			check(cell.x == 1 or cell.y == 1 or cell.x == right or cell.y == bottom,
+					"corner %d clockwise %s: %s is on the outer ring" % [case[0], case[1], cell])
+
+
+func test_pick_final_area() -> void:
+	var grid := ArenaGrid.new()
+	for y: int in ArenaGrid.HEIGHT:
+		for x: int in ArenaGrid.WIDTH:
+			grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.ROCK)
+	for y: int in range(4, 7):
+		for x: int in range(6, 9):
+			grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.BRICK if x == 7 else ArenaGrid.Cell.FLOOR)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	check_eq(SuddenDeath.pick_final_area(grid, rng), Rect2i(6, 4, 3, 3), "the only open square")
+	var seen: Dictionary[Rect2i, bool] = {}
+	for index: int in 200:
+		var area := SuddenDeath.pick_final_area(ArenaGrid.new(), rng)
+		seen[area] = true
+		check(SuddenDeath.is_valid_area(area) and area.position.x >= 2 and area.position.y >= 2
+				and area.end.x <= ArenaGrid.WIDTH - 2 and area.end.y <= ArenaGrid.HEIGHT - 2,
+				"%s keeps off the outer ring" % area)
+	check(seen.size() > 10, "random placement (%d places seen)" % seen.size())
+	check(SuddenDeath.is_valid_area(SuddenDeath.centre_area()), "the centre area is valid")
+	check(not SuddenDeath.is_valid_area(Rect2i(1, 3, 3, 3)), "not on the outer ring")
+	check(not SuddenDeath.is_valid_area(Rect2i(2, 2, 2, 3)), "wrong size")
+	check(not SuddenDeath.is_valid_area(Rect2i(3, 2, 3, 3)), "a square no chain can end in")
 
 
 func test_schedule() -> void:
 	check_near(SuddenDeath.land_time(0, 90.0), 90.0 + Tuning.CLOSE_WARNING, "first block after the warning")
 	check_near(SuddenDeath.land_time(10, 90.0), 90.0 + Tuning.CLOSE_WARNING + 10 * Tuning.CLOSE_INTERVAL,
 			"one block per interval")
-	var total := SuddenDeath.spiral().size()
-	var last := SuddenDeath.land_time(total - 1, 0.0)
-	check(last > 25.0 and last < 35.0, "the arena fills in about 30 s (%.1f)" % last)
+	var slow := Tuning.CLOSE_SLOW_AFTER
+	check_near(SuddenDeath.land_time(slow + 2, 0.0) - SuddenDeath.land_time(slow + 1, 0.0), Tuning.CLOSE_SLOW_INTERVAL,
+			"slower after the first blocks")
+	var final := SuddenDeath.final_area_index()
+	check_near(SuddenDeath.land_time(final, 0.0) - SuddenDeath.land_time(final - 1, 0.0),
+			Tuning.CLOSE_SLOW_INTERVAL + Tuning.FINAL_AREA_TIME, "a pause before the final area")
+	check_near(SuddenDeath.land_time(final + 1, 0.0) - SuddenDeath.land_time(final, 0.0), Tuning.CLOSE_SLOW_INTERVAL,
+			"then the final area closes at the slow pace")
+	var total := _playable_cells()
+	for index: int in total:
+		var at := SuddenDeath.land_time(index, 90.0)
+		check_eq(SuddenDeath.landed_by(at - 0.01, 90.0, total), index, "block %d not yet" % index)
+		check_eq(SuddenDeath.landed_by(at, 90.0, total), index + 1, "block %d on time" % index)
 	check_eq(SuddenDeath.landed_by(89.0, 90.0, total), 0, "nothing before sudden death")
-	check_eq(SuddenDeath.landed_by(SuddenDeath.land_time(0, 90.0), 90.0, total), 1, "first lands on time")
-	check_eq(SuddenDeath.landed_by(SuddenDeath.land_time(5, 90.0) - 0.01, 90.0, total), 5, "sixth not yet")
-	check_eq(SuddenDeath.landed_by(SuddenDeath.land_time(5, 90.0), 90.0, total), 6, "sixth on time")
 	check_eq(SuddenDeath.landed_by(1000.0, 90.0, total), total, "capped at every cell")
 
 

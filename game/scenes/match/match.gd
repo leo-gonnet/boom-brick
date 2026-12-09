@@ -235,10 +235,17 @@ func _rpc_round_break(round_number: int, scores: Dictionary, target_score: int, 
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArray, scores: Dictionary,
-		target_score: int, round_seconds: float) -> void:
+		target_score: int, round_seconds: float, closing: PackedInt32Array) -> void:
 	var grid := ArenaGrid.from_array(grid_data)
 	if grid == null or map_kind < 0 or map_kind >= MapGen.NAMES.size():
 		push_error("[Match] invalid arena data")
+		return
+	# Sudden death layout: final area (x, y), start corner, clockwise (1) or not (0).
+	var final_area := Rect2i(closing[0], closing[1], Tuning.FINAL_AREA, Tuning.FINAL_AREA) \
+			if closing.size() == 4 else Rect2i()
+	if not SuddenDeath.is_valid_area(final_area) or closing[2] < 0 or closing[2] >= SuddenDeath.Corner.size() \
+			or closing[3] < 0 or closing[3] > 1:
+		push_error("[Match] invalid sudden death layout")
 		return
 	_state.round_number = round_number
 	_state.awaiting_handover = false
@@ -262,12 +269,14 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_cannons.reset(_state.has_cannons)
 	_state.is_solid = Movement.solid_check(grid, _state.bombs)
 	_state.sudden_death_at = maxf(round_seconds, 0.0)
+	# Changed in place: the closing walls hold the same array.
+	_state.closing_order.assign(SuddenDeath.closing_order(final_area, closing[2], closing[3] == 1))
 	_closing.reset(_state.sudden_death_at)
 	_hud.set_timer(_state.sudden_death_at)
 	Audio.set_music_speed(1.0)
 	Audio.play_music(MapGen.NAMES[_map_kind].to_lower())
-	print("[Match] round %d grid hash=%s map=%s" % [_state.round_number, grid_data.hex_encode().md5_text().left(12),
-			MapGen.NAMES[_map_kind]])
+	print("[Match] round %d grid hash=%s map=%s final area=%s" % [_state.round_number,
+			grid_data.hex_encode().md5_text().left(12), MapGen.NAMES[_map_kind], final_area.position])
 
 	var ids := Net.get_player_ids()
 	var spawns := ArenaGrid.spawn_cells()
@@ -559,8 +568,11 @@ func _host_start_round() -> void:
 	if forced >= 0:
 		kind = forced as MapGen.Kind
 	var grid := MapGen.generate(kind, _state.rng)
+	var final_area := SuddenDeath.pick_final_area(grid, _state.rng)
+	var closing := PackedInt32Array([final_area.position.x, final_area.position.y,
+			_state.rng.randi_range(0, SuddenDeath.Corner.size() - 1), _state.rng.randi_range(0, 1)])
 	_rpc_start_round.rpc(_state.round_number + 1, kind, grid.to_array(), _scores.duplicate(), _target_score,
-			_host_round_seconds())
+			_host_round_seconds(), closing)
 
 
 func _host_round_seconds() -> float:

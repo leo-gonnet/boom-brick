@@ -83,7 +83,7 @@ class Sim:
 	var time := 0.0
 	var closed := 0
 	var crushed_at := -1
-	var _order := SuddenDeath.spiral()
+	var _order := SuddenDeath.closing_order(SuddenDeath.centre_area())
 	var _last_direction := Vector2i.ZERO
 	var _next_id := 1
 
@@ -1079,13 +1079,15 @@ func test_runs_from_flying_pineapple() -> void:
 		check(sim.alive, "level %d: left the landing blast in time" % bot_level)
 
 
-func test_sudden_death_shelters_in_the_centre() -> void:
-	var sim := _sim(_open_arena(), Vector2i(1, 1))
-	sim.capacity = 0
-	sim.sudden_death_at = 0.5
-	sim.run(40.0)
-	check(sim.crushed_at < 0 or sim.crushed_at >= 95, "lasted until the last cells (crushed at %d)" % sim.crushed_at)
-	check(not sim.alive, "the last block ends the round")
+func test_sudden_death_shelters_in_the_final_area() -> void:
+	for area: Rect2i in [SuddenDeath.centre_area(), Rect2i(6, 2, 3, 3), Rect2i(2, 6, 3, 3)]:
+		var sim := _sim(_open_arena(), Vector2i(1, 1))
+		sim.capacity = 0
+		sim._order = SuddenDeath.closing_order(area, SuddenDeath.Corner.BOTTOM_RIGHT, false)
+		sim.sudden_death_at = 0.5
+		sim.run(50.0)
+		check(sim.alive, "%s: survived (crushed at %d)" % [area, sim.crushed_at])
+		check(area.has_point(ArenaGrid.world_to_cell(sim.position)), "%s: inside the final area" % area)
 
 
 func test_sudden_death_digs_through_bricks() -> void:
@@ -1097,8 +1099,8 @@ func test_sudden_death_digs_through_bricks() -> void:
 				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.BRICK)
 	var sim := _sim(grid, Vector2i(1, 1))
 	sim.sudden_death_at = 2.0
-	sim.run(45.0)
-	check(sim.crushed_at < 0 or sim.crushed_at >= 90, "dug inward and lasted (crushed at %d)" % sim.crushed_at)
+	sim.run(50.0)
+	check(sim.alive, "dug inward and lasted (crushed at %d)" % sim.crushed_at)
 
 
 func test_never_paths_under_a_falling_block() -> void:
@@ -1109,7 +1111,7 @@ func test_never_paths_under_a_falling_block() -> void:
 	while sim.alive and sim.closed < 60:
 		sim.step(DT)
 		var cell := ArenaGrid.world_to_cell(sim.position)
-		var index := SuddenDeath.spiral().find(cell)
+		var index := sim._order.find(cell)
 		if index >= 0 and SuddenDeath.land_time(index, 0.0) - sim.time < 0.3:
 			visited[cell] = true
 	check(sim.alive, "survived the first 60 blocks")

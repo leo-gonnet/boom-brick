@@ -64,8 +64,15 @@ const TURN_BUFFER := 0.2
 const ROUND_TIME := 90.0
 const FAST_ROUND_TIME := 20.0
 const TIMER_ALERT := 10.0
+## Sudden death: one block every CLOSE_INTERVAL s, then every CLOSE_SLOW_INTERVAL s once
+## CLOSE_SLOW_AFTER blocks are down. A random FINAL_AREA x FINAL_AREA square (3: its ring, then
+## its middle) stays open FINAL_AREA_TIME s more, then closes too.
 const CLOSE_INTERVAL := 0.3
+const CLOSE_SLOW_INTERVAL := 0.6
+const CLOSE_SLOW_AFTER := 45
 const CLOSE_WARNING := 0.75
+const FINAL_AREA := 3
+const FINAL_AREA_TIME := 15.0
 ## Showdown (no human alive, 2+ players left): after SHOWDOWN_DELAY seconds, sudden death starts
 ## and the game speeds up evenly from 1x to SHOWDOWN_SPEED over SHOWDOWN_RAMP real seconds.
 const SHOWDOWN_DELAY := 0.7

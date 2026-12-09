@@ -23,7 +23,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Round | Ends at <= 1 alive; the survivor +1; all dead = draw |
 | Showdown | No human who plays is alive (an away player's autopilot counts like a bot) and 2+ players left: after 0.7 s (`Tuning.SHOWDOWN_DELAY`, so players see the last death), "SHOWDOWN!", sudden death starts (if not yet) and the game speeds up evenly from 1x to 3x over 4 real seconds (`Tuning.SHOWDOWN_SPEED`, `SHOWDOWN_RAMP`), then stays at 3x until the round ends. Normal speed again at once if an away player is back in control (a paused phone resumed) |
 | Round timer | 1:30 from "Go" (HUD top centre, red and pulsing in the last 10 s); then "HURRY UP!" and sudden death |
-| Sudden death | Stone blocks fill every playable cell in a clockwise spiral from the top-left corner inward, 1 every 0.3 s (~30 s); each cell warns 0.75 s before (growing, blinking shadow) |
+| Sudden death | Stone blocks close every playable cell in one unbroken chain (each block next to the one before), from a random corner, clockwise or not. The chain closes the cells nearest the edge first (each side's gap shrinks in step, so it winds like a spiral toward the final area), then a random 3 x 3 final area (`Tuning.FINAL_AREA`): its ring, then its middle. The host picks, each round, the corner, the direction and the final area: not touching the outer ring of playable cells, among those with the most floor or brick cells without water, and only where an unbroken chain can end (its top-left cell the corners' colour on a chess board). 1 block every 0.3 s for the first 45 blocks, then 1 every 0.6 s (`CLOSE_INTERVAL`, `CLOSE_SLOW_INTERVAL`, `CLOSE_SLOW_AFTER`); the final area stays open 15 s more (`FINAL_AREA_TIME`), then closes at 0.6 s a block (~60 s in all). Each cell warns 0.75 s before (growing, blinking shadow); 10 s before the first shadow, a small red "!" on the first cell and a red arrow toward the second one, blinking slowly from see-through to full colour |
 | Match | First to 3 points, alone in the lead (a tie plays another round) |
 | Timing | Countdown 3 s, scoreboard 3 s; multiplayer: every player has a `Hold` button on the scoreboard, with a bar inside that fills until the next round starts. Hold stops it ("Name holds the next round."); then anyone taps `Next round ›` to start at once |
 
@@ -63,7 +63,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 - Bots use all items (Easy never throws a pineapple whose blast would reach a player); every bot treats a flying pineapple's blast as danger.
 - Bots may wait up to 1.5 s on a safe cell for a flame ahead to burn out.
 - Pirate: bots see the next cannon shot (within 4 s) like a pineapple about to land in the wall, and they count flames and darts across the sea.
-- Sudden death: bots treat cells closing within 2 s as deadly, cross later ones only before they close, dig toward the centre and shelter in the cells that close last.
+- Sudden death: bots treat cells closing within 2 s as deadly, cross later ones only before they close, dig toward the final area and shelter in the cells that close last.
 
 ## Bots
 - 4 slots, one per colour; free slots hold bots (ids -1..-4); a joining human takes the lowest non-human slot.
@@ -123,7 +123,7 @@ Menu gear -> Settings: music and sound volume, touch controls on/off, vibration 
 
 RPCs, host to all (`call_local`, reliable):
 - `Net`: `_rpc_start_match`, `_rpc_end_match`; remote only: `_rpc_sync_players`, `_rpc_host_away` (away, paused ms), `_rpc_host_closing`, `_rpc_refused`
-- Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`, `_rpc_showdown` (round, on, round time, host clock ms at the switch; every peer follows the same speed curve from there), `_rpc_hold` (round, holding, by; sent only to peers whose match screen is ready); remote only: `_rpc_handover` (one client), `_rpc_sync_scores` (after a seat changes peer id), `_rpc_round_break` (to a phone that joins during the round break: scores, hold state, time left)
+- Match flow: `_rpc_start_round` (round, map, grid, scores, target, timer, sudden death layout: final area x and y, start corner, clockwise; every peer builds the same closing order from it), `_rpc_go` (round, host clock ms), `_rpc_round_over`, `_rpc_player_died`, `_rpc_showdown` (round, on, round time, host clock ms at the switch; every peer follows the same speed curve from there), `_rpc_hold` (round, holding, by; sent only to peers whose match screen is ready); remote only: `_rpc_handover` (one client), `_rpc_sync_scores` (after a seat changes peer id), `_rpc_round_break` (to a phone that joins during the round break: scores, hold state, time left)
 - Bombs: `_rpc_bomb_placed`, `_rpc_bomb_pushed`, `_rpc_bomb_drift`, `_rpc_explosion`; `_rpc_bomb_stopped` (remote only)
 - World: `_rpc_power_up_drift`, `_rpc_tree_regrown`, `_rpc_power_up_taken`
 - Items: `_rpc_item_used`, `_rpc_dart_shot` (shooter, from, direction, start time: a late peer skips up to 0.3 s of flight), `_rpc_dart_ended`, `_rpc_hammer_smash`, `_rpc_pineapple_thrown` (thrower, from, landing, range, start time); `_rpc_mine_buried` (remote only, owner)

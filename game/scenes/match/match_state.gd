@@ -11,7 +11,7 @@ var round_number := 0
 var round_time := 0.0
 var sudden_death_at := INF
 var closed := 0
-var closing_order := SuddenDeath.spiral()
+var closing_order := SuddenDeath.closing_order(SuddenDeath.centre_area())
 var has_water := false
 ## Pirate map: the side cannons fire on the round clock; cannon_shots counts those already fired.
 var has_cannons := false
