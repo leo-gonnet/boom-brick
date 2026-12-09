@@ -121,6 +121,9 @@ const RIM_SHADOW_SIDE := 10.0
 const RIM_SHADOW_COLOR := Color(0.1, 0.12, 0.2, 0.42)
 
 var grid := ArenaGrid.new()
+## Pirate: copies of the rocks in the cannon rows, drawn over the flames (Match puts it in the
+## world just above the flame layer), so a cannon shot passes behind them.
+var rock_cover := TileMapLayer.new()
 
 var _floor := TileMapLayer.new()
 var _rim_shadow := Node2D.new()
@@ -142,6 +145,7 @@ var _sea_cells: Dictionary[Vector2i, Array] = {}
 func _ready() -> void:
 	_floor.name = "Floor"
 	_blocks.name = "Blocks"
+	rock_cover.name = "RockCover"
 	_apply_theme(MapGen.Kind.JUNGLE)
 	_effects.name = "Effects"
 	_trees.name = "Trees"
@@ -172,6 +176,7 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 		_apply_theme(map_kind)
 	_floor.clear()
 	_blocks.clear()
+	rock_cover.clear()
 	_tree_fruit.clear()
 	_tree_emptied.clear()
 	_water_cells.clear()
@@ -190,6 +195,8 @@ func build(new_grid: ArenaGrid, map_kind: MapGen.Kind = MapGen.Kind.JUNGLE) -> v
 				_blocks.set_cell(cell, _wall_tile(cell), Vector2i.ZERO)
 			elif CELL_TILES.has(kind):
 				_blocks.set_cell(cell, _tile_for(kind, cell), Vector2i.ZERO)
+				if kind == ArenaGrid.Cell.ROCK and _kind == MapGen.Kind.PIRATE and Cannons.rows().has(y):
+					rock_cover.set_cell(cell, _blocks.get_cell_source_id(cell), Vector2i.ZERO)
 				if kind == ArenaGrid.Cell.TREE or kind == ArenaGrid.Cell.TREE_EMPTY:
 					_add_fruit(cell, kind == ArenaGrid.Cell.TREE)
 			if _kind == MapGen.Kind.PIRATE and y == MapGen.SEA_ROW and x > 0 and x < ArenaGrid.WIDTH - 1:
@@ -207,6 +214,7 @@ func _apply_theme(map_kind: MapGen.Kind) -> void:
 	var tile_set := _make_tile_set(map_kind)
 	_floor.tile_set = tile_set
 	_blocks.tile_set = tile_set
+	rock_cover.tile_set = tile_set
 
 
 func _tile_for(kind: ArenaGrid.Cell, cell: Vector2i) -> Tile:
@@ -291,6 +299,7 @@ func clear_block(cell: Vector2i) -> void:
 		return
 	grid.set_cell(cell, ArenaGrid.Cell.FLOOR)
 	_blocks.erase_cell(cell)
+	rock_cover.erase_cell(cell)
 	_burst(cell, XMAS_ROCK_DEBRIS_COLOR if _christmas else ROCK_DEBRIS_COLOR, 12)
 
 
@@ -298,6 +307,7 @@ func close_cell(cell: Vector2i) -> void:
 	grid.set_cell(cell, ArenaGrid.Cell.STONE)
 	grid.set_flow(cell, Vector2i.ZERO)
 	_blocks.erase_cell(cell)
+	rock_cover.erase_cell(cell)
 	if _tree_fruit.has(cell):
 		_tree_fruit[cell].queue_free()
 		_tree_fruit.erase(cell)

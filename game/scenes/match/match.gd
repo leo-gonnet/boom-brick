@@ -116,6 +116,8 @@ func _ready() -> void:
 	_cannons.setup(_arena, _state.bombs)
 	_world.add_child(_cannons)
 	_world.move_child(_cannons, _arena.get_index() + 1)
+	_world.add_child(_arena.rock_cover)
+	_world.move_child(_arena.rock_cover, _state.flame_layer.get_index() + 1)
 	if DevFlags.has("fast-rounds"):
 		_pace = Tuning.FAST_ROUNDS_PACE
 	print("[Match] ready with %d players" % Net.players.size())

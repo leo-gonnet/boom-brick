@@ -15,7 +15,7 @@ func test_shots_alternate_on_a_fixed_clock() -> void:
 	check_eq(Cannons.fired_by(Cannons.fire_time(2) + 0.5), 3, "three after the third")
 
 
-func test_lane_stops_at_first_brick_or_rock() -> void:
+func test_lane_stops_at_first_brick_but_flies_over_rocks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	var grid := MapGen.generate(MapGen.Kind.PIRATE, rng)
@@ -27,6 +27,10 @@ func test_lane_stops_at_first_brick_or_rock() -> void:
 	var lane := Cannons.lane(grid, 0)
 	check_eq(lane.size(), 3, "stops before the brick")
 	check_eq(lane[0], Vector2i(1, row), "starts next to the cannon")
+	grid.set_cell(Vector2i(4, row), ArenaGrid.Cell.FLOOR)
+	grid.set_cell(Vector2i(5, row), ArenaGrid.Cell.ROCK)
+	lane = Cannons.lane(grid, 0)
+	check_eq(lane.size(), Cannons.RANGE, "passes the rock")
 
 
 func _border_only() -> ArenaGrid:
@@ -73,3 +77,27 @@ func test_lane_stops_at_a_resting_bomb_like_the_shot() -> void:
 	for cell: Vector2i in lane:
 		check(result.has_flame(cell), "lane %s burns" % cell)
 	check(not result.has_flame(bomb + Vector2i.LEFT), "nothing past the bomb")
+
+
+func test_shot_passes_rocks_without_breaking_them() -> void:
+	var grid := _border_only()
+	var cannon := Cannons.cell(0)
+	var rock := Vector2i(4, cannon.y)
+	grid.set_cell(rock, ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(8, cannon.y), ArenaGrid.Cell.BRICK)
+	var ranges: Dictionary[Vector2i, int] = {cannon: Cannons.RANGE}
+	var result := Explosion.compute(grid, ranges, [cannon] as Array[Vector2i])
+	check(result.has_flame(rock + Vector2i.RIGHT), "the flame goes on behind the rock")
+	check(result.destroyed_bricks.has(Vector2i(8, cannon.y)), "and breaks the next brick")
+	check_eq(grid.get_cell(rock), ArenaGrid.Cell.ROCK, "the rock stays")
+	for cell: Vector2i in Cannons.lane(grid, 0):
+		check(result.has_flame(cell), "lane %s burns" % cell)
+
+
+func test_bomb_flame_still_stops_at_rocks() -> void:
+	var grid := _border_only()
+	var bomb := Vector2i(3, 3)
+	grid.set_cell(Vector2i(4, 3), ArenaGrid.Cell.ROCK)
+	var ranges: Dictionary[Vector2i, int] = {bomb: 4}
+	var result := Explosion.compute(grid, ranges, [bomb] as Array[Vector2i])
+	check(not result.has_flame(Vector2i(5, 3)), "a bomb flame stops at the rock")

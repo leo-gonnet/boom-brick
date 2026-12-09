@@ -1,7 +1,8 @@
 class_name Cannons
 extends RefCounted
 ## Pirate map: two cannons in the side walls fire in turn along their row. A shot burns like a
-## bomb's flame with the whole row as range: it stops at the first brick (and breaks it) or rock.
+## bomb's flame with the whole row as range: it passes behind rocks (they stay) and stops at the
+## first brick (and breaks it) or chest.
 
 ## Wall cell of each cannon, in firing order: left (fires right), then right (fires left).
 const CELLS: Array[Vector2i] = [Vector2i(0, 3), Vector2i(ArenaGrid.WIDTH - 1, 7)]
@@ -44,7 +45,8 @@ static func lane(grid: ArenaGrid, shot: int, bombs: Dictionary = {}) -> Array[Ve
 	var step := direction(shot)
 	var at := cell(shot) + step
 	for index: int in RANGE:
-		if not ArenaGrid.lets_flame_through(grid.get_cell(at)):
+		var kind := grid.get_cell(at)
+		if kind != ArenaGrid.Cell.ROCK and not ArenaGrid.lets_flame_through(kind):
 			break
 		result.append(at)
 		if bombs.has(at):

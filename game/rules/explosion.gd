@@ -68,12 +68,16 @@ static func compute(
 			if not links.has(origin):
 				links[origin] = 0
 			var reach: int = bombs[origin]
+			# Only a Pirate cannon blasts from inside the outer wall: its shot flies over rocks.
+			var over_rocks := grid.get_cell(origin) == ArenaGrid.Cell.WALL
 			for direction: Vector2i in DIRECTIONS:
 				var previous := origin
 				for step: int in range(1, reach + 1):
 					var cell := origin + direction * step
 					var kind := grid.get_cell(cell)
-					if not ArenaGrid.lets_flame_through(kind):
+					# The rock stays; the flame burns on behind it (the arena draws the rock on top).
+					var flown_over := over_rocks and kind == ArenaGrid.Cell.ROCK
+					if not flown_over and not ArenaGrid.lets_flame_through(kind):
 						if not blocks_hit.has(cell):
 							blocks_hit[cell] = true
 							if kind == ArenaGrid.Cell.BRICK:
