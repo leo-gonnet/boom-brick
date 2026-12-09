@@ -87,6 +87,22 @@ func test_awards_spread_and_skip_ties() -> void:
 	check_eq(ids.find("hunter") < ids.find("oops"), true, "rarer stories first")
 
 
+func test_awards_cap_per_player() -> void:
+	var record := MatchRecord.new()
+	record.start_round(IDS)
+	for count: int in 3:
+		record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
+		record.start_round(IDS)
+	record.line(1).bombs = 12
+	record.line(1).bricks = 15
+	record.line(1).power_ups = 6
+	record.line(2).pushes = 4
+	var owners: Array[int] = []
+	for award: Dictionary in record.awards(IDS, 1):
+		owners.append(int(award["peer_id"]))
+	check_eq(owners.count(1), MatchRecord.MAX_AWARDS_PER_PLAYER, "a third award is dropped")
+	check(owners.has(2), "the other player keeps theirs")
+
 func test_rivalry_and_rekey() -> void:
 	var record := MatchRecord.new()
 	record.start_round(IDS)
@@ -106,6 +122,7 @@ func test_times_split_near_ties() -> void:
 	record.add_death(1, 0, Cause.WALL, 37.3, 20.0)
 	record.add_death(2, 0, Cause.WALL, 30.0, 20.0)
 	record.end_round([-3] as Array[int], 37.6, 20.0, {-3: 1} as Dictionary[int, int])
+	record.line(-3).kills = 1  # no Pacifist: both time awards fit in MAX_AWARDS_PER_PLAYER
 	var found := {}
 	for award: Dictionary in record.awards(IDS, -3, 10):
 		found[award["id"]] = award

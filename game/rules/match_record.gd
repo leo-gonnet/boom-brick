@@ -8,6 +8,7 @@ enum Cause { BOMB, MINE, PINEAPPLE, HAMMER, CANNON, WALL }
 enum Medal { GOLD, SILVER, BRONZE }
 
 const MAX_AWARDS := 4
+const MAX_AWARDS_PER_PLAYER := 2
 const GOLD_WEIGHT := 70
 const SILVER_WEIGHT := 40
 ## An award goes to one player only: a tie for the best value gives no award.
@@ -214,6 +215,7 @@ func value_of(award_id: String, peer_id: int, winner_id: int) -> int:
 
 
 ## Up to MAX_AWARDS awards among `ids`, rare stories first, spread over as many players as possible.
+## A player gets at most MAX_AWARDS_PER_PLAYER.
 ## Each: {id, title, text, peer_id, medal}.
 func awards(ids: Array[int], winner_id: int, limit: int = MAX_AWARDS) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
@@ -238,14 +240,16 @@ func awards(ids: Array[int], winner_id: int, limit: int = MAX_AWARDS) -> Array[D
 				"medal": _medal(int(award["weight"]))})
 	# AWARDS is sorted by weight: first one award for each player, then the rest in order.
 	var picked: Array[Dictionary] = []
-	var has_award: Dictionary[int, bool] = {}
+	var count: Dictionary[int, int] = {}
 	for award: Dictionary in found:
-		if picked.size() < limit and not has_award.has(int(award["peer_id"])):
+		if picked.size() < limit and not count.has(int(award["peer_id"])):
 			picked.append(award)
-			has_award[int(award["peer_id"])] = true
+			count[int(award["peer_id"])] = 1
 	for award: Dictionary in found:
-		if picked.size() < limit and not picked.has(award):
+		var peer_id := int(award["peer_id"])
+		if picked.size() < limit and not picked.has(award) and count[peer_id] < MAX_AWARDS_PER_PLAYER:
 			picked.append(award)
+			count[peer_id] += 1
 	picked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return found.find(a) < found.find(b))
 	return picked
