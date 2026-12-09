@@ -63,6 +63,8 @@ var _showdown_at := 0.0
 ## same real seconds in physics steps for --sim-clock.
 var _showdown_ms := 0.0
 var _showdown_real := 0.0
+## Host only: seconds left before the showdown starts (-1 = not waiting), so players see the last death.
+var _showdown_wait := -1.0
 var _base_time_scale := Engine.time_scale
 var _last_tick := 0
 var _profiling := DevFlags.has("profile")
@@ -679,6 +681,11 @@ func _host_tick(delta: float) -> void:
 			_state.stats[peer_id].apply(_state.power_ups[item_cell].kind)
 			_host_send_stats(peer_id, item_cell)
 
+	if _showdown_wait > 0.0:
+		_showdown_wait = maxf(_showdown_wait - delta, 0.0)
+		if _showdown_wait == 0.0:
+			_host_check_round_end()
+
 	if _state.phase == Phase.ENDING:
 		_end_timer -= delta
 		if _end_timer <= 0.0:
@@ -718,6 +725,12 @@ func _host_check_round_end() -> void:
 		_end_timer = Tuning.END_DELAY * _pace
 		return
 	var showdown := Scoring.showdown(_state.alive_ids(), humans, _state.round_player_count)
+	if showdown and not _showdown:
+		if _showdown_wait < 0.0:
+			_showdown_wait = Tuning.SHOWDOWN_DELAY * _pace
+		if _showdown_wait > 0.0:
+			return
+	_showdown_wait = -1.0
 	if showdown != _showdown:
 		_sync_round_clock()
 		_rpc_showdown.rpc(_state.round_number, showdown, _state.round_time, Time.get_ticks_msec())
@@ -1138,6 +1151,7 @@ func _clear_round() -> void:
 	bot_driver.clear()
 	pilot_controller.clear()
 	_end_showdown()
+	_showdown_wait = -1.0
 	_hurried = false
 	_last_tick = 0
 

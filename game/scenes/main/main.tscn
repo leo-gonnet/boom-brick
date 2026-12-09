@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://dnm2vu0mo06lp"]
 
-[ext_resource type="Script" path="res://scenes/main/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://b5068pgfrojdn" path="res://scenes/main/main.gd" id="1_main"]
 
-[node name="Main" type="Control"]
+[node name="Main" type="Control" unique_id=739072827]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -11,7 +11,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_main")
 
-[node name="Fallback" type="ColorRect" parent="."]
+[node name="Fallback" type="ColorRect" parent="." unique_id=920269045]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -21,7 +21,7 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.36, 0.66, 0.36, 1)
 
-[node name="Background" type="TextureRect" parent="."]
+[node name="Background" type="TextureRect" parent="." unique_id=1081601857]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -32,7 +32,7 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 6
 
-[node name="Screen" type="Control" parent="."]
+[node name="Screen" type="Control" parent="." unique_id=245741088]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -41,7 +41,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="MessageLayer" type="Control" parent="."]
+[node name="MessageLayer" type="Control" parent="." unique_id=118601103]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -50,7 +50,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Dim" type="ColorRect" parent="MessageLayer"]
+[node name="Dim" type="ColorRect" parent="MessageLayer" unique_id=554932313]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -59,7 +59,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0.05, 0.02, 0.55)
 
-[node name="Center" type="CenterContainer" parent="MessageLayer"]
+[node name="Center" type="CenterContainer" parent="MessageLayer" unique_id=1089668874]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -67,28 +67,28 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Panel" type="PanelContainer" parent="MessageLayer/Center"]
+[node name="Panel" type="PanelContainer" parent="MessageLayer/Center" unique_id=1807846270]
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 
-[node name="VBox" type="VBoxContainer" parent="MessageLayer/Center/Panel"]
+[node name="VBox" type="VBoxContainer" parent="MessageLayer/Center/Panel" unique_id=164496038]
 layout_mode = 2
 theme_override_constants/separation = 18
 
-[node name="Title" type="Label" parent="MessageLayer/Center/Panel/VBox"]
+[node name="Title" type="Label" parent="MessageLayer/Center/Panel/VBox" unique_id=1441268040]
 layout_mode = 2
 theme_type_variation = &"TitleLabel"
 text = "Oops!"
 horizontal_alignment = 1
 
-[node name="MessageLabel" type="Label" parent="MessageLayer/Center/Panel/VBox"]
+[node name="MessageLabel" type="Label" parent="MessageLayer/Center/Panel/VBox" unique_id=2106240229]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(456, 0)
 layout_mode = 2
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="MessageOk" type="Button" parent="MessageLayer/Center/Panel/VBox"]
+[node name="MessageOk" type="Button" parent="MessageLayer/Center/Panel/VBox" unique_id=1621861221]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(160, 0)
 layout_mode = 2

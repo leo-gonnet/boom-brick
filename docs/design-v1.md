@@ -21,7 +21,7 @@ Values live in `game/rules/tuning.gd` unless noted. Sizes: cell 64 px.
 | Banana trees | 0-2; indestructible; flame or hammer on a ripe tree pops a random power-up on a free neighbour, then it regrows in 6 s (bananas grow green to yellow, ripe ones sway and shine) |
 | Power-up drop | 30 % per brick |
 | Round | Ends at <= 1 alive; the survivor +1; all dead = draw |
-| Showdown | No human who plays is alive (an away player's autopilot counts like a bot) and 2+ players left: "SHOWDOWN!", sudden death starts at once (if not yet) and the game speeds up evenly from 1x to 3x over 4 real seconds (`Tuning.SHOWDOWN_SPEED`, `SHOWDOWN_RAMP`), then stays at 3x until the round ends. Normal speed again at once if an away player is back in control (a paused phone resumed) |
+| Showdown | No human who plays is alive (an away player's autopilot counts like a bot) and 2+ players left: after 0.7 s (`Tuning.SHOWDOWN_DELAY`, so players see the last death), "SHOWDOWN!", sudden death starts (if not yet) and the game speeds up evenly from 1x to 3x over 4 real seconds (`Tuning.SHOWDOWN_SPEED`, `SHOWDOWN_RAMP`), then stays at 3x until the round ends. Normal speed again at once if an away player is back in control (a paused phone resumed) |
 | Round timer | 1:30 from "Go" (HUD top centre, red and pulsing in the last 10 s); then "HURRY UP!" and sudden death |
 | Sudden death | Stone blocks fill every playable cell in a clockwise spiral from the top-left corner inward, 1 every 0.3 s (~30 s); each cell warns 0.75 s before (growing, blinking shadow) |
 | Match | First to 3 points, alone in the lead (a tie plays another round) |
