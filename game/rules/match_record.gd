@@ -219,10 +219,8 @@ func awards(ids: Array[int], winner_id: int, limit: int = MAX_AWARDS) -> Array[D
 				tied = true
 		if best_id == 0 or tied or best < int(award["min"]):
 			continue
-		var shown: int = best / int(award.get("scale", 1))
-		var text: String = award.get("plural", award["text"]) if shown != 1 else award["text"]
 		found.append({"id": award["id"], "title": award["title"],
-				"text": text % shown if text.contains("%d") else text, "peer_id": best_id,
+				"text": award_text(award, best / int(award.get("scale", 1))), "peer_id": best_id,
 				"medal": _medal(int(award["weight"]))})
 	# AWARDS is sorted by weight: first one award for each player, then the rest in order.
 	var picked: Array[Dictionary] = []
@@ -239,6 +237,11 @@ func awards(ids: Array[int], winner_id: int, limit: int = MAX_AWARDS) -> Array[D
 	picked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return found.find(a) < found.find(b))
 	return picked
+
+
+static func award_text(award: Dictionary, shown: int) -> String:
+	var text: String = award.get("plural", award["text"]) if shown != 1 else award["text"]
+	return text % shown if text.contains("%d") else text
 
 
 static func _medal(weight: int) -> Medal:

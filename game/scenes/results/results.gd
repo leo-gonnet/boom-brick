@@ -36,6 +36,7 @@ func _ready() -> void:
 	var rows: Array = results.get("rows", [])
 	var names := {}
 	var medal_boxes := {}
+	var score_labels: Array[Control] = []
 	var rank := 0
 	for index: int in rows.size():
 		var row: Dictionary = rows[index]
@@ -47,15 +48,21 @@ func _ready() -> void:
 		medals.add_theme_constant_override("separation", 4)
 		medals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		medal_boxes[peer_id] = medals
-		_rows.add_child(_make_row(rank, row, peer_id == winner_id, players.get(peer_id, {}), medals))
+		var panel := make_row(rank, row, peer_id == winner_id, players.get(peer_id, {}), medals)
+		_rows.add_child(panel)
+		score_labels.append(panel.get_child(0).get_child(-1))
 	var shown := 0
 	for award: Dictionary in awards:
 		var medals: VBoxContainer = medal_boxes.get(int(award.get("peer_id", 0)))
 		if medals != null:
-			_show_medal(medals, _make_medal(award), shown)
+			_show_medal(medals, make_medal(award), shown)
 			shown += 1
+	var medal_columns: Array[Control] = []
 	for medals: VBoxContainer in medal_boxes.values():
 		medals.visible = medals.get_child_count() > 0
+		medal_columns.append(medals)
+	_share_width(medal_columns)
+	_share_width(score_labels)
 	_rivalry.text = _rivalry_text(record.get("rivalry", {}), names)
 	_rivalry.visible = not _rivalry.text.is_empty()
 	_back_button.grab_focus(true)
@@ -71,7 +78,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_go_back()
 
 
-func _make_row(rank: int, row: Dictionary, is_winner: bool, stats: Dictionary, medals: Control) -> Control:
+static func make_row(rank: int, row: Dictionary, is_winner: bool, stats: Dictionary, medals: Control) -> Control:
 	var panel := PanelContainer.new()
 	panel.theme_type_variation = &"RowPanel"
 	if is_winner:
@@ -118,9 +125,18 @@ func _make_row(rank: int, row: Dictionary, is_winner: bool, stats: Dictionary, m
 	score_label.text = str(int(row.get("score", 0)))
 	score_label.theme_type_variation = &"TitleLabel"
 	score_label.add_theme_font_size_override("font_size", 36)
+	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hbox.add_child(score_label)
 	return panel
+
+
+static func _share_width(controls: Array[Control]) -> void:
+	var width := 0.0
+	for control: Control in controls:
+		width = maxf(width, control.get_combined_minimum_size().x)
+	for control: Control in controls:
+		control.custom_minimum_size.x = width
 
 
 static func _stats_text(stats: Dictionary) -> String:
@@ -135,7 +151,7 @@ static func _stats_text(stats: Dictionary) -> String:
 	return "  ·  ".join(parts)
 
 
-func _make_medal(award: Dictionary) -> Control:
+static func make_medal(award: Dictionary) -> Control:
 	var color := MEDAL_COLORS[clampi(int(award.get("medal", 0)), 0, MEDAL_COLORS.size() - 1)]
 	var chip := PanelContainer.new()
 	var style := StyleBoxFlat.new()
