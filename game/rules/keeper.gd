@@ -7,6 +7,7 @@ enum Mood { FEED, MAD }
 const OWNER_ID := 0
 const NO_POST := Vector2i(-1, -1)
 const RANGE := ArenaGrid.WIDTH - 2
+const DART_SPEED_PIXELS := Tuning.KEEPER_DART_SPEED * ArenaGrid.CELL_SIZE
 
 
 static func visit_time(visit: int) -> float:
@@ -23,18 +24,37 @@ static func planned_by(time: float) -> int:
 	return floori((time - plan_time(0)) / Tuning.KEEPER_INTERVAL + 0.000001) + 1
 
 
-static func shot_time(visit: int, shot: int) -> float:
-	return visit_time(visit) + shot * Tuning.KEEPER_DART_GAP
+static func forced_shot_time(visit: int) -> float:
+	return visit_time(visit) + Tuning.KEEPER_MAX_AIM
 
 
 static func land_time(visit: int) -> float:
 	return visit_time(visit) + Tuning.KEEPER_THROW_FLIGHT
 
 
-static func stay_time(mood: Mood) -> float:
-	if mood == Mood.MAD:
-		return (Tuning.KEEPER_DARTS - 1) * Tuning.KEEPER_DART_GAP + Tuning.KEEPER_MAD_LINGER
-	return Tuning.KEEPER_THROW_FLIGHT + Tuning.KEEPER_FEED_LINGER
+## shot_at is the round time of his dart, or negative while he has not fired.
+static func leave_time(visit: int, mood: Mood, shot_at: float) -> float:
+	if mood == Mood.FEED:
+		return land_time(visit) + Tuning.KEEPER_FEED_LINGER
+	return (shot_at if shot_at >= 0.0 else forced_shot_time(visit)) + Tuning.KEEPER_MAD_LINGER
+
+
+static func fires(time: float, visit: int, still_time: float) -> bool:
+	return time >= visit_time(visit) and (still_time >= Tuning.KEEPER_STILL_TIME or time >= forced_shot_time(visit))
+
+
+## His post in the target's row: on his own wall if his dart reaches the target from there and not too close,
+## else on the other wall if it reaches from there.
+static func track_post(grid: ArenaGrid, post: Vector2i, target: Vector2i, bombs: Dictionary = {}) -> Vector2i:
+	var row := clampi(target.y, 1, ArenaGrid.HEIGHT - 2)
+	var here := Vector2i(post.x, row)
+	var there := Vector2i(ArenaGrid.WIDTH - 1 - post.x, row)
+	var near := absi(target.x - here.x) < Tuning.KEEPER_MIN_DISTANCE
+	if lane(grid, here, bombs).has(target) and not near:
+		return here
+	if lane(grid, there, bombs).has(target):
+		return there
+	return here
 
 
 static func direction(post: Vector2i) -> Vector2i:
@@ -50,7 +70,7 @@ static func pick_mood(rng: RandomNumberGenerator) -> Mood:
 
 
 static func lets_dart_through(kind: ArenaGrid.Cell) -> bool:
-	return ArenaGrid.lets_flame_through(kind) or kind == ArenaGrid.Cell.STONE
+	return kind != ArenaGrid.Cell.WALL
 
 
 static func pick_post(grid: ArenaGrid, rng: RandomNumberGenerator) -> Vector2i:
@@ -100,7 +120,7 @@ static func lane(grid: ArenaGrid, post: Vector2i, bombs: Dictionary = {}) -> Arr
 		var kind := grid.get_cell(at)
 		if not lets_dart_through(kind) or bombs.has(at):
 			break
-		if kind != ArenaGrid.Cell.STONE:
+		if ArenaGrid.lets_flame_through(kind):
 			result.append(at)
 		at += direction(post)
 	return result

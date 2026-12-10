@@ -72,6 +72,8 @@ func _snapshot(peer_id: int) -> BotBrain.Snapshot:
 	snap.power_ups = shared.power_ups
 	snap.pineapples = shared.pineapples
 	snap.closing = shared.closing
+	snap.keeper_post = shared.keeper_post
+	snap.keeper_time_left = shared.keeper_time_left
 	snap.hurry = shared.hurry
 	snap.me_id = peer_id
 	snap.position = _state.players[peer_id].position
@@ -126,22 +128,16 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 		if shot_in <= Tuning.BOMB_FUSE:
 			snap.add_pineapple(Cannons.cell(_state.cannon_shots), Cannons.RANGE, shot_in)
 	if _state.has_keeper and _state.keeper_mood == Keeper.Mood.MAD and _state.keeper_visit >= 0:
-		# A mad keeper's next dart is seen like a bomb in the wall: bots leave his row.
-		# The last dart still flies after it is shot: up to the far end of his row.
-		var last := Keeper.shot_time(_state.keeper_visit, Tuning.KEEPER_DARTS - 1) \
-				+ Keeper.RANGE / Tuning.DART_SPEED
-		var dart_in := Keeper.visit_time(_state.keeper_visit) - _state.round_time
-		if _state.round_time <= last and dart_in <= Tuning.BOMB_FUSE:
-			snap.add_pineapple(_state.keeper_post, Keeper.RANGE, maxf(dart_in, 0.0))
-			# That blast stops at sudden death's stones; the darts do not: past the first one,
-			# each open cell of his row is a one-cell blast.
-			var next := _state.keeper_post + Keeper.direction(_state.keeper_post)
-			var past_stone := false
-			for cell: Vector2i in Keeper.lane(_state.arena.grid, _state.keeper_post, _state.bombs):
-				past_stone = past_stone or cell != next
-				if past_stone:
-					snap.add_pineapple(cell, 0, maxf(dart_in, 0.0))
-				next = cell + Keeper.direction(_state.keeper_post)
+		var visit := _state.keeper_visit
+		var shot_at := _state.keeper_shot_at
+		var aiming := shot_at < 0.0 and _state.round_time >= Keeper.plan_time(visit) \
+				and _state.round_time < Keeper.forced_shot_time(visit)
+		if aiming or (shot_at >= 0.0 and _state.round_time <= shot_at + Keeper.RANGE / Tuning.KEEPER_DART_SPEED):
+			snap.keeper_post = _state.keeper_post
+			if aiming:
+				snap.keeper_time_left = maxf(Keeper.visit_time(visit) - _state.round_time, 0.0)
+			else:
+				snap.keeper_time_left = shot_at - _state.round_time
 	if _state.round_time >= _state.sudden_death_at - BotBrain.CLOSING_HORIZON:
 		snap.hurry = _state.round_time >= _state.sudden_death_at
 		for index: int in range(_state.closed, _state.closing_order.size()):

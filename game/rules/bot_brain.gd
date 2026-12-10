@@ -80,6 +80,8 @@ class Snapshot:
 	var item_uses := 0
 	var mines: Array[BotBrain.MineInfo] = []
 	var pineapples: Array[BotBrain.BombInfo] = []
+	var keeper_post := Keeper.NO_POST
+	var keeper_time_left := 0.0
 	var confused := false
 	var frozen_left := 0.0
 	var closing: Dictionary[Vector2i, float] = {}
@@ -134,6 +136,10 @@ class Reach:
 	var enters: Dictionary[Vector2i, float] = {}
 
 
+var _keeper_coming := Keeper.NO_POST
+var _keeper_seen := Keeper.NO_POST
+var _keeper_notice := 0.0
+var _keeper_threats: Array[BombInfo] = []
 var reaction_min := BotProfile.REACTION_MIN
 var reaction_max := BotProfile.REACTION_MAX
 var level := Level.NORMAL
@@ -366,6 +372,25 @@ func _perceive(delta: float) -> void:
 		pending.owner_id = _snap.me_id
 		_bombs[_pending_cell] = pending
 		_solid_bombs[_pending_cell] = true
+	_perceive_keeper(delta)
+
+
+func _perceive_keeper(delta: float) -> void:
+	if _snap.keeper_post != _keeper_coming:
+		_keeper_coming = _snap.keeper_post
+		_keeper_notice = _rng.randf_range(_profile.keeper_reaction_min, _profile.keeper_reaction_max)
+	else:
+		_keeper_notice -= delta
+	if _keeper_coming == Keeper.NO_POST or _keeper_notice <= 0.0:
+		_keeper_seen = _keeper_coming
+	_keeper_threats.clear()
+	if _keeper_seen == Keeper.NO_POST:
+		return
+	# Each open cell of his row is a one-cell blast when his dart gets there.
+	for cell: Vector2i in Keeper.lane(_snap.grid, _keeper_seen, _solid_bombs):
+		var arrival := _snap.keeper_time_left + absi(cell.x - _keeper_seen.x) / Tuning.KEEPER_DART_SPEED
+		if arrival >= 0.0:
+			_keeper_threats.append(BotDanger.pineapple_info(cell, 0, arrival))
 
 
 func _roll_misread(bomb: BombInfo) -> void:
@@ -398,10 +423,11 @@ func _as_seen(bomb: BombInfo) -> BombInfo:
 
 func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 		extra: BombInfo = null) -> Dictionary[Vector2i, BombInfo]:
-	if _snap.pineapples.is_empty() and extra == null:
+	if _snap.pineapples.is_empty() and _keeper_threats.is_empty() and extra == null:
 		return bombs
 	var result := bombs.duplicate()
-	var flying := _snap.pineapples.duplicate()
+	var flying: Array[BombInfo] = _snap.pineapples.duplicate()
+	flying.append_array(_keeper_threats)
 	if extra != null:
 		flying.append(extra)
 	for pineapple: BombInfo in flying:

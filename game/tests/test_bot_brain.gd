@@ -398,6 +398,52 @@ func _seen_bombs(level: BotBrain.Level, owner: int, bomb_range := 3) -> Array[Bo
 	return seen
 
 
+func _keeper_notice_time(level: BotBrain.Level, seed_value: int) -> float:
+	var brain := BotBrain.new(level)
+	brain.set_seed(seed_value)
+	var snap := BotBrain.Snapshot.new()
+	snap.grid = _open_arena()
+	snap.me_id = ME
+	snap.position = ArenaGrid.cell_to_world(Vector2i(5, 5))
+	snap.keeper_post = Vector2i(0, 5)
+	var time := 0.0
+	while brain._keeper_threats.is_empty() and time < 5.0:
+		brain.update(snap, DT)
+		time += DT
+	return time
+
+
+func test_bots_notice_the_keeper_row_by_level() -> void:
+	for seed_value: int in 10:
+		var easy := _keeper_notice_time(BotBrain.Level.EASY, seed_value)
+		var hard := _keeper_notice_time(BotBrain.Level.HARD, seed_value)
+		var easy_profile := BotProfile.for_level(BotBrain.Level.EASY)
+		var hard_profile := BotProfile.for_level(BotBrain.Level.HARD)
+		check(easy >= easy_profile.keeper_reaction_min - DT and easy <= easy_profile.keeper_reaction_max + 2.0 * DT,
+				"seed %d: easy notices late (%.2f s)" % [seed_value, easy])
+		check(hard <= hard_profile.keeper_reaction_max + 2.0 * DT, "seed %d: hard notices fast (%.2f s)" % [seed_value, hard])
+
+
+func test_keeper_row_is_danger_past_blocks() -> void:
+	var brain := _brain()
+	brain._profile.keeper_reaction_min = 0.0
+	brain._profile.keeper_reaction_max = 0.0
+	var snap := BotBrain.Snapshot.new()
+	snap.grid = _open_arena()
+	snap.grid.set_cell(Vector2i(3, 5), ArenaGrid.Cell.ROCK)
+	snap.me_id = ME
+	snap.position = ArenaGrid.cell_to_world(Vector2i(5, 3))
+	snap.keeper_post = Vector2i(0, 5)
+	brain.update(snap, DT)
+	var danger := BotBrain.danger_map(snap.grid, brain._with_pineapples(brain._bombs), snap.flames, {}, {})
+	check(danger.has(Vector2i(1, 5)), "in front of him")
+	check(danger.has(Vector2i(8, 5)), "past the rock")
+	check(not danger.has(Vector2i(8, 4)), "not another row")
+	snap.keeper_post = Keeper.NO_POST
+	brain.update(snap, DT)
+	check(brain._keeper_threats.is_empty(), "forgotten once he leaves")
+
+
 func test_bots_misread_enemy_bombs_by_level() -> void:
 	var limits := {BotBrain.Level.EASY: [-0.2, 0.8], BotBrain.Level.NORMAL: [-0.1, 0.3]}
 	for level: BotBrain.Level in limits:

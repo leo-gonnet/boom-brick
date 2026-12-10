@@ -52,6 +52,10 @@ class Pineapple:
 	var time_left := 0.0
 
 
+static func dart_speed(owner_id: int) -> float:
+	return Keeper.DART_SPEED_PIXELS if owner_id == Keeper.OWNER_ID else DART_SPEED_PIXELS
+
+
 static func dart_start(shooter: Vector2, direction: Vector2i) -> Vector2:
 	var centre := ArenaGrid.cell_to_world(ArenaGrid.world_to_cell(shooter))
 	return Vector2(shooter.x, centre.y) if direction.x != 0 else Vector2(centre.x, shooter.y)
@@ -65,7 +69,7 @@ static func can_shoot(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bomb
 
 static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, distance: float,
 		bombs: Dictionary, players: Dictionary[int, Vector2], start_cell: Vector2i,
-		over_stones := false) -> DartHit:
+		from_keeper := false) -> DartHit:
 	var hit := DartHit.new()
 	if absi(direction.x) + absi(direction.y) != 1:
 		hit.blocked = true
@@ -81,7 +85,7 @@ static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, dist
 		if hit.victim != 0:
 			break
 		var kind := grid.get_cell(front)
-		var open := ArenaGrid.lets_flame_through(kind) or (over_stones and kind == ArenaGrid.Cell.STONE)
+		var open := Keeper.lets_dart_through(kind) if from_keeper else ArenaGrid.lets_flame_through(kind)
 		if front != start_cell and (not open or bombs.has(front)):
 			hit.blocked = true
 			break

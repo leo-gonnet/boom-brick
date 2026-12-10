@@ -6,6 +6,7 @@ const PLAYER_SCENE := preload("res://scenes/match/player.tscn")
 
 const READY_TIMEOUT := 3.0
 const SEND_RATE := 30.0
+const STILL_DISTANCE := 0.5
 const VIEW_RECT := Rect2(Vector2(0.0, ArenaGrid.CELL_SIZE / 2.0),
 		Arena.PIXEL_SIZE - Vector2(0.0, ArenaGrid.CELL_SIZE))
 const SIDE_GUTTER := 172.0
@@ -181,7 +182,7 @@ func _tick(delta: float) -> void:
 		if _state.has_cannons:
 			_advance_cannons()
 		if _state.has_keeper:
-			_advance_keeper()
+			_advance_keeper(delta)
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
@@ -548,6 +549,9 @@ func _rpc_mine_buried(mine_id: int, cell: Vector2i) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vector2i, start_time: float) -> void:
 	item_system.apply_dart_shot(dart_id, owner_id, from, direction, start_time)
+	if owner_id == Keeper.OWNER_ID and _state.keeper_shot_at < 0.0:
+		_state.keeper_shot_at = start_time
+		_zoo.fired(start_time)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -657,7 +661,7 @@ func _advance_cannons() -> void:
 		_cannons.advance(_state.round_time)
 
 
-func _advance_keeper() -> void:
+func _advance_keeper(delta: float) -> void:
 	if Net.is_host() and _state.phase == Phase.PLAYING:
 		var planned := Keeper.planned_by(_state.round_time)
 		while _state.keeper_planned < planned:
@@ -665,7 +669,7 @@ func _advance_keeper() -> void:
 			_state.keeper_planned += 1
 			if _state.round_time - Keeper.plan_time(visit) <= Tuning.KEEPER_WARNING:
 				_host_plan_keeper_visit(visit)
-		_host_keeper_act()
+		_host_keeper_act(delta)
 	if _state.phase == Phase.PLAYING:
 		_zoo.advance(_state.round_time)
 
@@ -674,22 +678,60 @@ func _host_plan_keeper_visit(visit: int) -> void:
 	var mood := Keeper.pick_mood(_state.rng)
 	var post := Keeper.pick_post(_arena.grid, _state.rng)
 	var cells: Array[Vector2i] = []
+	var target := 0
 	if mood == Keeper.Mood.FEED:
 		cells = Keeper.pick_feed_cells(_arena.grid, _state.bombs, _state.power_ups, _state.rng)
+	else:
+		target = _host_pick_keeper_target()
+		if target != 0:
+			var side := Vector2i(_state.rng.randi_range(0, 1) * (ArenaGrid.WIDTH - 1), post.y)
+			var target_cell := ArenaGrid.world_to_cell(_state.players[target].latest_position)
+			post = Keeper.track_post(_arena.grid, side, target_cell, _state.bombs)
 	_rpc_keeper_visit.rpc(_state.round_number, visit, mood, post, MatchState.pack_cells(cells))
+	_state.keeper_target = target
+	_state.keeper_still = 0.0
+	_state.keeper_target_seen = Vector2.INF
 
 
-func _host_keeper_act() -> void:
+func _host_pick_keeper_target() -> int:
+	var alive := _state.alive_ids()
+	if alive.is_empty():
+		return 0
+	return alive[_state.rng.randi_range(0, alive.size() - 1)]
+
+
+func _host_keeper_aim(visit: int, delta: float) -> void:
+	if _state.keeper_shot_at >= 0.0:
+		return
+	var target: Player = _state.players.get(_state.keeper_target)
+	if target == null or not target.alive:
+		_state.keeper_target = _host_pick_keeper_target()
+		_state.keeper_still = 0.0
+		_state.keeper_target_seen = Vector2.INF
+		target = _state.players.get(_state.keeper_target)
+		if target == null:
+			return
+	if target.latest_position.distance_to(_state.keeper_target_seen) < STILL_DISTANCE:
+		_state.keeper_still += delta
+	else:
+		_state.keeper_still = 0.0
+		_state.keeper_target_seen = target.latest_position
+	var target_cell := ArenaGrid.world_to_cell(target.latest_position)
+	var post := Keeper.track_post(_arena.grid, _state.keeper_post, target_cell, _state.bombs)
+	if post != _state.keeper_post:
+		_rpc_keeper_moved.rpc(_state.round_number, visit, post)
+	if Keeper.fires(_state.round_time, visit, _state.keeper_still):
+		_rpc_dart_shot.rpc(_state.next_dart_id, Keeper.OWNER_ID, Keeper.dart_start(_state.keeper_post),
+				Keeper.direction(_state.keeper_post), _state.round_time)
+		_state.next_dart_id += 1
+
+
+func _host_keeper_act(delta: float) -> void:
 	var visit := _state.keeper_visit
 	if visit < 0:
 		return
 	if _state.keeper_mood == Keeper.Mood.MAD:
-		while _state.keeper_shots < Tuning.KEEPER_DARTS \
-				and _state.round_time >= Keeper.shot_time(visit, _state.keeper_shots):
-			_state.keeper_shots += 1
-			_rpc_dart_shot.rpc(_state.next_dart_id, Keeper.OWNER_ID, Keeper.dart_start(_state.keeper_post),
-					Keeper.direction(_state.keeper_post), _state.round_time)
-			_state.next_dart_id += 1
+		_host_keeper_aim(visit, delta)
 		return
 	if _state.keeper_fed or _state.round_time < Keeper.land_time(visit):
 		return
@@ -710,11 +752,20 @@ func _rpc_keeper_visit(round_number: int, visit: int, mood: int, post: Vector2i,
 	_state.keeper_mood = mood as Keeper.Mood
 	_state.keeper_post = post
 	_state.keeper_cells = MatchState.unpack_cells(cells)
-	_state.keeper_shots = 0
+	_state.keeper_shot_at = -1.0
 	_state.keeper_fed = _state.keeper_mood == Keeper.Mood.MAD
 	_zoo.show_visit(visit, _state.keeper_mood, post, _state.keeper_cells)
 	if Net.is_host():
 		print("[Match] keeper visit %d mood=%d post=%s" % [visit, mood, post])
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_keeper_moved(round_number: int, visit: int, post: Vector2i) -> void:
+	if round_number != _state.round_number or visit != _state.keeper_visit or not Keeper.is_valid_post(post) \
+			or _state.keeper_shot_at >= 0.0:
+		return
+	_state.keeper_post = post
+	_zoo.move_keeper(post)
 
 
 @rpc("authority", "call_local", "reliable")

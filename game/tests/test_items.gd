@@ -36,19 +36,28 @@ func test_dart_stops_at_brick_and_bomb() -> void:
 	check(hit.travelled < 3 * C - Items.DART_RADIUS, "before the bomb cell")
 
 
-func test_only_keeper_darts_fly_over_stones() -> void:
+func test_only_keeper_darts_fly_over_blocks() -> void:
 	var grid := _open_grid()
-	grid.set_cell(Vector2i(4, 3), ArenaGrid.Cell.STONE)
+	grid.set_cell(Vector2i(3, 3), ArenaGrid.Cell.STONE)
+	grid.set_cell(Vector2i(4, 3), ArenaGrid.Cell.BRICK)
+	grid.set_cell(Vector2i(5, 3), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(6, 3), ArenaGrid.Cell.TREE)
 	var players: Dictionary[int, Vector2] = {1: ArenaGrid.cell_to_world(Vector2i(7, 3))}
 	var start := Vector2i(1, 3)
 	var from := ArenaGrid.cell_to_world(start)
 	var hit := Items.trace_dart(grid, from, Vector2i.RIGHT, 100.0 * C, {}, players, start)
 	check(hit.blocked and hit.victim == 0, "a player's dart stops at a stone")
 	hit = Items.trace_dart(grid, from, Vector2i.RIGHT, 100.0 * C, {}, players, start, true)
-	check_eq(hit.victim, 1, "the keeper's dart flies over it")
-	grid.set_cell(Vector2i(5, 3), ArenaGrid.Cell.ROCK)
-	hit = Items.trace_dart(grid, from, Vector2i.RIGHT, 100.0 * C, {}, players, start, true)
-	check(hit.blocked and hit.victim == 0, "a rock still stops the keeper's dart")
+	check_eq(hit.victim, 1, "the keeper's dart flies over stone, brick, rock and tree")
+	hit = Items.trace_dart(grid, from, Vector2i.RIGHT, 100.0 * C, {Vector2i(6, 3): true}, players, start, true)
+	check(hit.blocked and hit.victim == 0, "a bomb still stops the keeper's dart")
+	hit = Items.trace_dart(grid, from, Vector2i.RIGHT, 100.0 * C, {}, {}, start, true)
+	check(hit.blocked, "the far wall stops it")
+
+
+func test_keeper_darts_fly_at_their_own_speed() -> void:
+	check_near(Items.dart_speed(Keeper.OWNER_ID), Tuning.KEEPER_DART_SPEED * C, "keeper dart")
+	check_near(Items.dart_speed(1), Tuning.DART_SPEED * C, "player dart")
 
 
 func test_dart_ignores_its_start_cell() -> void:

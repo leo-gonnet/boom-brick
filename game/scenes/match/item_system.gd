@@ -136,7 +136,7 @@ func _host_shake_tree(tree: Vector2i) -> void:
 func advance_darts(delta: float) -> void:
 	for dart: Dart in _state.darts.values():
 		if dart.flying:
-			_fly_dart(dart, Items.DART_SPEED_PIXELS * delta)
+			_fly_dart(dart, Items.dart_speed(dart.owner_id) * delta)
 
 
 ## Moves a dart up to `distance`. Only the host hits players; a peer stops its dart at walls and bombs
@@ -260,7 +260,7 @@ func apply_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vect
 	# A peer hears of the shot late: skip the flight already done so its dart flies level with the host's.
 	var late := clampf(_state.round_time - start_time, 0.0, Tuning.DART_MAX_CATCH_UP)
 	if late > 0.0 and not Net.is_host():
-		_fly_dart(dart, Items.DART_SPEED_PIXELS * late)
+		_fly_dart(dart, Items.dart_speed(owner_id) * late)
 		dart.reset_physics_interpolation()
 
 

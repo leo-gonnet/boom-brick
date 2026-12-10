@@ -9,7 +9,6 @@ func test_visits_follow_the_round_clock() -> void:
 	check_eq(Keeper.planned_by(Keeper.plan_time(0) - 0.01), 0, "none just before the first warning")
 	check_eq(Keeper.planned_by(Keeper.plan_time(0)), 1, "first announced on time")
 	check_eq(Keeper.planned_by(Keeper.plan_time(2) + 0.5), 3, "three after the third")
-	check_near(Keeper.shot_time(1, 2), Keeper.visit_time(1) + 2.0 * Tuning.KEEPER_DART_GAP, "third dart")
 	check_near(Keeper.land_time(0), Tuning.KEEPER_FIRST + Tuning.KEEPER_THROW_FLIGHT, "bananas land after the flight")
 
 
@@ -17,8 +16,8 @@ func test_post_is_a_side_wall_with_an_open_cell_in_front() -> void:
 	var grid := _border_only()
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
 		if y != 4:
-			grid.set_cell(Vector2i(1, y), ArenaGrid.Cell.ROCK)
-			grid.set_cell(Vector2i(ArenaGrid.WIDTH - 2, y), ArenaGrid.Cell.BRICK)
+			for x: int in range(1, ArenaGrid.WIDTH - 1):
+				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.ROCK)
 	var rng := RandomNumberGenerator.new()
 	for seed_value: int in 20:
 		rng.seed = seed_value
@@ -36,14 +35,17 @@ func test_dart_starts_in_the_wall_cell() -> void:
 	check_eq(ArenaGrid.world_to_cell(Keeper.dart_start(post)), post, "a block in front stops the dart")
 
 
-func test_lane_stops_at_bricks_blocks_and_bombs() -> void:
+func test_lane_goes_over_blocks_and_stops_at_bombs() -> void:
 	var grid := _border_only()
 	var post := Vector2i(0, 3)
 	check_eq(Keeper.lane(grid, post).size(), Keeper.RANGE, "open row: the whole row")
-	grid.set_cell(Vector2i(5, 3), ArenaGrid.Cell.ROCK)
-	check_eq(Keeper.lane(grid, post).size(), 4, "a rock stops it")
 	grid.set_cell(Vector2i(3, 3), ArenaGrid.Cell.BRICK)
-	check_eq(Keeper.lane(grid, post).size(), 2, "a brick stops it")
+	grid.set_cell(Vector2i(5, 3), ArenaGrid.Cell.ROCK)
+	grid.set_cell(Vector2i(7, 3), ArenaGrid.Cell.TREE)
+	var lane := Keeper.lane(grid, post)
+	check_eq(lane.size(), Keeper.RANGE - 3, "over brick, rock and tree, their cells left out")
+	check(not lane.has(Vector2i(5, 3)), "no rock in the lane")
+	check_eq(lane[lane.size() - 1], Vector2i(ArenaGrid.WIDTH - 2, 3), "up to the far wall")
 	check_eq(Keeper.lane(grid, post, {Vector2i(2, 3): true}).size(), 1, "a bomb stops it")
 	check_eq(Keeper.lane(grid, Vector2i(ArenaGrid.WIDTH - 1, 3))[0], Vector2i(ArenaGrid.WIDTH - 2, 3),
 			"right wall: starts next to the keeper")
@@ -67,6 +69,39 @@ func test_lane_and_post_go_over_stones() -> void:
 	for seed_value: int in 10:
 		rng.seed = seed_value
 		check_eq(Keeper.pick_post(grid, rng).y, 3, "seed %d: the row with open cells" % seed_value)
+
+
+func test_tracks_the_target_row_from_an_open_side() -> void:
+	var grid := _border_only()
+	grid.set_cell(Vector2i(4, 6), ArenaGrid.Cell.ROCK)
+	var left := Vector2i(0, 2)
+	check_eq(Keeper.track_post(grid, left, Vector2i(6, 6)), Vector2i(0, 6), "same wall, target row, over the rock")
+	check_eq(Keeper.track_post(grid, left, Vector2i(6, 6), {Vector2i(2, 6): true}), Vector2i(ArenaGrid.WIDTH - 1, 6),
+			"a bomb on his side: other wall")
+	var both := {Vector2i(2, 6): true, Vector2i(10, 6): true}
+	check_eq(Keeper.track_post(grid, left, Vector2i(6, 6), both), Vector2i(0, 6), "bombs on both sides: stays")
+	var close := Vector2i(Tuning.KEEPER_MIN_DISTANCE - 1, 6)
+	check_eq(Keeper.track_post(grid, left, close), Vector2i(ArenaGrid.WIDTH - 1, 6), "too close: other wall")
+	check_eq(Keeper.track_post(grid, left, close, {Vector2i(5, 6): true}), Vector2i(0, 6),
+			"too close but the other side is blocked: stays")
+
+
+func test_fires_at_a_still_target_or_at_the_deadline() -> void:
+	var start := Keeper.visit_time(0)
+	check(not Keeper.fires(start - 0.1, 0, 1.0), "not during the warning")
+	check(not Keeper.fires(start + 0.5, 0, Tuning.KEEPER_STILL_TIME - 0.01), "not at a moving target")
+	check(Keeper.fires(start + 0.5, 0, Tuning.KEEPER_STILL_TIME), "at a target still long enough")
+	check(Keeper.fires(Keeper.forced_shot_time(0), 0, 0.0), "at a moving target once time is up")
+	check(not Keeper.fires(Keeper.forced_shot_time(0) - 0.01, 0, 0.0), "not at a moving target before")
+
+
+func test_leaves_after_his_shot() -> void:
+	check_near(Keeper.leave_time(0, Keeper.Mood.MAD, 11.0), 11.0 + Tuning.KEEPER_MAD_LINGER, "after the shot")
+	check_near(Keeper.leave_time(0, Keeper.Mood.MAD, -1.0), Keeper.forced_shot_time(0) + Tuning.KEEPER_MAD_LINGER,
+			"after the forced shot")
+	check_near(Keeper.leave_time(0, Keeper.Mood.FEED, -1.0), Keeper.land_time(0) + Tuning.KEEPER_FEED_LINGER,
+			"after feeding")
+	check(Keeper.forced_shot_time(0) + Tuning.KEEPER_MAD_LINGER < Keeper.plan_time(1), "gone before the next visit")
 
 
 func test_feed_cells_are_free_floor() -> void:
