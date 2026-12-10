@@ -108,6 +108,8 @@ static func compute(
 
 	if with_flames:
 		for cell: Vector2i in links:
+			if grid.get_cell(cell) == ArenaGrid.Cell.WALL:
+				continue
 			var flame := Flame.new()
 			flame.links = links[cell]
 			result.flames[cell] = flame

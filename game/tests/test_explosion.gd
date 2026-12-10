@@ -250,3 +250,11 @@ func test_bots_skip_sources() -> void:
 	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 2}
 	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(5, 5)]), [], false)
 	check(result.sources.is_empty(), "no sources without flames")
+
+
+func test_cannon_cell_has_no_flame() -> void:
+	var cannon := Cannons.cell(0)
+	var bombs: Dictionary[Vector2i, int] = {cannon: Cannons.RANGE}
+	var result := Explosion.compute(_border_only(), bombs, _cells([cannon]))
+	check(not result.flames.has(cannon), "no flame on the cannon's wall cell")
+	check_eq(_piece(result, cannon + Vector2i.RIGHT), Explosion.Piece.ARM, "flame leaves the muzzle as an arm")
