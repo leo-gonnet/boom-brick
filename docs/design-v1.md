@@ -23,6 +23,8 @@
 - Every threat warns before it hits: fuses, closing walls, cannons, the keeper.
 - Every action has a sound and, on phones, a short buzz when it matters.
 - Celebrate stories, not only scores: awards reward what made the match memorable.
+- Awards stay rare: a single slip earns nothing, counts scale with rounds (at least 3 rounds' worth), and the leader must be clearly ahead. Fewer awards beat filler.
+- Medals: gold for very rare feats, silver for other feats, bronze for funny mishaps.
 
 ## Network
 - LAN only. The host is authoritative, except each phone's own player position.

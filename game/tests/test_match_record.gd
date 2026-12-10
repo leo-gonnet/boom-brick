@@ -43,7 +43,7 @@ func test_same_blast_first_outs_and_revenge_after_rekey() -> void:
 	check_eq(record.line(7).revenges, 1, "revenge still counts after a rejoin")
 
 
-func test_alive_time_and_remontada() -> void:
+func test_remontada() -> void:
 	var record := MatchRecord.new()
 	record.start_round(IDS)
 	record.add_death(1, 2, Cause.BOMB, 10.0, 90.0)
@@ -51,8 +51,6 @@ func test_alive_time_and_remontada() -> void:
 	_round(record, [2] as Array[int], {2: 1} as Dictionary[int, int])
 	check_eq(record.line(2).round_wins, 1, "winner")
 	check(not record.line(1).was_last, "two at 0 points: no one alone last")
-	check_near(record.line(2).alive_time, 60.0, "survivor alive the whole round")
-	check_near(record.line(1).alive_time, 10.0, "alive until death")
 	record.start_round(IDS)
 	_round(record, [-3] as Array[int], {2: 1, -3: 1} as Dictionary[int, int])
 	check(record.line(1).was_last, "alone at the bottom")
@@ -63,45 +61,68 @@ func test_alive_time_and_remontada() -> void:
 func test_awards_spread_and_skip_ties() -> void:
 	var record := MatchRecord.new()
 	record.start_round(IDS)
-	for count: int in 3:
+	for count: int in 6:
 		record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
 		record.start_round(IDS)
-	record.line(2).bombs = 12
-	record.line(-3).bombs = 12
-	record.line(-3).bricks = 15
-	record.add_death(-3, -3, Cause.BOMB, 1.0, 90.0)
+	record.line(2).bombs = 130
+	record.line(-3).bombs = 130
+	record.line(-3).bricks = 110
+	for count: int in 3:
+		record.add_death(-3, -3, Cause.BOMB, 1.0, 90.0)
+		record.start_round(IDS)
 	var awards := record.awards(IDS, 1, 3)
 	var ids: Array[String] = []
 	var owners: Array[int] = []
 	for award: Dictionary in awards:
 		ids.append(award["id"])
 		owners.append(int(award["peer_id"]))
-	check(ids.has("hunter"), "3 kills: Hunter")
+	check(ids.has("hunter"), "6 kills: Hunter")
 	check(not ids.has("bombs"), "a tie for most bombs: no award")
 	check_eq(awards.size(), 3, "limit")
 	check(owners.has(1) and owners.has(-3), "spread over players first")
 	var hunter: Dictionary = awards[ids.find("hunter")]
-	check_eq(hunter["text"], "3 kills", "text with the number")
-	check_eq(hunter["medal"], MatchRecord.Medal.SILVER, "a common story: silver")
+	check_eq(hunter["text"], "6 kills", "text with the number")
+	check_eq(hunter["medal"], MatchRecord.Medal.SILVER_FEAT, "a feat: silver")
 	check_eq(awards[ids.find("oops")]["title"], "Oops master", "title")
+	check_eq(awards[ids.find("oops")]["medal"], MatchRecord.Medal.BRONZE_FUNNY, "a funny story: bronze")
 	check_eq(ids.find("hunter") < ids.find("oops"), true, "rarer stories first")
 
 
 func test_awards_cap_per_player() -> void:
 	var record := MatchRecord.new()
 	record.start_round(IDS)
-	for count: int in 3:
+	for count: int in 6:
 		record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
 		record.start_round(IDS)
-	record.line(1).bombs = 12
-	record.line(1).bricks = 15
-	record.line(1).power_ups = 6
-	record.line(2).pushes = 4
+	record.line(1).bombs = 130
+	record.line(1).bricks = 110
+	record.line(1).power_ups = 45
+	record.line(2).pushes = 7
 	var owners: Array[int] = []
 	for award: Dictionary in record.awards(IDS, 1):
 		owners.append(int(award["peer_id"]))
 	check_eq(owners.count(1), MatchRecord.MAX_AWARDS_PER_PLAYER, "a third award is dropped")
 	check(owners.has(2), "the other player keeps theirs")
+
+func test_one_slip_is_no_award_and_item_kills_split() -> void:
+	var record := MatchRecord.new()
+	record.start_round(IDS)
+	record.add_death(1, 1, Cause.BOMB, 5.0, 90.0)
+	record.add_death(2, 0, Cause.WALL, 95.0, 90.0)
+	record.add_death(-3, 1, Cause.PINEAPPLE, 6.0, 90.0)
+	record.start_round(IDS)
+	record.add_death(1, 2, Cause.MINE, 6.0, 90.0)
+	record.start_round(IDS)
+	record.add_death(1, 2, Cause.MINE, 6.0, 90.0)
+	var ids: Array[String] = []
+	for award: Dictionary in record.awards(IDS, 1):
+		ids.append(award["id"])
+	check(not ids.has("oops"), "one own bomb: no Oops master")
+	check(not ids.has("crushed"), "one wall: no Crushed")
+	check(ids.has("pineapples") and ids.has("mines"), "pineapple and mine kills are two awards")
+	check_eq(record.line(1).pineapple_kills, 1, "pineapple kill")
+	check_eq(record.line(2).mine_kills, 2, "mine kills")
+
 
 func test_rivalry_and_rekey() -> void:
 	var record := MatchRecord.new()
@@ -116,16 +137,91 @@ func test_rivalry_and_rekey() -> void:
 	check_eq(record.rivalry([7, 2] as Array[int]).get("killer"), 7, "rivalry follows too")
 
 
-func test_times_split_near_ties() -> void:
+func test_cockroach_in_seconds() -> void:
 	var record := MatchRecord.new()
 	record.start_round(IDS)
-	record.add_death(1, 0, Cause.WALL, 37.3, 20.0)
-	record.add_death(2, 0, Cause.WALL, 30.0, 20.0)
-	record.end_round([-3] as Array[int], 37.6, 20.0, {-3: 1} as Dictionary[int, int])
-	record.line(-3).kills = 1  # no Pacifist: both time awards fit in MAX_AWARDS_PER_PLAYER
+	record.add_death(1, 0, Cause.CANNON, 100.0, 20.0)
+	record.add_death(2, 0, Cause.CANNON, 30.0, 20.0)
+	record.end_round([-3] as Array[int], 170.6, 20.0, {-3: 1} as Dictionary[int, int])
 	var found := {}
 	for award: Dictionary in record.awards(IDS, -3, 10):
 		found[award["id"]] = award
-	check_eq(found.get("survivor", {}).get("peer_id"), -3, "0.3 s longer is enough")
-	check_eq(found.get("survivor", {}).get("text"), "37 s alive in all", "seconds in the text")
-	check_eq(found.get("cockroach", {}).get("text"), "17 s alive in sudden death", "sudden death seconds")
+	check_eq(found.get("cockroach", {}).get("peer_id"), -3, "longest in sudden death")
+	check_eq(found.get("cockroach", {}).get("text"), "150 s alive in sudden death", "sudden death seconds")
+
+
+func _award_ids(record: MatchRecord) -> Array[String]:
+	var ids: Array[String] = []
+	for award: Dictionary in record.awards(IDS, 1, 20):
+		ids.append(award["id"])
+	return ids
+
+
+func test_count_awards_scale_with_rounds_from_three() -> void:
+	var record := MatchRecord.new()
+	record.start_round(IDS)
+	_round(record, [1] as Array[int], {1: 1} as Dictionary[int, int])
+	record.line(2).bricks = 35
+	check(_award_ids(record).has("bricks"), "one round asks for three rounds' worth")
+	record.line(2).bricks = 34
+	check(not _award_ids(record).has("bricks"), "below three rounds' worth")
+	for count: int in 7:
+		record.start_round(IDS)
+		_round(record, [1] as Array[int], {1: 1} as Dictionary[int, int])
+	record.line(2).bricks = 91
+	check(not _award_ids(record).has("bricks"), "8 rounds ask for 92 bricks")
+	record.line(2).bricks = 92
+	check(_award_ids(record).has("bricks"), "8 rounds' worth")
+
+
+func test_leader_needs_a_clear_lead() -> void:
+	var record := MatchRecord.new()
+	record.line(1).bricks = 100
+	record.line(2).bricks = 95
+	check(not _award_ids(record).has("bricks"), "5% ahead: no award")
+	record.line(2).bricks = 90
+	check(_award_ids(record).has("bricks"), "10% ahead: award")
+
+
+func test_multi_kill_and_kamikaze() -> void:
+	var record := MatchRecord.new()
+	record.start_round(IDS)
+	record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
+	record.add_death(-3, 1, Cause.BOMB, 10.0, 90.0)
+	check_eq(record.line(1).multi_kills, 1, "two kills in one blast")
+	record.start_round(IDS)
+	record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
+	record.add_death(-3, 1, Cause.BOMB, 12.0, 90.0)
+	check_eq(record.line(1).multi_kills, 1, "two blasts: no multi-kill")
+	check_eq(record.line(1).kamikazes, 0, "no own goal")
+	record.start_round(IDS)
+	record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
+	record.add_death(1, 1, Cause.BOMB, 10.0, 90.0)
+	record.start_round(IDS)
+	record.add_death(1, 1, Cause.BOMB, 10.0, 90.0)
+	record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
+	record.add_death(-3, 1, Cause.BOMB, 10.0, 90.0)
+	check_eq(record.line(1).kamikazes, 2, "own bomb took a victim, in either order, once per blast")
+	record.start_round(IDS)
+	record.add_death(1, 2, Cause.BOMB, 10.0, 90.0)
+	record.add_death(-3, 1, Cause.BOMB, 10.0, 90.0)
+	check_eq(record.line(1).kamikazes, 2, "killed by someone else: no kamikaze")
+
+
+func test_kingslayer_and_last_second() -> void:
+	var record := MatchRecord.new()
+	record.start_round(IDS)
+	record.add_death(1, 0, Cause.BOMB, 10.0, 90.0)
+	record.add_death(-3, 0, Cause.WALL, 95.0, 90.0)
+	_round(record, [2] as Array[int], {2: 1} as Dictionary[int, int])
+	check_eq(record.line(2).wall_wins, 1, "the last rival fell to the walls")
+	for count: int in 2:
+		record.start_round(IDS)
+		record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
+		record.add_death(-3, 1, Cause.BOMB, 20.0, 90.0)
+		_round(record, [1] as Array[int], {1: count + 1, 2: 1} as Dictionary[int, int])
+	check_eq(record.line(1).wall_wins, 0, "a bomb ended the round")
+	check_eq(record.line(1).leader_kills, 1, "the leader only once: then a tie on top")
+	record.start_round(IDS)
+	record.add_death(1, -3, Cause.BOMB, 10.0, 90.0)
+	check_eq(record.line(-3).leader_kills, 1, "killed the leader")
