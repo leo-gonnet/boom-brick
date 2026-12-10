@@ -439,7 +439,7 @@ func item_threats() -> Dictionary[Vector2i, bool]:
 	for enemy: BotBrain.EnemyInfo in brain._snap.enemy_details:
 		var from := ArenaGrid.world_to_cell(enemy.position)
 		if enemy.item == PowerUp.Kind.HAMMER:
-			cells[Items.hammer_target(from, enemy.facing)] = true
+			cells[ArenaGrid.world_to_cell(Items.hammer_reach(enemy.position, enemy.facing))] = true
 		elif enemy.item == PowerUp.Kind.BLOWGUN:
 			for step: int in range(1, ArenaGrid.WIDTH):
 				var cell := from + enemy.facing * step

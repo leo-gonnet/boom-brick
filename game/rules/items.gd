@@ -130,10 +130,19 @@ static func hammer_smash(grid: ArenaGrid, target: Vector2i) -> Smash:
 	return Smash.NOTHING
 
 
-static func hammer_victims(target: Vector2i, players: Dictionary[int, Vector2]) -> Array[int]:
+static func hammer_reach(hammer_position: Vector2, facing: Vector2i) -> Vector2:
+	return hammer_position + Vector2(facing) * ArenaGrid.CELL_SIZE
+
+
+## Players are hit by a cell-sized square in front of the swinger's body, not by the grid cell.
+static func hammer_victims(hammer_position: Vector2, facing: Vector2i,
+		players: Dictionary[int, Vector2]) -> Array[int]:
+	var centre := hammer_reach(hammer_position, facing)
+	var half := 0.5 * ArenaGrid.CELL_SIZE
 	var result: Array[int] = []
 	for peer_id: int in players:
-		if ArenaGrid.world_to_cell(players[peer_id]) == target:
+		var offset := players[peer_id] - centre
+		if absf(offset.x) < half and absf(offset.y) < half:
 			result.append(peer_id)
 	return result
 

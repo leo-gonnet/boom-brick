@@ -300,7 +300,7 @@ class Sim:
 			if Items.hammer_smash(grid, target) != Items.Smash.NOTHING:
 				grid.set_cell(target, ArenaGrid.Cell.FLOOR)
 				smashes += 1
-			hammer_kills += Items.hammer_victims(target, players).size()
+			hammer_kills += Items.hammer_victims(position, facing, players).size()
 		action = PowerUp.Kind.NONE
 
 	func _drift_bombs() -> void:

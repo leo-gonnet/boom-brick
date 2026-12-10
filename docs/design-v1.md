@@ -19,7 +19,7 @@
 - Kill credit goes to the bomb whose flame reached you, not to who set off the chain.
 
 ## Feel
-- Monkeys stay on lane centres: no sideways nudge in corridors. Corner assist and a turn buffer forgive steering.
+- Monkeys stay on lane centres: no sideways nudge in corridors. Corner assist and a turn buffer forgive steering. The hammer hits players in front of the monkey's body, off-grid; blocks break by cell.
 - Every threat warns before it hits: fuses, closing walls, cannons, the keeper.
 - Every action has a sound and, on phones, a short buzz when it matters.
 - Celebrate stories, not only scores: awards reward what made the match memorable.

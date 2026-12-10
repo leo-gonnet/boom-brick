@@ -219,15 +219,30 @@ func test_hammer_target_and_smash() -> void:
 
 
 func test_hammer_victims() -> void:
-	var target := Vector2i(4, 4)
+	var me := ArenaGrid.cell_to_world(Vector2i(2, 2))
+	var front := ArenaGrid.cell_to_world(Vector2i(3, 2))
 	var players: Dictionary[int, Vector2] = {
-		2: ArenaGrid.cell_to_world(target) + Vector2(0.4 * C, 0.0),
-		3: ArenaGrid.cell_to_world(target) + Vector2(0.6 * C, 0.0),
-		-1: ArenaGrid.cell_to_world(target),
+		2: front + Vector2(0.4 * C, 0.0),
+		3: front + Vector2(0.6 * C, 0.0),
+		4: front + Vector2(0.0, C),
+		-1: front,
 	}
-	var victims := Items.hammer_victims(target, players)
+	var victims := Items.hammer_victims(me, Vector2i.RIGHT, players)
 	victims.sort()
-	check_eq(victims, [-1, 2] as Array[int], "only centres in the target cell")
+	check_eq(victims, [-1, 2] as Array[int], "centred swing: centres within half a cell of the spot in front")
+
+
+func test_hammer_victims_follow_the_swinger_off_centre() -> void:
+	var me := ArenaGrid.cell_to_world(Vector2i(2, 2)) + Vector2(0.4 * C, 0.0)
+	var front := ArenaGrid.cell_to_world(Vector2i(3, 2))
+	var players: Dictionary[int, Vector2] = {
+		2: front + Vector2(0.85 * C, 0.0),
+		3: front + Vector2(-0.2 * C, 0.0),
+		4: front + Vector2(C, 0.0),
+	}
+	var victims := Items.hammer_victims(me, Vector2i.RIGHT, players)
+	victims.sort()
+	check_eq(victims, [2] as Array[int], "the square moves with the swinger, across the cell border")
 
 
 func test_pineapple_lands_three_cells_ahead_over_everything() -> void:

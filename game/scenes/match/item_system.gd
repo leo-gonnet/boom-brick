@@ -81,8 +81,7 @@ func host_tick_actions(delta: float) -> void:
 		if player == null or not player.alive:
 			continue
 		if action.kind == PowerUp.Kind.HAMMER:
-			var cell := ArenaGrid.world_to_cell(player.latest_position)
-			_host_smash(peer_id, Items.hammer_target(cell, action.direction))
+			_host_smash(peer_id, player.latest_position, action.direction)
 
 
 func host_triggered_mines(delta: float) -> Array[Vector2i]:
@@ -104,7 +103,8 @@ func host_triggered_mines(delta: float) -> Array[Vector2i]:
 	return result
 
 
-func _host_smash(peer_id: int, target: Vector2i) -> void:
+func _host_smash(peer_id: int, hammer_position: Vector2, facing: Vector2i) -> void:
+	var target := Items.hammer_target(ArenaGrid.world_to_cell(hammer_position), facing)
 	var smash := Items.hammer_smash(_state.arena.grid, target)
 	var drop := PowerUp.roll(_state.rng) if smash == Items.Smash.BREAK_BRICK else PowerUp.Kind.NONE
 	_match._rpc_hammer_smash.rpc(peer_id, target, smash, drop)
@@ -118,7 +118,7 @@ func _host_smash(peer_id: int, target: Vector2i) -> void:
 			bomb.stop_slide()
 			bomb.drifting = false
 		_match.bomb_system.host_explode([target] as Array[Vector2i])
-	for victim: int in Items.hammer_victims(target, _state.alive_positions(peer_id)):
+	for victim: int in Items.hammer_victims(hammer_position, facing, _state.alive_positions(peer_id)):
 		_match._rpc_player_died.rpc(victim, peer_id, MatchRecord.Cause.HAMMER)
 
 
