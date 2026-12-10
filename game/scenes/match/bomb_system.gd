@@ -140,6 +140,11 @@ func _host_credit(result: Explosion.Result, extra: Dictionary[Vector2i, int], ex
 			credit.owner_id = extra_owner
 			credit.cause = extra_cause
 		owners[origin] = credit
+	for origin: Vector2i in result.exploded_bombs:
+		var ids: Array[int] = []
+		for cell: Vector2i in result.chain(origin):
+			ids.append(owners[cell].owner_id)
+		owners[origin].chain = PackedInt32Array(MatchRecord.chain_story(ids))
 	for cell: Vector2i in result.sources:
 		var origin := result.sources[cell]
 		var from: MatchState.FlameCredit = owners.get(origin)
@@ -157,6 +162,7 @@ func _host_credit(result: Explosion.Result, extra: Dictionary[Vector2i, int], ex
 		credit.owner_id = from.owner_id
 		credit.cause = from.cause
 		credit.distance = distance
+		credit.chain = from.chain
 		_state.flame_credits[cell] = credit
 
 

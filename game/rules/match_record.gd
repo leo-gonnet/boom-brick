@@ -99,6 +99,15 @@ func start_round(ids: Array[int]) -> void:
 
 
 ## killer: 0 when nobody (a wall, a cannon); the victim itself for an own goal.
+## Owners along a chain of bombs, each run of the same owner merged into one.
+static func chain_story(owners: Array[int]) -> Array[int]:
+	var story: Array[int] = []
+	for owner_id: int in owners:
+		if story.is_empty() or story.back() != owner_id:
+			story.append(owner_id)
+	return story
+
+
 func add_death(victim: int, killer: int, cause: Cause, round_time: float, sudden_death_at: float) -> void:
 	var dead := line(victim)
 	if dead._died_at >= 0.0:

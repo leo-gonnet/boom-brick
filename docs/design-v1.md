@@ -16,11 +16,11 @@
 - No corner or colour is better: start corners are drawn each round.
 - Bots see only what a player sees. Levels differ in judgement, never in cheating.
 - Going away never helps: an away seat plays on as an Easy bot and keeps its score.
-- Kill credit goes to the bomb whose flame reached you, not to who set off the chain.
+- Kill credit goes to the bomb whose flame reached you, not to who set off the chain. The chain only tells the story in your death line.
 
 ## Feel
 - Monkeys stay on lane centres: no sideways nudge in corridors. Corner assist and a turn buffer forgive steering. The hammer hits players in front of the monkey's body, off-grid; blocks break by cell.
-- Every threat warns before it hits: fuses, closing walls, cannons, the keeper.
+- Every threat warns before it hits, and the game teaches by showing, never by text: faint item aims, countdown peeks, one short line naming what got you.
 - Every action has a sound and, on phones, a short buzz when it matters.
 - Celebrate stories, not only scores: awards reward what made the match memorable.
 - Awards stay rare: a single slip earns nothing, counts scale with rounds (at least 3 rounds' worth), and the leader must be clearly ahead. Fewer awards beat filler.

@@ -37,6 +37,15 @@ class Result:
 	## With flames only: for each burning cell and destroyed brick, the cell of the closest bomb
 	## whose own flame reached it (kill and brick credit). On a tie, the bomb that went off first.
 	var sources: Dictionary[Vector2i, Vector2i] = {}
+	## For each bomb set off by another, the cell of the bomb whose flame reached it.
+	var set_off_by: Dictionary[Vector2i, Vector2i] = {}
+
+	## The bombs from the one that started the chain to origin, origin last.
+	func chain(origin: Vector2i) -> Array[Vector2i]:
+		var cells: Array[Vector2i] = [origin]
+		while set_off_by.has(cells[0]):
+			cells.push_front(set_off_by[cells[0]])
+		return cells
 
 	func has_flame(cell: Vector2i) -> bool:
 		return links.has(cell)
@@ -101,6 +110,7 @@ static func compute(
 						if not queued.has(cell):
 							queued[cell] = true
 							next_wave.append(cell)
+							result.set_off_by[cell] = origin
 						break
 		for cell: Vector2i in next_wave:
 			exploded[cell] = true

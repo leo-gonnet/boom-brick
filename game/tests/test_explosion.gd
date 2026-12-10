@@ -104,6 +104,16 @@ func test_chain_reaction() -> void:
 	check_eq(_piece(result, Vector2i(5, 7)), Explosion.Piece.END, "end of third bomb")
 
 
+func test_chain_remembers_who_set_off_whom() -> void:
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(2, 5): 2, Vector2i(4, 5): 2, Vector2i(4, 7): 1, Vector2i(9, 9): 1}
+	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(2, 5)]))
+	check_eq(result.chain(Vector2i(2, 5)), _cells([Vector2i(2, 5)]), "the first bomb starts its own chain")
+	check_eq(result.chain(Vector2i(4, 5)), _cells([Vector2i(2, 5), Vector2i(4, 5)]), "second bomb set off by the first")
+	check_eq(result.chain(Vector2i(4, 7)), _cells([Vector2i(2, 5), Vector2i(4, 5), Vector2i(4, 7)]),
+			"third bomb set off by the second")
+	check(not result.set_off_by.has(Vector2i(9, 9)), "a bomb out of reach is not in the chain")
+
+
 func test_big_bomb_chained_by_small_bomb_reaches_full_range() -> void:
 	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 1, Vector2i(6, 5): 3}
 	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(5, 5)]))

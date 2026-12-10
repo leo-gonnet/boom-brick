@@ -169,3 +169,5 @@ class FlameCredit:
 	var owner_id := 0
 	var cause := MatchRecord.Cause.BOMB
 	var distance := 0
+	## Owners from the bomb that started the chain to this flame's bomb, repeats merged.
+	var chain := PackedInt32Array()

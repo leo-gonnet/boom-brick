@@ -70,7 +70,7 @@ var _zoo := ZooView.new()
 @onready var _view: Control = %View
 @onready var _world: Node2D = %World
 @onready var _arena: Arena = %Arena
-@onready var _aim: PineappleAim = %Aim
+@onready var _aim: ItemAim = %Aim
 @onready var _closing: ClosingWalls = %ClosingWalls
 @onready var _hud: Hud = %Hud
 @onready var _frames: Array[ArenaFrame] = [%FrameBack, %FrameFront]
@@ -324,11 +324,16 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_show_match_point(ids)
 	_hud.set_controls_active(true)
 	_state.phase = Phase.COUNTDOWN
+	var countdown := Tuning.COUNTDOWN_TIME * _pace
 	_show_count(3)
-	_after(Tuning.COUNTDOWN_TIME * _pace / 3.0, _show_count.bind(2))
-	_after(Tuning.COUNTDOWN_TIME * _pace * 2.0 / 3.0, _show_count.bind(1))
+	_after(countdown / 3.0, _show_count.bind(2))
+	_after(countdown * 2.0 / 3.0, _show_count.bind(1))
+	if _state.has_cannons:
+		_cannons.peek(countdown)
+	if _state.has_keeper:
+		_zoo.peek(countdown)
 	if Net.is_host():
-		_after(Tuning.COUNTDOWN_TIME * _pace, _host_go)
+		_after(countdown, _host_go)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -433,7 +438,7 @@ func _rpc_power_up_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame
 
 ## killer_id: 0 when nobody (a wall, a cannon), the victim for an own goal; cause: a MatchRecord.Cause.
 @rpc("authority", "call_local", "reliable")
-func _rpc_player_died(peer_id: int, killer_id: int, cause: int) -> void:
+func _rpc_player_died(peer_id: int, killer_id: int, cause: int, chain: PackedInt32Array) -> void:
 	if not _state.players.has(peer_id):
 		return
 	if _state.players[peer_id].alive:
@@ -443,6 +448,8 @@ func _rpc_player_died(peer_id: int, killer_id: int, cause: int) -> void:
 		var known_cause := clampi(cause, 0, MatchRecord.Cause.size() - 1) as MatchRecord.Cause
 		var zoo := _state.has_keeper
 		_hud.add_kill(killer_id, peer_id, known_cause, "bad monkey!" if zoo else "oops!")
+		if peer_id == Net.my_id():
+			_hud.show_death_cause(killer_id, peer_id, known_cause, chain)
 		if Net.is_host():
 			_state.record.add_death(peer_id, killer_id, known_cause, _state.round_time, _state.sudden_death_at)
 	_state.players[peer_id].die()
@@ -813,7 +820,7 @@ func _host_clear_closed_cell(cell: Vector2i, victims: Array[int]) -> void:
 		bomb.drifting = false
 		bomb_system.host_explode([cell] as Array[Vector2i])
 	for victim: int in victims:
-		_rpc_player_died.rpc(victim, 0, MatchRecord.Cause.WALL)
+		_rpc_player_died.rpc(victim, 0, MatchRecord.Cause.WALL, PackedInt32Array())
 
 
 func _host_tick(delta: float) -> void:
@@ -835,9 +842,9 @@ func _host_tick(delta: float) -> void:
 		if _state.flames.has(cell):
 			var credit: MatchState.FlameCredit = _state.flame_credits.get(cell)
 			if credit != null:
-				_rpc_player_died.rpc(peer_id, credit.owner_id, credit.cause)
+				_rpc_player_died.rpc(peer_id, credit.owner_id, credit.cause, credit.chain)
 			else:
-				_rpc_player_died.rpc(peer_id, 0, MatchRecord.Cause.BOMB)
+				_rpc_player_died.rpc(peer_id, 0, MatchRecord.Cause.BOMB, PackedInt32Array())
 			continue
 		# Where the power-up is drawn: a drifting one is keyed on the cell it heads to.
 		var item_cell := bomb_system.power_up_at(cell)
@@ -1021,12 +1028,32 @@ func _host_end_match(winner_id: int) -> void:
 
 func _update_aim() -> void:
 	var me := _state.local_player()
-	if me == null or not me.alive or not _state.is_live() \
-			or _state.my_stats().item != PowerUp.Kind.PINEAPPLE:
+	var kind := _state.my_stats().item
+	if me == null or not me.alive or not _state.is_live() or not PowerUp.is_item(kind):
 		_aim.hide()
 		return
+	var grid := _arena.grid
 	var cell := ArenaGrid.world_to_cell(me.position)
-	_aim.aim(me.position, Items.pineapple_landing(_arena.grid, cell, Player.direction_of(me.facing)))
+	var facing := Player.direction_of(me.facing)
+	match kind:
+		PowerUp.Kind.PINEAPPLE:
+			_aim.aim(kind, me.position, ArenaGrid.cell_to_world(Items.pineapple_landing(grid, cell, facing)))
+		PowerUp.Kind.BLOWGUN:
+			if not Items.can_shoot(grid, cell, facing, _state.bombs):
+				_aim.hide()
+				return
+			_aim.aim(kind, Items.dart_start(me.position, facing), Items.dart_end(grid, cell, facing, _state.bombs))
+		PowerUp.Kind.HAMMER:
+			var target := Items.hammer_target(cell, facing)
+			if grid.get_cell(target) == ArenaGrid.Cell.WALL:
+				_aim.hide()
+				return
+			_aim.aim(kind, me.position, Items.hammer_reach(me.position, facing))
+		PowerUp.Kind.MINE:
+			if not Items.can_bury(grid, cell, _state.bombs, _state.mines, _state.flames):
+				_aim.hide()
+				return
+			_aim.aim(kind, me.position, ArenaGrid.cell_to_world(cell))
 
 
 func _show_match_point(ids: Array[int]) -> void:

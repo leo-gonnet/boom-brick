@@ -137,6 +137,20 @@ func test_can_shoot() -> void:
 	check(not Items.can_shoot(grid, Vector2i(3, 3), Vector2i.ZERO, bombs), "no direction")
 
 
+func test_dart_end_matches_the_flight() -> void:
+	var grid := _open_grid()
+	grid.set_cell(Vector2i(6, 3), ArenaGrid.Cell.BRICK)
+	var bombs := {Vector2i(2, 6): true}
+	for shot: Array in [[Vector2i(2, 3), Vector2i.RIGHT, {}], [Vector2i(1, 1), Vector2i.RIGHT, {}],
+			[Vector2i(2, 2), Vector2i.DOWN, bombs], [Vector2i(3, 5), Vector2i.UP, {}]]:
+		var cell: Vector2i = shot[0]
+		var direction: Vector2i = shot[1]
+		var hit := _trace(grid, cell, direction, shot[2])
+		var end := Items.dart_end(grid, cell, direction, shot[2])
+		check_near(ArenaGrid.cell_to_world(cell).distance_to(end), hit.travelled,
+				"aim ends where the dart stops from %s" % cell, Items.DART_STEP)
+
+
 func test_dart_step_by_step() -> void:
 	var grid := _open_grid()
 	var players: Dictionary[int, Vector2] = {2: ArenaGrid.cell_to_world(Vector2i(1, 7))}

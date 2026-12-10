@@ -16,6 +16,7 @@ const THROW_POSE := 0.35
 const BLOW_KICK := 4.0
 const KICK_TIME := 0.2
 const SLIDE_SPEED := 14.0 * ArenaGrid.CELL_SIZE
+const PEEK_POST := Vector2i(0, ArenaGrid.HEIGHT >> 1)
 
 var _arena: Arena
 var _bombs: Dictionary[Vector2i, Bomb] = {}
@@ -30,6 +31,7 @@ var _landed := true
 var _thrown := -1
 var _keeper := Sprite2D.new()
 var _flight := Node2D.new()
+var _peek: Tween
 
 
 func _ready() -> void:
@@ -53,6 +55,7 @@ func setup(arena: Arena, bombs: Dictionary[Vector2i, Bomb]) -> void:
 
 
 func reset(on: bool) -> void:
+	_stop_peek()
 	visible = on
 	_time = 0.0
 	_visit = -1
@@ -65,6 +68,25 @@ func reset(on: bool) -> void:
 	_keeper.hide()
 	queue_redraw()
 	_flight.queue_redraw()
+
+
+## During the countdown the keeper pops up once, happy then cross, so players know he is around.
+func peek(duration: float) -> void:
+	_stop_peek()
+	_keeper.position = ArenaGrid.cell_to_world(PEEK_POST)
+	_keeper.flip_h = Keeper.direction(PEEK_POST) == Vector2i.LEFT
+	_keeper.frame = KeeperFrame.HAPPY
+	_set_pop(0.0)
+	_keeper.show()
+	Audio.play("keeper_whistle", 0.03, Audio.pan_for(0.0))
+	var hold := maxf(duration - 2.0 * POP_TIME, 0.0) / 2.0
+	_peek = create_tween()
+	_peek.tween_method(_set_pop, 0.0, 1.0, POP_TIME)
+	_peek.tween_interval(hold)
+	_peek.tween_callback(_keeper.set.bind("frame", KeeperFrame.ANGRY))
+	_peek.tween_interval(hold)
+	_peek.tween_method(_set_pop, 1.0, 0.0, POP_TIME)
+	_peek.tween_callback(_keeper.hide)
 
 
 func show_visit(visit: int, mood: Keeper.Mood, post: Vector2i, cells: Array[Vector2i]) -> void:
@@ -101,6 +123,7 @@ func bananas_landed() -> void:
 func advance(time: float) -> void:
 	if not visible:
 		return
+	_stop_peek()
 	var step := maxf(time - _last_time, 0.0)
 	_last_time = time
 	_time = time
@@ -114,6 +137,7 @@ func advance(time: float) -> void:
 
 
 func stop() -> void:
+	_stop_peek()
 	_keeper.hide()
 	_visit = -1
 	queue_redraw()
@@ -129,9 +153,7 @@ func _place_keeper() -> void:
 	_keeper.visible = since >= 0.0 and until > 0.0
 	if not _keeper.visible:
 		return
-	var pop := clampf(minf(since, until) / POP_TIME, 0.0, 1.0)
-	_keeper.scale = Vector2(1.0, pop)
-	_keeper.offset = Vector2(0.0, ArenaGrid.CELL_SIZE * 0.5 * (1.0 - pop) / maxf(pop, 0.05))
+	_set_pop(clampf(minf(since, until) / POP_TIME, 0.0, 1.0))
 	var acting := _time - Keeper.visit_time(_visit)
 	if _mood == Keeper.Mood.FEED:
 		_keeper.frame = KeeperFrame.THROW if acting >= 0.0 and acting < THROW_POSE else KeeperFrame.HAPPY
@@ -140,6 +162,17 @@ func _place_keeper() -> void:
 	if _shot_at >= 0.0:
 		var kick := 1.0 - clampf((_time - _shot_at) / KICK_TIME, 0.0, 1.0)
 		_keeper.offset.x = -BLOW_KICK * kick
+
+
+func _set_pop(pop: float) -> void:
+	_keeper.scale = Vector2(1.0, pop)
+	_keeper.offset = Vector2(0.0, ArenaGrid.CELL_SIZE * 0.5 * (1.0 - pop) / maxf(pop, 0.05))
+
+
+func _stop_peek() -> void:
+	if _peek != null:
+		_peek.kill()
+		_peek = null
 
 
 func _pan() -> float:

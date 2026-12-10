@@ -109,6 +109,15 @@ static func _dart_victim(point: Vector2, front: Vector2i, forward: Vector2,
 	return 0
 
 
+## Where a dart shot from cell stops against blocks and bombs, players aside.
+static func dart_end(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bombs: Dictionary) -> Vector2:
+	var last := cell
+	while ArenaGrid.is_inside(last + direction) and ArenaGrid.lets_flame_through(grid.get_cell(last + direction)) \
+			and not bombs.has(last + direction):
+		last += direction
+	return ArenaGrid.cell_to_world(last) + Vector2(direction) * (0.5 * ArenaGrid.CELL_SIZE - DART_RADIUS)
+
+
 static func can_bury(grid: ArenaGrid, cell: Vector2i, bombs: Dictionary, mines: Dictionary,
 		flames: Dictionary) -> bool:
 	return not grid.is_solid(cell) and not grid.is_water(cell) and not bombs.has(cell) \

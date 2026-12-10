@@ -24,11 +24,23 @@ const AWAY_TEXT := "  (away)"
 const AWAY_COLOR := Color(0.75, 0.75, 0.75)
 const TAG_FONT_SIZE := 46
 const FEED_LINES := 3
-const FEED_TIME := 4.0
+const FEED_TIME := 7.0
+## Lines never leave closer together than this, so a busy feed empties one line at a time.
+const FEED_GAP := FEED_TIME / 2.0
 const FEED_FADE := 0.4
 const FEED_FONT_SIZE := 18
 const FEED_ICON_SIZE := 24.0
 const FEED_BACK := Color(0.05, 0.12, 0.07, 0.75)
+const DEATH_FONT_SIZE := 20
+const CHAIN_MAX_OWNERS := 4
+const CAUSE_NAMES: Dictionary[MatchRecord.Cause, String] = {
+	MatchRecord.Cause.BOMB: "bomb",
+	MatchRecord.Cause.MINE: "mine",
+	MatchRecord.Cause.PINEAPPLE: "pineapple",
+	MatchRecord.Cause.HAMMER: "hammer",
+	MatchRecord.Cause.CANNON: "cannon",
+	MatchRecord.Cause.WALL: "walls",
+}
 const CAUSE_ICONS: Dictionary[MatchRecord.Cause, Texture2D] = {
 	MatchRecord.Cause.BOMB: preload("res://assets/sprites/bomb.png"),
 	MatchRecord.Cause.MINE: preload("res://assets/sprites/powerup_mine.png"),
@@ -69,6 +81,10 @@ var _tag := Label.new()
 var _feed := VBoxContainer.new()
 var _feed_shown := false
 var _feed_margin := 0.0
+var _feed_queue: Array[Control] = []
+var _feed_clock := 0.0
+var _feed_last_out := 0.0
+var _death_text := RichTextLabel.new()
 
 @onready var _players_panel: PanelContainer = %PlayersPanel
 @onready var _player_list: BoxContainer = %PlayerList
@@ -140,6 +156,7 @@ func _ready() -> void:
 	_make_timer()
 	_make_tag()
 	_make_feed()
+	_make_death_line()
 	_big_label.hide()
 	_scoreboard.hide()
 	_leave_dialog.hide()
@@ -147,6 +164,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_feed_clock += delta
 	if _hold_button.visible and not _holding and _hold_total > 0.0:
 		_hold_elapsed = minf(_hold_elapsed + delta, _hold_total)
 		_place_hold_fill()
@@ -307,21 +325,91 @@ func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause, own_goal
 		var oops := _feed_label(own_goal)
 		oops.add_theme_color_override("font_color", GOLD)
 		row.add_child(oops)
+	if _feed.get_child_count() < FEED_LINES:
+		_show_feed_line(line)
+	else:
+		_feed_queue.append(line)
+
+
+func _show_feed_line(line: Control) -> void:
 	_feed.add_child(line)
-	while _feed.get_child_count() > FEED_LINES:
-		var oldest := _feed.get_child(0)
-		_feed.remove_child(oldest)
-		oldest.queue_free()
+	var leave_at := maxf(_feed_clock + FEED_TIME, _feed_last_out + FEED_GAP)
+	_feed_last_out = leave_at
 	var tween := line.create_tween()
-	tween.tween_interval(FEED_TIME)
+	tween.tween_interval(leave_at - _feed_clock)
 	tween.tween_property(line, "modulate:a", 0.0, FEED_FADE)
-	tween.tween_callback(line.queue_free)
+	tween.tween_callback(_drop_feed_line.bind(line))
 	_place_feed.call_deferred()
+
+
+func _drop_feed_line(line: Control) -> void:
+	_feed.remove_child(line)
+	line.queue_free()
+	if not _feed_queue.is_empty():
+		_show_feed_line(_feed_queue.pop_front())
 
 
 func clear_feed() -> void:
 	for line: Node in _feed.get_children():
+		_feed.remove_child(line)
 		line.queue_free()
+	for line: Control in _feed_queue:
+		line.free()
+	_feed_queue.clear()
+	_feed_last_out = 0.0
+
+
+## Dead, your stats no longer matter: the line takes their place and size, so the panel does not jump.
+func show_death_cause(killer_id: int, victim_id: int, cause: MatchRecord.Cause, chain: PackedInt32Array) -> void:
+	var thing: String = CAUSE_NAMES[cause]
+	var text := "The %s got you" % thing
+	if killer_id == victim_id:
+		text = "Your own %s got you" % thing
+	elif killer_id != 0 and Net.players.has(killer_id):
+		text = "%s's %s got you" % [_death_name(killer_id, victim_id), thing]
+	if chain.size() >= 2 and chain[chain.size() - 1] == killer_id:
+		text = _chain_story(chain, victim_id, thing)
+	_death_text.text = "[center]%s[/center]" % text
+	_death_text.custom_minimum_size = _stats_list.size
+	_stats_list.hide()
+	_death_text.show()
+
+
+## "Ann set off Bob's bomb, which got you.", one link per line when the panel is a column.
+func _chain_story(chain: PackedInt32Array, victim_id: int, thing: String) -> String:
+	var last := chain.size() - 1
+	var cut := chain.size() > CHAIN_MAX_OWNERS
+	var resume := chain.size() - CHAIN_MAX_OWNERS + 2 if cut else 2
+	var lines := PackedStringArray()
+	for index: int in range(1, chain.size()):
+		if index >= 2 and index < resume:
+			continue
+		var lead := "which"
+		if index == 1:
+			lead = _death_name(chain[0], victim_id)
+		elif cut and index == resume:
+			lead = "…which"
+		var whose := "your own" if chain[index] == victim_id else _death_name(chain[index], victim_id) + "'s"
+		lines.append("%s set off %s %s," % [lead, whose, thing if index == last else "bomb"])
+	lines.append("which got you.")
+	return ("\n" if _stats_box.vertical else " ").join(lines)
+
+
+func _death_name(peer_id: int, victim_id: int) -> String:
+	if peer_id == victim_id:
+		return "You"
+	if peer_id == 0:
+		return "The cannon"
+	if not Net.players.has(peer_id):
+		return "Someone"
+	return "[color=#%s]%s[/color]" % [Net.get_color(peer_id).to_html(false),
+			Net.get_player_name(peer_id).replace("[", "[lb]")]
+
+
+func clear_death_cause() -> void:
+	_death_text.hide()
+	_death_text.custom_minimum_size = Vector2.ZERO
+	_stats_list.show()
 
 
 func show_hurry_up() -> void:
@@ -389,6 +477,7 @@ func hide_overlays() -> void:
 	show_big_text("")
 	show_round_tag("")
 	clear_feed()
+	clear_death_cause()
 	_scoreboard.hide()
 	_hold_button.hide()
 	_hold_label.hide()
@@ -512,6 +601,21 @@ func _place_feed() -> void:
 	var panel_height := maxf(_players_panel.size.y, _players_panel.get_combined_minimum_size().y)
 	_feed.position = (_players_panel.position + Vector2(0.0, panel_height + _feed_margin)).round()
 	_feed.size = Vector2(_players_panel.size.x, 0.0)
+
+
+func _make_death_line() -> void:
+	_death_text.bbcode_enabled = true
+	_death_text.fit_content = true
+	_death_text.scroll_active = false
+	_death_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_death_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_death_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_death_text.add_theme_font_size_override("normal_font_size", DEATH_FONT_SIZE)
+	_death_text.add_theme_constant_override("outline_size", 6)
+	_death_text.add_theme_color_override("font_outline_color", Color.BLACK)
+	_death_text.hide()
+	_stats_list.add_sibling(_death_text)
+	_death_text.add_theme_color_override("default_color", get_theme_color("font_color", "Label"))
 
 
 func _feed_name(peer_id: int) -> Label:

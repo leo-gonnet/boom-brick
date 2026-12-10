@@ -119,7 +119,7 @@ func _host_smash(peer_id: int, hammer_position: Vector2, facing: Vector2i) -> vo
 			bomb.drifting = false
 		_match.bomb_system.host_explode([target] as Array[Vector2i])
 	for victim: int in Items.hammer_victims(hammer_position, facing, _state.alive_positions(peer_id)):
-		_match._rpc_player_died.rpc(victim, peer_id, MatchRecord.Cause.HAMMER)
+		_match._rpc_player_died.rpc(victim, peer_id, MatchRecord.Cause.HAMMER, PackedInt32Array())
 
 
 func _host_shake_tree(tree: Vector2i) -> void:

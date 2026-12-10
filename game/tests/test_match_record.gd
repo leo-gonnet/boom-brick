@@ -8,6 +8,14 @@ func _round(record: MatchRecord, winners: Array[int], scores: Dictionary[int, in
 	record.end_round(winners, 60.0, 90.0, scores)
 
 
+func test_chain_story_merges_repeats() -> void:
+	check_eq(MatchRecord.chain_story([1, 1, 2, 2, 2] as Array[int]), [1, 2] as Array[int], "runs merge")
+	check_eq(MatchRecord.chain_story([0, 1, 2, 1] as Array[int]), [0, 1, 2, 1] as Array[int],
+			"a cannon start and an owner coming back stay")
+	check_eq(MatchRecord.chain_story([-3, -3] as Array[int]), [-3] as Array[int], "one owner: no story")
+	check_eq(MatchRecord.chain_story([] as Array[int]), [] as Array[int], "empty")
+
+
 func test_kills_own_goals_and_revenge() -> void:
 	var record := MatchRecord.new()
 	record.start_round(IDS)

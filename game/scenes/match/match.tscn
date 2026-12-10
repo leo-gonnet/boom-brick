@@ -4,7 +4,7 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/menu_background.png" id="2_backdrop"]
 [ext_resource type="Script" path="res://scenes/match/arena.gd" id="3_arena"]
 [ext_resource type="PackedScene" path="res://scenes/match/hud.tscn" id="4_hud"]
-[ext_resource type="Script" path="res://scenes/match/pineapple_aim.gd" id="5_aim"]
+[ext_resource type="Script" path="res://scenes/match/item_aim.gd" id="5_aim"]
 [ext_resource type="Script" path="res://scenes/match/closing_walls.gd" id="6_closing"]
 [ext_resource type="Script" path="res://scenes/match/arena_frame.gd" id="7_frame"]
 

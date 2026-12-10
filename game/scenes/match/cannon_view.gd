@@ -10,6 +10,7 @@ const RECOIL := 12.0
 const SMOKE_COLOR := Color(0.92, 0.92, 0.95, 0.8)
 ## A shot older than this (the clock jumped: phone resumed, stall) is skipped without sound or recoil.
 const LATE_SHOT := 0.25
+const PEEK_SHARE := 0.6
 
 var _arena: Arena
 var _bombs: Dictionary[Vector2i, Bomb] = {}
@@ -19,6 +20,7 @@ var _warned := -1
 var _sprites: Array[Sprite2D] = []
 var _smoke: Array[CPUParticles2D] = []
 var _fired_at: Array[float] = []
+var _peek: Tween
 
 
 func _ready() -> void:
@@ -56,6 +58,7 @@ func setup(arena: Arena, bombs: Dictionary[Vector2i, Bomb]) -> void:
 
 
 func reset(on: bool) -> void:
+	_stop_peek()
 	visible = on
 	_time = 0.0
 	_shots = 0
@@ -67,9 +70,22 @@ func reset(on: bool) -> void:
 	queue_redraw()
 
 
+## During the countdown every cannon smokes once, so players see the deck is armed before the first shot.
+func peek(duration: float) -> void:
+	_stop_peek()
+	for smoke: CPUParticles2D in _smoke:
+		smoke.restart()
+		smoke.emitting = true
+	Audio.play("cannon_fuse", 0.05)
+	_peek = create_tween()
+	_peek.tween_interval(duration * PEEK_SHARE)
+	_peek.tween_callback(_stop_smoke)
+
+
 func advance(time: float) -> void:
 	if not visible:
 		return
+	_stop_peek()
 	_time = time
 	var fired := Cannons.fired_by(time)
 	while _shots < fired:
@@ -90,8 +106,8 @@ func advance(time: float) -> void:
 
 
 func stop() -> void:
-	for smoke: CPUParticles2D in _smoke:
-		smoke.emitting = false
+	_stop_peek()
+	_stop_smoke()
 	_time = -INF
 	queue_redraw()
 
@@ -119,3 +135,14 @@ func _draw() -> void:
 			resting[cell] = true
 	for cell: Vector2i in Cannons.lane(_arena.grid, _shots, resting):
 		draw_rect(Rect2(Vector2(cell) * ArenaGrid.CELL_SIZE + Vector2.ONE * LANE_INSET, size), LANE_COLOR)
+
+
+func _stop_peek() -> void:
+	if _peek != null:
+		_peek.kill()
+		_peek = null
+
+
+func _stop_smoke() -> void:
+	for smoke: CPUParticles2D in _smoke:
+		smoke.emitting = false
