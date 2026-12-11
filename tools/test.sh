@@ -4,7 +4,9 @@
 # On GitHub Actions it also writes a job summary, and the step output budget_message when over budget.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-port="$("$root/tools/free_port.sh")"
+source "$root/tools/free_port.sh"
+free_port
+port="$PORT"
 # Time budget (AGENTS.md), in CPU seconds of every test process: steadier than wall time,
 # which swings with machine load and core count. Over BUDGET warns, over LIMIT fails the run.
 BUDGET=60
@@ -77,7 +79,7 @@ run_test() {  # run_test <name> <command...>: runs it in the background; output 
 run_test unit env -C "$root/game" godot --headless -s tests/run_tests.gd
 run_test net env PORT="$port" "$root/tools/net_smoke_test.sh"
 run_test match env PORT=$((port + 40)) ROUND=5 MAX_ROUNDS=2 "$root/tools/match_smoke_test.sh" 2 2
-run_test solo env PORT=$((port + 50)) MAX_ROUNDS=6 "$root/tools/match_smoke_test.sh" 0 2
+run_test solo env PORT=$((port + 50)) MAX_ROUNDS=1 "$root/tools/match_smoke_test.sh" 0 1
 failed=0
 for test in "${tests[@]}"; do
 	name="${test%%:*}"

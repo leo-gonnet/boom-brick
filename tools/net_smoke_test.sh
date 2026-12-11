@@ -7,7 +7,9 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAME="$ROOT/game"
 LOGS="$(mktemp -d)"
-BASE_PORT="${PORT:-$("$ROOT/tools/free_port.sh")}"
+source "$ROOT/tools/free_port.sh"
+[[ -n "${PORT:-}" ]] || free_port
+BASE_PORT="$PORT"
 # Own user folder: settings and session files are not shared with other runs or the real game.
 export XDG_DATA_HOME="$LOGS/user_data"
 

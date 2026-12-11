@@ -173,6 +173,7 @@ func _apply_dev_flags() -> void:
 		var error := Net.host_game(Settings.player_name, DevFlags.has("solo"))
 		if error != OK:
 			show_message("Could not host a game (error %d)." % error)
+			get_tree().quit(1)
 	elif DevFlags.has("auto-join"):
 		var error := Net.join_game(DevFlags.get_value("auto-join"), Settings.player_name)
 		if error != OK:

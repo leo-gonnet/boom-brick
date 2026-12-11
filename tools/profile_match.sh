@@ -4,7 +4,8 @@
 # match.gd's physics frame cost while a round is playing. Matches are random: compare the mean.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PORT="$("$ROOT/tools/free_port.sh")"
+source "$ROOT/tools/free_port.sh"
+free_port
 LOGS="$(mktemp -d)"
 export XDG_DATA_HOME="$LOGS/user_data"
 for index in $(seq 1 "${1:-4}"); do

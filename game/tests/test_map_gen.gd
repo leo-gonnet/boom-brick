@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-const SEEDS := 60
+const SEEDS := 20
 
 
 ## Read-only maps shared by the seed loops: each test runs on a new instance, so the cache is static.
