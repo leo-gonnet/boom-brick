@@ -100,16 +100,33 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Join game"
 
-[node name="SettingsButton" type="Button" parent="."]
+[node name="CornerButtons" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+theme_override_constants/separation = 16
+
+[node name="HowToPlayButton" type="Button" parent="CornerButtons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 72)
-layout_mode = 0
-offset_right = 72.0
-offset_bottom = 72.0
+layout_mode = 2
+tooltip_text = "How to play"
+theme_type_variation = &"SecondaryButton"
+theme_override_colors/font_color = Color(1, 0.957, 0.839, 1)
+theme_override_colors/font_focus_color = Color(1, 0.957, 0.839, 1)
+theme_override_colors/font_hover_color = Color(1, 0.957, 0.839, 1)
+theme_override_colors/font_outline_color = Color(0.169, 0.114, 0.18, 1)
+theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 52
+text = "?"
+
+[node name="SettingsButton" type="Button" parent="CornerButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
 tooltip_text = "Settings"
 theme_type_variation = &"SecondaryButton"
 
-[node name="Gear" type="TextureRect" parent="SettingsButton"]
+[node name="Gear" type="TextureRect" parent="CornerButtons/SettingsButton"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

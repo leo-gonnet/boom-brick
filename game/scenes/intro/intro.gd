@@ -8,9 +8,12 @@ const LOOP_PAUSE := 1.2
 const NUDGE_DELAY := 2.5
 const NUDGE_SCALE := 1.1
 const NUDGE_TIME := 0.35
-const ACTIVE_DOT := Color(1.0, 0.8, 0.45)
-const IDLE_DOT := Color(1.0, 1.0, 1.0, 0.35)
-const DOT_FONT_SIZE := 48
+const ACTIVE_DOT := Color(1.0, 0.82, 0.25)
+const IDLE_DOT := Color(1.0, 0.97, 0.88)
+const DOT_BORDER := Color(0.35, 0.15, 0.02)
+const DOT_SIZE := 14
+const ACTIVE_DOT_WIDTH := 34
+const DOT_BORDER_WIDTH := 3
 const TOUCH_CONTROLS_SCENE := preload("res://scenes/match/touch_controls.tscn")
 const OPEN_MAP: PackedStringArray = [".......", ".#.#.#.", "......."]
 
@@ -62,9 +65,9 @@ func _ready() -> void:
 		Card.new("Survive!", "Last monkey standing wins", _survive_scene),
 	]
 	for i: int in _cards.size():
-		var dot := Label.new()
-		dot.text = "•"
-		dot.add_theme_font_size_override("font_size", DOT_FONT_SIZE)
+		var dot := Panel.new()
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_dots.add_child(dot)
 	_next_button.pressed.connect(_show_next)
 	_next_button.resized.connect(func() -> void: _next_button.pivot_offset = _next_button.size / 2.0)
@@ -92,8 +95,10 @@ func _show_next() -> void:
 	_hint_icon.texture = card.hint_icon
 	_hint_icon.visible = card.hint_icon != null
 	for i: int in _dots.get_child_count():
-		(_dots.get_child(i) as Label).modulate = ACTIVE_DOT if i == _index else IDLE_DOT
-	_next_button.text = "Play!" if _index == _cards.size() - 1 else "Next ›"
+		_style_dot(_dots.get_child(i) as Panel, i == _index)
+	var last := _index == _cards.size() - 1
+	_next_button.text = "Play!" if last else "Next ›"
+	_skip_button.visible = not last
 	_next_button.grab_focus(true)
 	_play_scene()
 	_card_box.modulate = Color.TRANSPARENT
@@ -116,6 +121,17 @@ func _play_scene() -> void:
 	var length: float = _cards[_index].scene.call(_stage)
 	_stage_slot.custom_minimum_size = _stage.pixel_size()
 	_stage.at(length + LOOP_PAUSE, _play_scene)
+
+
+## The current card's dot is a wider gold pill; every dot has a dark border to read on the bright sky.
+func _style_dot(dot: Panel, active: bool) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = ACTIVE_DOT if active else IDLE_DOT
+	style.border_color = DOT_BORDER
+	style.set_border_width_all(DOT_BORDER_WIDTH)
+	style.set_corner_radius_all(DOT_SIZE)
+	dot.add_theme_stylebox_override("panel", style)
+	dot.custom_minimum_size = Vector2(ACTIVE_DOT_WIDTH if active else DOT_SIZE, DOT_SIZE)
 
 
 ## The Next button waits a moment, then pulses to draw the eye.

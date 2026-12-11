@@ -18,6 +18,8 @@ static var _multiplayer_open: bool = false
 @onready var _join_button: Button = %JoinButton
 @onready var _back_button: Button = %BackButton
 @onready var _settings_button: Button = %SettingsButton
+@onready var _corner_buttons: Control = %CornerButtons
+@onready var _how_to_play_button: Button = %HowToPlayButton
 @onready var _quit_button: Button = %QuitButton
 @onready var _version: Label = %Version
 
@@ -37,6 +39,7 @@ func _ready() -> void:
 	_join_button.pressed.connect(_on_join_pressed)
 	_back_button.pressed.connect(_show_multiplayer.bind(false))
 	_settings_button.pressed.connect(_on_settings_pressed)
+	_how_to_play_button.pressed.connect(_on_how_to_play_pressed)
 	_quit_button.pressed.connect(get_tree().quit)
 	_quit_button.visible = not OS.has_feature("mobile")
 	resized.connect(_place_corner_buttons)
@@ -70,7 +73,7 @@ func _show_multiplayer(open: bool) -> void:
 
 func _place_corner_buttons() -> void:
 	ScreenSafe.place_in_corner(_back_button, false, false)
-	ScreenSafe.place_in_corner(_settings_button, true, false)
+	ScreenSafe.place_in_corner(_corner_buttons, true, false)
 	ScreenSafe.place_in_corner(_quit_button, false, true)
 
 
@@ -104,6 +107,11 @@ func _host(solo: bool) -> void:
 func _on_settings_pressed() -> void:
 	Settings.set_player_name(_name_edit.text)
 	navigate_requested.emit(Main.SETTINGS)
+
+
+func _on_how_to_play_pressed() -> void:
+	Settings.set_player_name(_name_edit.text)
+	navigate_requested.emit(Main.INTRO)
 
 
 func _on_join_pressed() -> void:

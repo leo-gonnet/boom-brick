@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 
 const SCENE := preload("res://scenes/intro/intro.tscn")
+const MENU_SCENE := preload("res://scenes/menu/menu.tscn")
 const STEP := 1.0 / 60.0
 const SETTLE_TIME := 0.5
 ## What each card must show, so a tuning change that breaks the story fails here.
@@ -30,6 +31,7 @@ func test_next_walks_every_card_to_the_menu() -> void:
 			check(not caption.is_empty() and caption not in captions, "card %d has its own caption" % i)
 			captions.append(caption)
 			check(intro._stage.map_size != Vector2i.ZERO, "card %d draws a map" % i)
+			check_eq(intro.get_node("%SkipButton").visible, i < intro._cards.size() - 1, "skip shown on card %d" % i)
 			if touch:
 				check_eq(intro._controls.visible, i <= 1, "touch controls shown on card %d" % i)
 			next.pressed.emit()
@@ -47,6 +49,20 @@ func test_skip_opens_the_menu() -> void:
 	check_eq(run["targets"], [Main.MENU] as Array[String], "skip opens the menu once")
 	check(Settings.intro_seen, "skipping marks the intro seen")
 	_stop(run)
+
+
+func test_the_menu_replays_the_intro() -> void:
+	var saved_path := Settings.file_path
+	Settings.file_path = _test_file
+	var menu: Control = MENU_SCENE.instantiate()
+	var targets: Array[String] = []
+	menu.navigate_requested.connect(func(path: String) -> void: targets.append(path))
+	Engine.get_main_loop().root.add_child(menu)
+	(menu.get_node("%HowToPlayButton") as Button).pressed.emit()
+	check_eq(targets, [Main.INTRO] as Array[String], "how to play opens the intro")
+	menu.free()
+	Settings.file_path = saved_path
+	DirAccess.remove_absolute(_test_file)
 
 
 func test_every_card_tells_its_story() -> void:
