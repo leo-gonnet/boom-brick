@@ -384,10 +384,19 @@ func clear_feed() -> void:
 	for line: Node in _feed.get_children():
 		_feed.remove_child(line)
 		line.queue_free()
+	_free_queued_lines()
+	_feed_last_out = 0.0
+
+
+func _exit_tree() -> void:
+	_free_queued_lines()
+
+
+## Queued lines are outside the tree, so nothing else frees them.
+func _free_queued_lines() -> void:
 	for line: Control in _feed_queue:
 		line.free()
 	_feed_queue.clear()
-	_feed_last_out = 0.0
 
 
 ## Dead, your stats no longer matter: the line takes their place and size, so the panel does not jump.
