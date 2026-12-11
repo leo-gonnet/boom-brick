@@ -14,15 +14,15 @@ func test_roll_chance() -> void:
 			counts[kind] = counts.get(kind, 0) + 1
 	check_near(float(drops) / total, PowerUp.DROP_CHANCE, "drop rate", 0.02)
 	var expected: Dictionary[PowerUp.Kind, float] = {
-		PowerUp.Kind.BOMB: 26.0 / 106.0,
-		PowerUp.Kind.FLAME: 26.0 / 106.0,
-		PowerUp.Kind.SPEED: 16.0 / 106.0,
-		PowerUp.Kind.GLOVE: 8.0 / 106.0,
-		PowerUp.Kind.SKATE: 6.0 / 106.0,
-		PowerUp.Kind.BLOWGUN: 6.0 / 106.0,
-		PowerUp.Kind.MINE: 6.0 / 106.0,
-		PowerUp.Kind.HAMMER: 6.0 / 106.0,
-		PowerUp.Kind.PINEAPPLE: 6.0 / 106.0,
+		PowerUp.Kind.BOMB: 26.0 / 105.0,
+		PowerUp.Kind.FLAME: 26.0 / 105.0,
+		PowerUp.Kind.SPEED: 16.0 / 105.0,
+		PowerUp.Kind.GLOVE: 8.0 / 105.0,
+		PowerUp.Kind.SKATE: 5.0 / 105.0,
+		PowerUp.Kind.BLOWGUN: 6.0 / 105.0,
+		PowerUp.Kind.MINE: 6.0 / 105.0,
+		PowerUp.Kind.HAMMER: 6.0 / 105.0,
+		PowerUp.Kind.PINEAPPLE: 6.0 / 105.0,
 	}
 	for kind: PowerUp.Kind in expected:
 		var kind_count: int = counts.get(kind, 0)
@@ -102,7 +102,7 @@ func test_drop_weights() -> void:
 	var total := 0
 	for kind: PowerUp.Kind in PowerUp.WEIGHTS:
 		total += PowerUp.WEIGHTS[kind]
-	check_eq(total, 106, "weights add up to 106")
+	check_eq(total, 105, "weights add up to 105")
 	check_eq(PowerUp.WEIGHTS[PowerUp.Kind.BOMB], 26, "Bomb+ weight")
 	check_eq(PowerUp.WEIGHTS[PowerUp.Kind.HAMMER], 6, "Hammer weight")
 	check_eq(PowerUp.WEIGHTS[PowerUp.Kind.PINEAPPLE], 6, "Pineapple weight")
