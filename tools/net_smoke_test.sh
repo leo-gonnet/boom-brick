@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Usage: tools/net_smoke_test.sh   (env PORT=N: the groups use ports N, N+10, N+20, N+30 (discovery +1); exit code 0 = all PASS)
-# Four independent groups run at the same time, each with its own host and port.
+# Usage: tools/net_smoke_test.sh   (env PORT=N: the groups use ports N, N+10, N+20, N+30, N+60 (discovery +1); exit code 0 = all PASS)
+# Five independent groups run at the same time, each with its own host and port.
 set -u
 
 BASE_PORT="${PORT:-24680}"
@@ -125,6 +125,13 @@ group_no_host() {
 	check "join without host times out" nohost "[Main] message: No answer from 127.0.0.1" 10
 }
 
+# The host's own network fails (ENet closes its server): it ends the game, it does not try to reconnect.
+group_host_lost() {
+	run_godot lost --auto-host --name=Hosty --lose-network-after=2
+	check "host loses its network" lost "[Net] lost the network, game closed" 10
+	check "host told the game closed" lost "[Main] message: The network connection was lost" 5
+}
+
 run_group() {  # run_group <name> <port offset>: prints its checks, exit code = its failures
 	PORT=$((BASE_PORT + $2))
 	FAILS=0
@@ -143,7 +150,7 @@ stop_groups() {
 trap 'stop_groups; exit 130' INT TERM
 
 echo "Logs: $LOGS"
-GROUPS_RUN=(match:0 lobby:10 no_host:20 rejoin:30)
+GROUPS_RUN=(match:0 lobby:10 no_host:20 rejoin:30 host_lost:60)
 for entry in "${GROUPS_RUN[@]}"; do
 	(run_group "${entry%%:*}" "${entry##*:}") >"$LOGS/group_${entry%%:*}.out" 2>&1 &
 	GROUP_PIDS+=($!)

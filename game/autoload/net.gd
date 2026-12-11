@@ -4,6 +4,7 @@ signal joined()
 signal join_failed(reason: String)
 signal left()
 signal host_left()
+signal hosting_lost()
 signal players_changed()
 signal player_joined(peer_id: int)
 signal player_left(peer_id: int)
@@ -74,6 +75,7 @@ var _pending_joins: Dictionary[int, Dictionary] = {}
 ## Host only, never sent: each human's seat token (Settings.player_token on their phone).
 var _tokens: Dictionary[int, String] = {}
 var _host_closing := false
+var _hosting := false
 var _late_join := false
 var _held := false
 var _reconnect_until := 0
@@ -191,6 +193,12 @@ func fake_pause(seconds: float) -> void:
 	on_app_resumed()
 
 
+func fake_network_loss() -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet != null:
+		enet.close()
+
+
 func _connect_timeout() -> float:
 	return float(DevFlags.get_value("connect-timeout", str(CONNECT_TIMEOUT)))
 
@@ -211,6 +219,7 @@ func host_game(player_name: String, as_solo: bool = false) -> Error:
 		return error
 	multiplayer.multiplayer_peer = peer
 	_state = State.ONLINE
+	_hosting = true
 	solo = as_solo
 	_local_name = Settings.clean_name(player_name)
 	var color := posmod(int(DevFlags.get_value("seed", str(randi()))), MAX_PLAYERS)
@@ -901,6 +910,12 @@ func _on_connection_failed() -> void:
 
 
 func _on_server_disconnected() -> void:
+	# ENet also closes a host's own server when a send fails (the network went away): end the game.
+	if _hosting:
+		_log("lost the network, game closed")
+		_close()
+		hosting_lost.emit()
+		return
 	if _state == State.CONNECTING:
 		_fail("The host closed the connection.")
 		return
@@ -956,6 +971,7 @@ func _close() -> void:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_state = State.OFFLINE
+	_hosting = false
 	solo = false
 	_refusal = ""
 	_pending_joins.clear()

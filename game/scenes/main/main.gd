@@ -34,6 +34,7 @@ func _ready() -> void:
 	Net.left.connect(show_screen.bind(MENU))
 	Net.join_failed.connect(_on_join_failed)
 	Net.host_left.connect(_on_host_left)
+	Net.hosting_lost.connect(_on_hosting_lost)
 	Net.match_started.connect(show_screen.bind(MATCH))
 	Net.match_ended.connect(show_screen.bind(RESULTS))
 	_apply_dev_flags()
@@ -134,6 +135,11 @@ func _on_host_left() -> void:
 	show_message("The host left the game.")
 
 
+func _on_hosting_lost() -> void:
+	show_screen(MENU)
+	show_message("The network connection was lost. The game was closed.")
+
+
 func _apply_dev_flags() -> void:
 	var dev_name := DevFlags.get_value("name")
 	if Settings.is_valid_name(dev_name):
@@ -151,6 +157,9 @@ func _apply_dev_flags() -> void:
 	var leave_after := float(DevFlags.get_value("leave-after", "0"))
 	if leave_after > 0.0:
 		get_tree().create_timer(leave_after).timeout.connect(Net.leave)
+	var lose_network_after := float(DevFlags.get_value("lose-network-after", "0"))
+	if lose_network_after > 0.0:
+		get_tree().create_timer(lose_network_after).timeout.connect(Net.fake_network_loss)
 
 	if DevFlags.has("auto-discover"):
 		show_screen(JOIN)
