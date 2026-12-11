@@ -141,6 +141,7 @@ func _exit_tree() -> void:
 
 func _tick(delta: float) -> void:
 	if _freeze.active:
+		_aim.hide()
 		return
 	if not _state.flames.is_empty():
 		for cell: Vector2i in _state.flames.keys():
