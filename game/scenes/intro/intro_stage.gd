@@ -17,8 +17,7 @@ const HOP_HEIGHT := 4.0
 const HOP_SPEED := 14.0
 const BREAK_TIME := 0.3
 const DEATH_TIME := 0.8
-const CHEER_HEIGHT := 14.0
-const CHEER_TIME := 0.18
+const CHEER_TIME := Player.CHEER_HOP_TIME / 2.0
 const BOMB_PRESS_TIME := 0.25
 
 var map_size := Vector2i.ZERO
@@ -129,8 +128,8 @@ func drop_bomb(cell: Vector2i, flame_range: int) -> void:
 
 func cheer(monkey: Sprite2D) -> void:
 	Audio.play("round_win", 0.0)
-	var tween := create_tween().set_loops(3)
-	tween.tween_property(monkey, "offset:y", -CHEER_HEIGHT, CHEER_TIME).set_ease(Tween.EASE_OUT)
+	var tween := create_tween().set_loops(Player.CHEER_HOPS)
+	tween.tween_property(monkey, "offset:y", -Player.CHEER_HEIGHT, CHEER_TIME).set_ease(Tween.EASE_OUT)
 	tween.tween_property(monkey, "offset:y", 0.0, CHEER_TIME).set_ease(Tween.EASE_IN)
 
 

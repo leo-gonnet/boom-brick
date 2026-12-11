@@ -91,7 +91,8 @@ const DEFAULT_TARGET_SCORE := 3
 ## Must contain DEFAULT_TARGET_SCORE.
 const TARGET_SCORE_OPTIONS: Array[int] = [1, 3, 5, 7]
 const COUNTDOWN_TIME := 3.0
-const END_DELAY := 1.0
+const END_DELAY := 2.0
+const END_CHEER_AFTER_BANNER := 0.5
 const BANNER_TIME := 1.6
 const SCOREBOARD_TIME := 3.0
 const FAST_ROUNDS_PACE := 0.3

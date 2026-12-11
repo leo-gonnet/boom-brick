@@ -28,6 +28,7 @@ var _target_score := Tuning.DEFAULT_TARGET_SCORE
 var _scores: Dictionary[int, int] = {}
 
 var _clock := RoundClock.new(DevFlags.has("sim-clock") and Net.solo)
+var _freeze: EndFreeze
 var _pace := 1.0
 
 var _ready_peers: Dictionary[int, bool] = {}
@@ -36,7 +37,6 @@ var _hold := false
 var _holder := 0
 var _match_over := false
 var _break_ends_ms := 0
-var _end_timer := 0.0
 ## Host: a death asked for a round end check; it runs once all deaths of the frame are applied.
 var _round_check_pending := false
 var _started_with_several := false
@@ -62,6 +62,7 @@ func _init() -> void:
 	hazard_system = HazardSystem.new(self, _state)
 	presence_system = PresenceSystem.new(self, _state, _clock)
 	power_up_system = PowerUpSystem.new(self, _state)
+	_freeze = EndFreeze.new(_state)
 
 
 func _ready() -> void:
@@ -139,6 +140,8 @@ func _exit_tree() -> void:
 
 
 func _tick(delta: float) -> void:
+	if _freeze.active:
+		return
 	if not _state.flames.is_empty():
 		for cell: Vector2i in _state.flames.keys():
 			_state.flames[cell] -= delta
@@ -613,10 +616,6 @@ func _host_tick(delta: float) -> void:
 		if _showdown_wait == 0.0:
 			_host_check_round_end()
 
-	if _state.phase == Phase.ENDING:
-		_end_timer -= delta
-		if _end_timer <= 0.0:
-			_host_finish_round()
 
 
 func _host_check_round_end() -> void:
@@ -626,8 +625,8 @@ func _host_check_round_end() -> void:
 	ids.assign(_state.players.keys())
 	var humans := Seats.active_humans(Net.players, ids)
 	if Scoring.round_over(_state.alive_ids(), _state.round_player_count):
-		_end_timer = Tuning.END_DELAY * _pace
 		_rpc_round_ending.rpc(_state.round_number)
+		_after(Tuning.END_DELAY * _pace, _host_finish_round)
 		return
 	var showdown := Scoring.showdown(_state.alive_ids(), humans, _state.round_player_count)
 	if showdown and not _clock.showdown:
@@ -645,6 +644,10 @@ func _host_check_round_end() -> void:
 func _rpc_round_ending(round_number: int) -> void:
 	if round_number == _state.round_number and _state.phase == Phase.PLAYING:
 		_state.phase = Phase.ENDING
+		var survivors: Array[Player] = []
+		for peer_id: int in _state.alive_ids():
+			survivors.append(_state.players[peer_id])
+		_freeze.start(survivors, (Tuning.END_DELAY + Tuning.END_CHEER_AFTER_BANNER) * _pace)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -898,6 +901,7 @@ func _clear_round() -> void:
 	_state.clear_round()
 	bot_driver.clear()
 	pilot_controller.clear()
+	_freeze.clear()
 	_clock.end_showdown()
 	_showdown_wait = -1.0
 
@@ -914,7 +918,8 @@ func _run_if_same_round(round_number: int, callback: Callable) -> void:
 ## Host: the peer behind a gameplay request, or 0 when it may not play in this round.
 func _playing_sender(round_number: int) -> int:
 	var sender := multiplayer.get_remote_sender_id()
-	if Net.is_host() and round_number == _state.round_number and _state.players.has(sender) \
+	if Net.is_host() and round_number == _state.round_number and _state.phase == Phase.PLAYING \
+			and _state.players.has(sender) \
 			and not Net.is_away(sender):
 		return sender
 	return 0

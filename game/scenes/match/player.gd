@@ -10,6 +10,9 @@ const INTERPOLATION_DELAY_MS := 100.0
 const SNAP_DISTANCE := 1.5 * ArenaGrid.CELL_SIZE
 const MAX_SNAPSHOTS := 30
 const DEATH_PUFF_TIME := 0.8
+const CHEER_HEIGHT := 14.0
+const CHEER_HOPS := 3
+const CHEER_HOP_TIME := 0.36
 const SKATE_PATH := "res://assets/sprites/skateboard_ride.png"
 const SKATE_OFFSET := Vector2(0.0, 29.0)
 const SKATE_ROLL_FPS := 12.0
@@ -73,6 +76,8 @@ var _blowgun: Sprite2D
 var _hammer: Sprite2D
 var _you_marker: YouMarker
 var _crown: Crown
+var _cheer_time := 0.0
+var _cheer_length := 0.0
 
 @onready var _body: Sprite2D = $Body
 @onready var _dead: Sprite2D = $Dead
@@ -254,6 +259,11 @@ func push_snapshot(snapshot_position: Vector2, snapshot_facing: int, sender_time
 	latest_position = snapshot_position
 
 
+func cheer(seconds: float) -> void:
+	_cheer_time = 0.0
+	_cheer_length = maxi(1, roundi(seconds / CHEER_HOP_TIME)) * CHEER_HOP_TIME
+
+
 func die() -> void:
 	if not alive:
 		return
@@ -285,6 +295,12 @@ func _process(delta: float) -> void:
 	var moved := _walk_hold > 0.0
 	_walk_hold -= delta
 	_body.frame = facing
+	if _cheer_time < _cheer_length:
+		_cheer_time += delta
+		_body.frame = Facing.DOWN
+		_body.position.y = -CHEER_HEIGHT * absf(sin(_cheer_time / CHEER_HOP_TIME * PI))
+		_body.scale = Vector2.ONE
+		return
 	if _stars.visible:
 		_stars_time += delta
 		_stars.frame = int(_stars_time * STARS_FPS) % STARS_FRAMES
