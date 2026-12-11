@@ -347,15 +347,15 @@ func _rpc_bot_states(round_number: int, ids: PackedInt32Array, positions: Packed
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_bomb(round_number: int, cell: Vector2i) -> void:
-	var sender := multiplayer.get_remote_sender_id()
-	if Net.is_host() and round_number == _state.round_number and _sender_is_player(sender):
+	var sender := _playing_sender(round_number)
+	if sender != 0:
 		bomb_system.host_try_place(sender, cell)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_push(round_number: int, cell: Vector2i, direction: Vector2i) -> void:
-	var sender := multiplayer.get_remote_sender_id()
-	if Net.is_host() and round_number == _state.round_number and _sender_is_player(sender):
+	var sender := _playing_sender(round_number)
+	if sender != 0:
 		bomb_system.host_try_push(sender, cell, direction)
 
 
@@ -452,8 +452,8 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_item(round_number: int, cell: Vector2i, direction: Vector2i) -> void:
-	var sender := multiplayer.get_remote_sender_id()
-	if Net.is_host() and round_number == _state.round_number and _sender_is_player(sender):
+	var sender := _playing_sender(round_number)
+	if sender != 0:
 		item_system.host_try_use(sender, cell, direction)
 
 
@@ -912,5 +912,10 @@ func _run_if_same_round(round_number: int, callback: Callable) -> void:
 		callback.call()
 
 
-func _sender_is_player(sender: int) -> bool:
-	return _state.players.has(sender) and not Net.is_away(sender)
+## Host: the peer behind a gameplay request, or 0 when it may not play in this round.
+func _playing_sender(round_number: int) -> int:
+	var sender := multiplayer.get_remote_sender_id()
+	if Net.is_host() and round_number == _state.round_number and _state.players.has(sender) \
+			and not Net.is_away(sender):
+		return sender
+	return 0
