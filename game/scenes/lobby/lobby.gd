@@ -10,6 +10,9 @@ const MAP_FONT_SIZE := 24
 const MAP_SIDE_MARGIN := 14.0
 const MAP_TRIM := 4.0
 const MAP_OFF_FONT := Color(0.75, 0.8, 0.74, 0.7)
+const MAP_FONT_STATES: Array[StringName] = [
+	&"font_color", &"font_hover_color", &"font_focus_color", &"font_pressed_color", &"font_hover_pressed_color",
+]
 const FLIP_HALF_TIME := 0.14
 const FLIP_SHADE := Color(0.7, 0.7, 0.7)
 
@@ -161,10 +164,11 @@ func _refresh_match_settings() -> void:
 		if button.theme_type_variation != variation or not button.has_theme_stylebox_override("normal"):
 			button.theme_type_variation = variation
 			_compact_styles(button)
-		if on:
-			button.remove_theme_color_override("font_color")
-		else:
-			button.add_theme_color_override("font_color", MAP_OFF_FONT)
+		for state: StringName in MAP_FONT_STATES:
+			if on:
+				button.remove_theme_color_override(state)
+			else:
+				button.add_theme_color_override(state, MAP_OFF_FONT)
 		button.tooltip_text = "%s: %s" % [MapGen.NAMES[kind], "on" if on else "off"]
 		_set_editable(button, editable)
 
