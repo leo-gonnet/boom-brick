@@ -11,7 +11,6 @@ const VIEW_RECT := Rect2(Vector2(0.0, ArenaGrid.CELL_SIZE / 2.0),
 const SIDE_GUTTER := 172.0
 const TOP_GUTTER := 96.0
 const MARGIN := 8.0
-const HURRY_MUSIC_SPEED := 1.12
 const STING_DUCK_TIME := 1.6
 const PICKUP_PITCH: Dictionary[PowerUp.Kind, float] = {
 	PowerUp.Kind.BOMB: 1.0,
@@ -26,6 +25,7 @@ var pilot_controller: PilotController
 var bomb_system: BombSystem
 var item_system: ItemSystem
 var keeper_system: KeeperSystem
+var hazard_system: HazardSystem
 
 var _state := MatchState.new()
 var _map_kind := MapGen.Kind.JUNGLE
@@ -46,12 +46,9 @@ var _end_timer := 0.0
 ## Host: a death asked for a round end check; it runs once all deaths of the frame are applied.
 var _round_check_pending := false
 var _started_with_several := false
-var _hurried := false
 var _showdown_wait := -1.0
-var _last_tick := 0
 var _profiling := DevFlags.has("profile")
 var _frame_us := PackedInt64Array()
-var _cannons := CannonView.new()
 
 @onready var _view: Control = %View
 @onready var _world: Node2D = %World
@@ -68,6 +65,7 @@ func _init() -> void:
 	bomb_system = BombSystem.new(self, _state)
 	item_system = ItemSystem.new(self, _state)
 	keeper_system = KeeperSystem.new(self, _state)
+	hazard_system = HazardSystem.new(self, _state)
 
 
 func _ready() -> void:
@@ -95,12 +93,8 @@ func _ready() -> void:
 	_state.dart_layer = %Darts
 	_state.pineapple_layer = %Pineapples
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
-	_closing.setup(_arena, _state.closing_order)
-	_cannons.name = "Cannons"
-	_cannons.setup(_arena, _state.bombs)
-	_world.add_child(_cannons)
-	_world.move_child(_cannons, _arena.get_index() + 1)
-	keeper_system.add_view(_world, _cannons)
+	var cannons := hazard_system.add_views(_closing, _world, _arena)
+	keeper_system.add_view(_world, cannons)
 	if DevFlags.has("fast-rounds"):
 		_pace = Tuning.FAST_ROUNDS_PACE
 	print("[Match] ready with %d players" % Net.players.size())
@@ -160,9 +154,7 @@ func _tick(delta: float) -> void:
 	if _state.is_live():
 		_clock.step(delta)
 		_sync_round_clock()
-		_advance_sudden_death()
-		if _state.has_cannons:
-			_advance_cannons()
+		hazard_system.advance()
 		keeper_system.advance(delta)
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
@@ -249,15 +241,10 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_state.has_water = _arena.has_water()
 	_state.has_ice = grid.has_ice()
 	_state.has_cannons = _map_kind == MapGen.Kind.PIRATE
-	_cannons.reset(_state.has_cannons)
 	_state.has_keeper = _map_kind == MapGen.Kind.ZOO
 	keeper_system.reset_round()
 	_state.is_solid = Movement.solid_check(grid, _state.bombs)
-	_state.sudden_death_at = maxf(round_seconds, 0.0)
-	# Changed in place: the closing walls hold the same array.
-	_state.closing_order.assign(SuddenDeath.closing_order(final_area, closing[2], closing[3] == 1))
-	_closing.reset(_state.sudden_death_at)
-	_hud.set_timer(_state.sudden_death_at)
+	hazard_system.reset_round(round_seconds, SuddenDeath.closing_order(final_area, closing[2], closing[3] == 1))
 	Audio.set_music_speed(1.0)
 	Audio.play_music(MapGen.NAMES[_map_kind].to_lower())
 	print("[Match] round %d grid hash=%s map=%s final area=%s" % [_state.round_number,
@@ -309,8 +296,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_show_count(3)
 	_after(countdown / 3.0, _show_count.bind(2))
 	_after(countdown * 2.0 / 3.0, _show_count.bind(1))
-	if _state.has_cannons:
-		_cannons.peek(countdown)
+	hazard_system.peek(countdown)
 	keeper_system.peek(countdown)
 	if Net.is_host():
 		_after(countdown, _host_go)
@@ -461,8 +447,7 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 	item_system.stop()
 	for bomb: Bomb in _state.bombs.values():
 		bomb.set_process(false)
-	_closing.stop(_state.closed)
-	_cannons.stop()
+	hazard_system.stop()
 	keeper_system.stop()
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
@@ -603,36 +588,6 @@ func _sync_round_clock() -> void:
 	_state.round_time = _clock.now(float(Time.get_ticks_msec()), host_offset)
 
 
-func _advance_sudden_death() -> void:
-	_hud.set_timer(_state.sudden_death_at - _state.round_time)
-	_tick_timer(_state.sudden_death_at - _state.round_time)
-	if not _hurried and _state.round_time >= _state.sudden_death_at:
-		_hurried = true
-		if _state.phase == Phase.PLAYING:
-			_hud.show_hurry_up()
-			Audio.play("hurry_up", 0.0)
-			Audio.set_music_speed(HURRY_MUSIC_SPEED)
-		print("[Match] hurry up at %.0f s" % _state.round_time)
-	while _state.closed < _state.closing_order.size() \
-			and _state.round_time >= SuddenDeath.land_time(_state.closed, _state.sudden_death_at):
-		_close_cell(_state.closing_order[_state.closed])
-		_state.closed += 1
-		if _state.closed == _state.closing_order.size():
-			print("[Match] arena closed")
-	_closing.advance(_state.round_time)
-
-
-func _advance_cannons() -> void:
-	var fired := Cannons.fired_by(_state.round_time)
-	while _state.cannon_shots < fired:
-		if Net.is_host() and _state.phase == Phase.PLAYING:
-			bomb_system.host_fire_cannon(Cannons.cell(_state.cannon_shots))
-		_state.cannon_shots += 1
-	# Once the round is decided (ENDING) nothing fires: no boom or recoil without a flame.
-	if _state.phase == Phase.PLAYING:
-		_cannons.advance(_state.round_time)
-
-
 @rpc("authority", "call_local", "reliable")
 func _rpc_keeper_visit(round_number: int, visit: int, mood: int, post: Vector2i, cells: PackedInt32Array) -> void:
 	if round_number == _state.round_number:
@@ -649,41 +604,6 @@ func _rpc_keeper_moved(round_number: int, visit: int, post: Vector2i) -> void:
 func _rpc_keeper_fed(round_number: int, drops: PackedInt32Array) -> void:
 	if round_number == _state.round_number:
 		keeper_system.apply_fed(drops)
-
-
-func _close_cell(cell: Vector2i) -> void:
-	var victims: Array[int] = []
-	if Net.is_host():
-		for peer_id: int in _state.players:
-			var player := _state.players[peer_id]
-			if player.alive and SuddenDeath.hit(player.latest_position, cell) == SuddenDeath.Hit.KILL:
-				victims.append(peer_id)
-	_arena.close_cell(cell)
-	_state.tree_timers.erase(cell)
-	Audio.play("block_land", 0.08, _state.pan_at(ArenaGrid.cell_to_world(cell)))
-	pilot_controller.push_out(cell, victims)
-	if Net.is_host():
-		_host_clear_closed_cell(cell, victims)
-
-
-func _host_clear_closed_cell(cell: Vector2i, victims: Array[int]) -> void:
-	var mine_ids := PackedInt32Array()
-	if _state.mines.has(cell):
-		mine_ids.append(_state.mines[cell].id)
-		_state.mines.erase(cell)
-	var lost: Array[Vector2i] = []
-	if _state.power_ups.has(cell):
-		lost.append(cell)
-	if not mine_ids.is_empty() or not lost.is_empty():
-		_rpc_explosion.rpc(PackedInt32Array(), mine_ids, PackedInt32Array(), PackedInt32Array(),
-				MatchState.pack_cells(lost), PackedInt32Array())
-	var bomb: Bomb = _state.bombs.get(cell)
-	if bomb != null:
-		bomb.stop_slide()
-		bomb.drifting = false
-		bomb_system.host_explode([cell] as Array[Vector2i])
-	for victim: int in victims:
-		_rpc_player_died.rpc(victim, 0, MatchRecord.Cause.WALL, PackedInt32Array())
 
 
 func _host_tick(delta: float) -> void:
@@ -787,13 +707,7 @@ func _rpc_showdown(round_number: int, on: bool, round_time: float, host_ms: int)
 	if not Net.is_host() and host != null and host.clock_offset() != INF:
 		switch_ms = minf(now, host_ms + host.clock_offset())
 	if on:
-		if round_time < _state.sudden_death_at:
-			_state.sudden_death_at = maxf(round_time, 0.0)
-			_closing.reset(_state.sudden_death_at)
-		_hurried = true
-		_hud.show_big_text("SHOWDOWN!", 110, 0.6, true)
-		Audio.play("hurry_up", 0.0)
-		Audio.set_music_speed(HURRY_MUSIC_SPEED)
+		hazard_system.start_showdown(round_time)
 	_clock.set_showdown(on, round_time, switch_ms, host_ms, now)
 	_sync_round_clock()
 	print("[Match] showdown %s at %.0f s" % ["on" if on else "off", round_time])
@@ -924,13 +838,6 @@ func _show_scoreboard() -> void:
 	if hold_break > 0.0 and _state.round_number == 1 and not _hold:
 		_on_hold_pressed()
 		_after(hold_break, _on_hold_pressed)
-
-
-func _tick_timer(seconds_left: float) -> void:
-	var whole := ceili(seconds_left)
-	if _state.phase == Phase.PLAYING and whole > 0 and whole <= Tuning.TIMER_ALERT and whole != _last_tick:
-		Audio.play("timer_tick", 0.0, 0.0, 1.08 if whole <= 3 else 1.0)
-	_last_tick = whole
 
 
 func _layout() -> void:
@@ -1192,8 +1099,7 @@ func _clear_round() -> void:
 	pilot_controller.clear()
 	_clock.end_showdown()
 	_showdown_wait = -1.0
-	_hurried = false
-	_last_tick = 0
+	hazard_system.clear()
 
 
 func _after(seconds: float, callback: Callable) -> void:
