@@ -89,7 +89,7 @@ func _ready() -> void:
 	_state.dart_layer = %Darts
 	_state.pineapple_layer = %Pineapples
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
-	var cannons := hazard_system.add_views(_closing, _world, _arena)
+	var cannons := hazard_system.add_view(_world, _arena, _closing)
 	keeper_system.add_view(_world, cannons)
 	if DevFlags.has("fast-rounds"):
 		_pace = Tuning.FAST_ROUNDS_PACE
@@ -150,7 +150,7 @@ func _tick(delta: float) -> void:
 	if _state.is_live():
 		_clock.step(delta)
 		_sync_round_clock()
-		hazard_system.advance()
+		hazard_system.advance(delta)
 		keeper_system.advance(delta)
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
@@ -496,7 +496,7 @@ func _rpc_mine_buried(mine_id: int, cell: Vector2i) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vector2i, start_time: float) -> void:
 	item_system.apply_dart_shot(dart_id, owner_id, from, direction, start_time)
-	keeper_system.dart_shot(owner_id, start_time)
+	keeper_system.apply_dart_shot(owner_id, start_time)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -900,7 +900,6 @@ func _clear_round() -> void:
 	pilot_controller.clear()
 	_clock.end_showdown()
 	_showdown_wait = -1.0
-	hazard_system.clear()
 
 
 func _after(seconds: float, callback: Callable) -> void:

@@ -15,11 +15,12 @@ func _init(match_node: Match, state: MatchState) -> void:
 	_state = state
 
 
-func add_view(world: Node2D, above: Node) -> void:
+func add_view(world: Node2D, above: Node) -> Node:
 	_view.name = "Zoo"
 	_view.setup(_state.arena, _state.bombs)
 	world.add_child(_view)
 	world.move_child(_view, above.get_index() + 1)
+	return _view
 
 
 func reset_round() -> void:
@@ -82,7 +83,7 @@ func apply_fed(drops: PackedInt32Array) -> void:
 			Audio.play("banana_land", 0.06, _state.pan_at(ArenaGrid.cell_to_world(cell)))
 
 
-func dart_shot(owner_id: int, start_time: float) -> void:
+func apply_dart_shot(owner_id: int, start_time: float) -> void:
 	if owner_id == Keeper.OWNER_ID and _state.keeper_shot_at < 0.0:
 		_state.keeper_shot_at = start_time
 		_view.fired(start_time)

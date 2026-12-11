@@ -18,7 +18,7 @@ func _init(match_node: Match, state: MatchState) -> void:
 
 
 ## Returns the cannon view: the next layer goes above it.
-func add_views(closing: ClosingWalls, world: Node2D, above: Node) -> Node:
+func add_view(world: Node2D, above: Node, closing: ClosingWalls) -> Node:
 	_closing = closing
 	_closing.setup(_state.arena, _state.closing_order)
 	_cannons.name = "Cannons"
@@ -28,12 +28,9 @@ func add_views(closing: ClosingWalls, world: Node2D, above: Node) -> Node:
 	return _cannons
 
 
-func clear() -> void:
+func reset_round(round_seconds: float, closing_order: Array[Vector2i]) -> void:
 	_hurried = false
 	_last_tick = 0
-
-
-func reset_round(round_seconds: float, closing_order: Array[Vector2i]) -> void:
 	_cannons.reset(_state.has_cannons)
 	_state.sudden_death_at = maxf(round_seconds, 0.0)
 	# Changed in place: the closing walls hold the same array.
@@ -52,7 +49,7 @@ func stop() -> void:
 	_cannons.stop()
 
 
-func advance() -> void:
+func advance(_delta: float) -> void:
 	_advance_sudden_death()
 	if _state.has_cannons:
 		_advance_cannons()
