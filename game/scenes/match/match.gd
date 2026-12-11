@@ -26,6 +26,7 @@ var bomb_system: BombSystem
 var item_system: ItemSystem
 var keeper_system: KeeperSystem
 var hazard_system: HazardSystem
+var presence_system: PresenceSystem
 
 var _state := MatchState.new()
 var _map_kind := MapGen.Kind.JUNGLE
@@ -41,7 +42,6 @@ var _hold := false
 var _holder := 0
 var _match_over := false
 var _break_ends_ms := 0
-var _frozen_since := 0
 var _end_timer := 0.0
 ## Host: a death asked for a round end check; it runs once all deaths of the frame are applied.
 var _round_check_pending := false
@@ -66,6 +66,7 @@ func _init() -> void:
 	item_system = ItemSystem.new(self, _state)
 	keeper_system = KeeperSystem.new(self, _state)
 	hazard_system = HazardSystem.new(self, _state)
+	presence_system = PresenceSystem.new(self, _state, _clock)
 
 
 func _ready() -> void:
@@ -78,10 +79,10 @@ func _ready() -> void:
 	Net.player_left.connect(_on_player_left)
 	Net.player_away_changed.connect(_on_player_away_changed)
 	Net.player_rekeyed.connect(_on_player_rekeyed)
-	Net.host_away_changed.connect(_on_host_away_changed)
-	Net.app_paused.connect(_on_app_paused)
-	Net.app_resumed.connect(_on_app_resumed)
-	_hud.leave_dialog_toggled.connect(_on_leave_dialog_toggled)
+	Net.host_away_changed.connect(presence_system.on_host_away_changed)
+	Net.app_paused.connect(presence_system.on_app_paused)
+	Net.app_resumed.connect(presence_system.on_app_resumed)
+	_hud.leave_dialog_toggled.connect(presence_system.on_leave_dialog_toggled)
 	_hud.hold_pressed.connect(_on_hold_pressed)
 	_state.arena = _arena
 	_state.hud = _hud
@@ -870,6 +871,10 @@ func _on_player_left(peer_id: int) -> void:
 	if not Net.is_host():
 		return
 	_ready_peers.erase(peer_id)
+	_host_recheck()
+
+
+func _host_recheck() -> void:
 	if _state.phase == Phase.WAITING:
 		_host_check_ready()
 	else:
@@ -888,79 +893,14 @@ func _remove_round_player(peer_id: int) -> void:
 
 
 func _on_player_away_changed(peer_id: int, away: bool) -> void:
-	_hud.set_away(peer_id, away)
-	var player: Player = _state.players.get(peer_id)
-	if player != null:
-		player.set_bot_level(Net.get_look_level(peer_id))
-	if not Net.is_host():
-		if player != null and peer_id != Net.my_id():
-			player.reset_snapshots()
-		return
-	var playing := _state.phase == Phase.COUNTDOWN or _state.is_live()
-	if away and player != null and player.alive and playing:
-		_start_autopilot(peer_id)
-	elif not away:
-		_stop_autopilot(peer_id)
-		if multiplayer.get_peers().has(peer_id):
-			var at := player.position if player != null else Vector2.ZERO
-			var facing := int(player.facing) if player != null else 0
-			_rpc_handover.rpc_id(peer_id, _state.round_number if player != null else 0, at, facing)
-	if _state.phase == Phase.WAITING:
-		_host_check_ready()
-	else:
-		_host_check_round_end()
-
-
-func _start_autopilot(peer_id: int) -> void:
-	if bot_driver.has_brain(peer_id):
-		return
-	var player := _state.players[peer_id]
-	player.set_driven_here(true)
-	var pilot := PilotController.Pilot.new()
-	pilot.ignored = _bombs_under(player.position)
-	pilot.busy = _state.stats_of(peer_id).sleep_left
-	_state.pilots[peer_id] = pilot
-	var brain := BotBrain.new(Tuning.AUTOPILOT_LEVEL as BotBrain.Level)
-	brain.set_seed(_state.rng.randi())
-	bot_driver.add_brain(peer_id, brain)
-	print("[Match] autopilot on for %d" % peer_id)
-
-
-func _stop_autopilot(peer_id: int) -> void:
-	if not bot_driver.has_brain(peer_id):
-		return
-	bot_driver.remove_brain(peer_id)
-	_state.pilots.erase(peer_id)
-	var player: Player = _state.players.get(peer_id)
-	if player != null:
-		player.set_driven_here(false)
-	print("[Match] autopilot off for %d" % peer_id)
-
-
-func _bombs_under(at: Vector2) -> Array[Vector2i]:
-	var cells: Array[Vector2i] = []
-	for cell: Vector2i in Movement.overlapping_cells(at):
-		if _state.bombs.has(cell):
-			cells.append(cell)
-	return cells
+	presence_system.on_away_changed(peer_id, away)
+	if Net.is_host():
+		_host_recheck()
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_handover(round_number: int, at: Vector2, facing: int) -> void:
-	_state.awaiting_handover = false
-	var me := _state.local_player()
-	if round_number != _state.round_number or me == null or not me.alive or not at.is_finite():
-		return
-	var place := at.clamp(Vector2.ZERO, Arena.PIXEL_SIZE)
-	me.set_local_state(place, clampi(facing, 0, Player.Facing.size() - 1) as Player.Facing)
-	me.reset_physics_interpolation()
-	var pilot: PilotController.Pilot = _state.pilots.get(Net.my_id())
-	if pilot != null:
-		pilot.ignored = _bombs_under(place)
-		# A slide or move from before the pause would carry the player off on its own.
-		pilot.slide = Vector2i.ZERO
-		pilot.intent.stop()
-	print("[Match] back in control")
+	presence_system.apply_handover(round_number, at, facing)
 
 
 func _on_player_rekeyed(old_id: int, new_id: int) -> void:
@@ -1028,65 +968,6 @@ func _rpc_hold(round_number: int, holding: bool, by_id: int) -> void:
 	print("[Match] round break %s by %d" % ["held" if holding else "released", by_id])
 	if Net.is_host() and not holding:
 		_host_next_round()
-
-
-func _on_leave_dialog_toggled(open: bool) -> void:
-	if not Net.solo:
-		return
-	if open:
-		_freeze()
-	else:
-		_unfreeze()
-
-
-func _on_app_paused() -> void:
-	if Net.solo:
-		_hud.open_leave_dialog()
-
-
-func _on_app_resumed(paused_ms: int) -> void:
-	if Net.solo:
-		return
-	if Net.is_host():
-		_clock.skip_pause(paused_ms)
-		return
-	var me := _state.local_player()
-	var playing := _state.phase == Phase.COUNTDOWN or _state.is_live()
-	_state.awaiting_handover = me != null and me.alive and playing
-
-
-func _on_host_away_changed(away: bool, paused_ms: int) -> void:
-	if away:
-		_freeze()
-		_hud.show_host_away(Net.AWAY_TIMEOUT_MS / 1000.0)
-	else:
-		_unfreeze(paused_ms)
-		_hud.hide_notice()
-
-
-func _freeze() -> void:
-	if _frozen_since != 0:
-		return
-	_frozen_since = Time.get_ticks_msec()
-	get_tree().paused = true
-	print("[Match] paused")
-
-
-## The round clock skips the freeze as timed here. host_paused_ms: the host's own count of its pause
-## (-1: none). Its clock can stop while the phone sleeps, so it only moves the host's clock, and its
-## positions are timed afresh (see _sync_round_clock).
-func _unfreeze(host_paused_ms: int = -1) -> void:
-	if _frozen_since == 0:
-		return
-	var frozen := Time.get_ticks_msec() - _frozen_since
-	_frozen_since = 0
-	get_tree().paused = false
-	_clock.skip_pause(frozen, frozen if host_paused_ms < 0 else host_paused_ms)
-	if host_paused_ms >= 0:
-		for peer_id: int in _state.players:
-			if peer_id == Net.HOST_ID or Net.is_bot(peer_id) or Net.is_away(peer_id):
-				_state.players[peer_id].reset_snapshots()
-	print("[Match] resumed after %d ms" % frozen)
 
 
 func _clear_round() -> void:
