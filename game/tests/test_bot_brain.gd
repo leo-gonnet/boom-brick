@@ -980,6 +980,27 @@ func test_hammers_adjacent_enemy() -> void:
 	check(hits >= 6, "hit the enemy in front (%d of 10 seeds)" % hits)
 
 
+func test_waits_before_using_a_fresh_item() -> void:
+	for level: BotBrain.Level in [BotBrain.Level.NORMAL, BotBrain.Level.EASY]:
+		var delay := BotProfile.for_level(level).item_delay
+		var early := 0
+		var hits := 0
+		for seed_value: int in 5:
+			var sim := _sim(_open_arena(), Vector2i(1, 1))
+			sim.brain = BotBrain.new(level)
+			sim.brain.set_seed(seed_value)
+			sim.brain.mistakes = false
+			sim.give(PowerUp.Kind.HAMMER)
+			sim.add_enemy(Vector2i(2, 1))
+			sim.run(delay - 0.05)
+			early += sim.uses
+			sim.run(1.0)
+			hits += sim.hammer_kills
+		check_eq(early, 0, "no use before the delay (level %d)" % level)
+		if level == BotBrain.Level.NORMAL:
+			check(hits >= 3, "hit the enemy soon after the delay (%d of 5 seeds)" % hits)
+
+
 func test_no_hammer_in_danger() -> void:
 	var grid := _open_arena()
 	grid.set_cell(Vector2i(4, 1), ArenaGrid.Cell.BRICK)

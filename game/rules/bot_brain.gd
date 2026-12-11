@@ -170,6 +170,7 @@ var _last_position := Vector2.INF
 var _correcting := Vector2i.ZERO
 var _item_wait := 0.0
 var _item_held := 0.0
+var _held_kind := PowerUp.Kind.NONE
 var _dodge_wait := 0.0
 var _goal_follows_enemy := false
 var _holding := false
@@ -248,7 +249,8 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_age += delta
 	_think_left -= delta
 	_age_timers(delta)
-	_item_held = _item_held + delta if snapshot.item != PowerUp.Kind.NONE else 0.0
+	_item_held = _item_held + delta if snapshot.item == _held_kind and _held_kind != PowerUp.Kind.NONE else 0.0
+	_held_kind = snapshot.item
 	_perceive(delta)
 	_read_mines()
 	_items.begin_update()
@@ -801,6 +803,9 @@ func _think(intent: Intent) -> void:
 	_roll_think()
 	if _snap.can_push and _try_push(intent):
 		return
+	if _snap.item != PowerUp.Kind.NONE and not _items.item_ready():
+		_think_left = _profile.item_delay - _item_held
+		return
 	if not _snap.confused and _items.use_item_now(intent):
 		return
 	if _can_bomb() and _enemy_in_line(_cell):
@@ -972,7 +977,7 @@ func _on_goal_reached(intent: Intent) -> void:
 	elif kind == Goal.HUNT and _can_bomb() and _enemy_in_line(_cell):
 		if not _try_drop(intent, true) and not _try_drop(intent):
 			_bad_spots[_cell] = BAD_SPOT_TIME
-	elif kind == Goal.ITEM and not _items.use_item_at_spot(intent):
+	elif kind == Goal.ITEM and not _items.use_item_at_spot(intent) and _items.item_ready():
 		_bad_spots[_cell] = BAD_SPOT_TIME
 
 

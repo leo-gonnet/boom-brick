@@ -49,6 +49,8 @@ var item_use_chance := 0.8
 var dart_range := 6
 var dart_miss_chance := 0.0
 var item_patience := 10.0
+## Seconds a freshly picked item is held before its first use, so players see who got it.
+var item_delay := 0.4
 var dodge_items := true
 var hammer_hunt := false
 var quick_items := false
@@ -95,6 +97,7 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.dart_range = 4
 			profile.dart_miss_chance = 0.3
 			profile.item_patience = 12.0
+			profile.item_delay = 0.9
 			profile.dodge_items = false
 			profile.mine_reach = 3
 			profile.careful_mines = false
@@ -133,6 +136,7 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.item_use_chance = 1.0
 			profile.dart_range = 9
 			profile.item_patience = 8.0
+			profile.item_delay = 0.1
 			profile.hammer_hunt = true
 			profile.quick_items = true
 			profile.mine_reach = 12

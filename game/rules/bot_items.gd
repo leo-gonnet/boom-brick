@@ -64,8 +64,12 @@ func think_item(intent: BotBrain.Intent, reachable: Array[Vector2i], reach: BotB
 	brain._wander(reachable, reach)
 
 
+func item_ready() -> bool:
+	return brain._item_held >= brain._profile.item_delay
+
+
 func _use(intent: BotBrain.Intent, direction: Vector2i, sure := false) -> bool:
-	if brain._item_wait > 0.0 or (not sure and brain._rng.randf() >= brain._profile.item_use_chance):
+	if brain._item_wait > 0.0 or not item_ready() or (not sure and brain._rng.randf() >= brain._profile.item_use_chance):
 		return false
 	intent.use_item = true
 	intent.face = direction
