@@ -21,6 +21,7 @@ var music_volume := DEFAULT_MUSIC_VOLUME
 var sfx_volume := DEFAULT_SFX_VOLUME
 var touch_controls := DisplayServer.is_touchscreen_available()
 var vibration := DEFAULT_VIBRATION
+var intro_seen := false
 var file_path := FILE_PATH
 var session_path := SESSION_PATH
 var rejoin_address := ""
@@ -69,6 +70,13 @@ func set_touch_controls(enabled: bool) -> void:
 
 func set_vibration(enabled: bool) -> void:
 	vibration = enabled
+	_save()
+
+
+func mark_intro_seen() -> void:
+	if intro_seen:
+		return
+	intro_seen = true
 	_save()
 
 
@@ -132,6 +140,11 @@ func _save_session() -> void:
 func load_file() -> void:
 	var config := ConfigFile.new()
 	if config.load(file_path) != OK:
+		# Players from before the intro always have a session file, often no settings file.
+		# A new player gets a settings file at once, so quitting mid-intro shows it again next time.
+		intro_seen = FileAccess.file_exists(session_path)
+		if not intro_seen:
+			_save()
 		return
 	var stored: String = str(config.get_value("player", "name", DEFAULT_NAME))
 	if is_valid_name(stored):
@@ -141,6 +154,7 @@ func load_file() -> void:
 	# is_same, not bool() or `== true`: a damaged value (a string) must not stop the load halfway.
 	touch_controls = is_same(config.get_value("controls", "touch", touch_controls), true)
 	vibration = is_same(config.get_value("controls", "vibration", DEFAULT_VIBRATION), true)
+	intro_seen = is_same(config.get_value("intro", "seen", true), true)
 
 
 func _save() -> void:
@@ -150,6 +164,7 @@ func _save() -> void:
 	config.set_value("audio", "sfx", sfx_volume)
 	config.set_value("controls", "touch", touch_controls)
 	config.set_value("controls", "vibration", vibration)
+	config.set_value("intro", "seen", intro_seen)
 	var error := config.save(file_path)
 	if error != OK:
 		push_warning("Settings: could not save %s (error %d)." % [file_path, error])

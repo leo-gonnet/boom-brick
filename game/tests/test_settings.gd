@@ -37,6 +37,45 @@ func test_missing_file_keeps_defaults() -> void:
 			"touch controls follow the device")
 	check_eq(settings.music_volume, SettingsScript.DEFAULT_MUSIC_VOLUME, "music default")
 	settings.free()
+	DirAccess.remove_absolute(TEST_FILE)
+
+
+func test_intro_shows_once_for_a_new_player() -> void:
+	_remove_files()
+	var first: Node = _make_settings()
+	first.load_file()
+	check(not first.intro_seen, "a new player sees the intro")
+	var quit_early: Node = _make_settings()
+	quit_early.load_file()
+	check(not quit_early.intro_seen, "quitting mid-intro shows it again")
+	first.mark_intro_seen()
+	var later: Node = _make_settings()
+	later.load_file()
+	check(later.intro_seen, "seen once, never again")
+	first.free()
+	quit_early.free()
+	later.free()
+	_remove_files()
+
+
+func test_players_from_before_the_intro_skip_it() -> void:
+	_remove_files()
+	var config := ConfigFile.new()
+	config.set_value("player", "name", "Kiki")
+	config.save(TEST_FILE)
+	var with_settings: Node = _make_settings()
+	with_settings.load_file()
+	check(with_settings.intro_seen, "an old settings file means seen")
+	_remove_files()
+	var old_session: Node = _make_settings()
+	old_session.load_session()
+	var session_only: Node = _make_settings()
+	session_only.load_file()
+	check(session_only.intro_seen, "an old session file means seen")
+	with_settings.free()
+	old_session.free()
+	session_only.free()
+	_remove_files()
 
 
 func test_token_is_made_once_and_kept() -> void:
@@ -71,6 +110,11 @@ func test_rejoin_is_saved_and_cleared() -> void:
 	check(not loaded.has_rejoin(), "cleared")
 	saved.free()
 	loaded.free()
+	DirAccess.remove_absolute(TEST_SESSION)
+
+
+func _remove_files() -> void:
+	DirAccess.remove_absolute(TEST_FILE)
 	DirAccess.remove_absolute(TEST_SESSION)
 
 

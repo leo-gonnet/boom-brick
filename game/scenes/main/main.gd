@@ -8,6 +8,7 @@ const LOBBY := "res://scenes/lobby/lobby.tscn"
 const RESULTS := "res://scenes/results/results.tscn"
 const MATCH := "res://scenes/match/match.tscn"
 const REJOIN := "res://scenes/rejoin/rejoin.tscn"
+const INTRO := "res://scenes/intro/intro.tscn"
 const BACKGROUND_PATH := "res://assets/sprites/menu_background.png"
 const HOVER_TYPES: Array[StringName] = [&"Button", &"SecondaryButton"]
 const STARTUP_FADE_TIME := 0.3
@@ -164,6 +165,9 @@ func _apply_dev_flags() -> void:
 	if DevFlags.has("auto-discover"):
 		show_screen(JOIN)
 		return
+	if shows_intro():
+		show_screen(INTRO)
+		return
 	show_screen(MENU)
 	if DevFlags.has("auto-host"):
 		var error := Net.host_game(Settings.player_name, DevFlags.has("solo"))
@@ -175,6 +179,12 @@ func _apply_dev_flags() -> void:
 			show_message("Invalid address.")
 	elif Settings.has_rejoin():
 		Net.rejoin_saved()
+
+
+static func shows_intro() -> bool:
+	if DevFlags.has("intro") or DevFlags.has("intro-card"):
+		return true
+	return not Settings.intro_seen and not DevFlags.has("auto-host") and not DevFlags.has("auto-join")
 
 
 func _save_screenshot(path: String) -> void:

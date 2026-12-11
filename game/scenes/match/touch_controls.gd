@@ -30,6 +30,10 @@ const USES_RADIUS := 22.0
 
 var active := true:
 	set = set_active
+## Draws presses from show_press only and never touches input (the intro).
+var demo := false
+var draws_pad := true
+var draws_bomb := true
 
 var _pad_index := -1
 var _direction := Vector2i.ZERO
@@ -90,7 +94,16 @@ func set_item(icon: Texture2D, uses: int) -> void:
 	queue_redraw()
 
 
+func show_press(direction: Vector2i, bomb: bool) -> void:
+	_direction = direction
+	_bomb_index = 0 if bomb else -1
+	queue_redraw()
+
+
 func release_all() -> void:
+	if demo:
+		show_press(Vector2i.ZERO, false)
+		return
 	_set_direction(Vector2i.ZERO)
 	if _bomb_index != -1:
 		Input.action_release(BOMB_ACTION)
@@ -104,7 +117,7 @@ func get_direction() -> Vector2i:
 
 
 func handle_event(event: InputEvent) -> bool:
-	if not is_visible_in_tree() or not (event is InputEventScreenTouch or event is InputEventScreenDrag):
+	if demo or not is_visible_in_tree() or not (event is InputEventScreenTouch or event is InputEventScreenDrag):
 		return false
 	var local := make_input_local(event)
 	if local is InputEventScreenTouch:
@@ -195,7 +208,10 @@ static func _held_arms(direction: Vector2i) -> Array[Vector2i]:
 
 
 func _draw() -> void:
-	_draw_dpad(dpad_center())
+	if draws_pad:
+		_draw_dpad(dpad_center())
+	if not draws_bomb:
+		return
 	var bomb_pressed := _bomb_index != -1
 	var centre := bomb_center()
 	draw_circle(centre, BOMB_RADIUS, PRESSED_FILL if bomb_pressed else BOMB_FILL)
