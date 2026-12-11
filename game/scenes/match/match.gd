@@ -180,6 +180,20 @@ func _rpc_client_ready() -> void:
 		var left_ms := maxi(_break_ends_ms - Time.get_ticks_msec(), 0)
 		_rpc_round_break.rpc_id(sender, _state.round_number, _scores.duplicate(), _target_score, _hold, _holder,
 				left_ms / 1000.0 * Engine.time_scale)
+	elif _state.phase != Phase.WAITING and _state.phase != Phase.ROUND_OVER and not _state.players.has(sender):
+		_rpc_join_next_round.rpc_id(sender, _scores.duplicate(), _target_score)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_join_next_round(scores: Dictionary, target_score: int) -> void:
+	if _state.phase != Phase.WAITING:
+		return
+	_target_score = target_score
+	_scores.assign(scores)
+	_hud.set_players(Net.get_player_ids(), Net.my_id(), _target_score)
+	_hud.set_scores(_scores)
+	_hud.show_big_text("You play from\nthe next round", 64)
+	print("[Match] joined mid-round, waiting for the next round")
 
 
 @rpc("authority", "call_remote", "reliable")

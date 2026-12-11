@@ -827,6 +827,9 @@ func _on_peer_connected(peer_id: int) -> void:
 	elif admit_now:
 		_replace_seated_bots()
 	_broadcast_players()
+	# Admitted into a match that ended before the connection was done: its phone already shows the match.
+	if bool(join["late"]) and not match_running and not last_results.is_empty():
+		_rpc_end_match.rpc_id(peer_id, last_results)
 	player_joined.emit(peer_id)
 	players_changed.emit()
 
