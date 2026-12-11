@@ -15,6 +15,7 @@ const BADGE_SIZE := 44.0
 const MAX_PANEL_WIDTH := 240.0
 const DEAD_ALPHA := 0.4
 const GOLD := Color(1.0, 0.82, 0.25)
+const HOLD_FILL := Color(1.0, 0.82, 0.25, 0.45)
 const ALERT := Color(1.0, 0.32, 0.25)
 const TIMER_FONT_SIZE := 28
 const TIMER_PULSE := 0.25
@@ -73,7 +74,9 @@ var _notice := Label.new()
 var _host_away_left := 0.0
 var _hold_button := Button.new()
 var _hold_label := Label.new()
+var _hold_mask := Panel.new()
 var _hold_fill := ColorRect.new()
+var _hold_text := Label.new()
 var _hold_total := 0.0
 var _hold_elapsed := 0.0
 var _holding := false
@@ -529,7 +532,7 @@ func set_away(peer_id: int, away: bool) -> void:
 
 func set_hold(holding: bool, holder_name: String) -> void:
 	_holding = holding
-	_hold_button.text = "Next round  ›" if holding else "Hold"
+	_hold_text.text = "Next round  ›" if holding else "Hold"
 	_hold_label.text = "%s holds the next round." % holder_name if not holder_name.is_empty() \
 			else "The next round is on hold."
 	_hold_label.visible = holding
@@ -579,9 +582,26 @@ func _make_hold_controls() -> void:
 	_hold_button.pressed.connect(hold_pressed.emit)
 	_hold_button.resized.connect(_place_hold_fill)
 	_scoreboard_box.add_child(_hold_button)
-	_hold_fill.color = Color(1.0, 0.82, 0.25, 0.35)
+	var face := _hold_button.get_theme_stylebox(&"normal") as StyleBoxFlat
+	var mask := face.duplicate() as StyleBoxFlat
+	mask.border_color = Color.TRANSPARENT
+	_hold_mask.add_theme_stylebox_override(&"panel", mask)
+	_hold_mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	_hold_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hold_mask.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hold_button.add_child(_hold_mask)
+	_hold_fill.color = HOLD_FILL
 	_hold_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hold_button.add_child(_hold_fill)
+	_hold_mask.add_child(_hold_fill)
+	# A button draws its own text under its children, so this label carries the text above the fill.
+	_hold_text.theme_type_variation = &"SecondaryButton"
+	_hold_text.add_theme_stylebox_override(&"normal", StyleBoxEmpty.new())
+	_hold_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hold_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hold_text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hold_text.offset_top = face.content_margin_top
+	_hold_text.offset_bottom = -face.content_margin_bottom
+	_hold_button.add_child(_hold_text)
 	_hold_label.theme_type_variation = &"HintLabel"
 	_hold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hold_label.hide()
