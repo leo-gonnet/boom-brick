@@ -137,19 +137,21 @@ func test_dart_names_the_block_it_stops_at() -> void:
 	check_eq(hit.stop_cell, Items.NO_CELL, "a player hit is not a block")
 
 
-func test_knock_cell_one_cell_from_the_victim() -> void:
+func test_knock_cell_knock_cells_from_the_victim() -> void:
 	var shooter := Vector2i(2, 5)
 	var right := Vector2i.RIGHT
-	check_eq(Items.knock_cell(Vector2i(7, 5), Vector2i(7, 5), shooter, right, {}), Vector2i(6, 5), "dart in the victim's cell")
-	check_eq(Items.knock_cell(Vector2i(7, 5), Vector2i(6, 5), shooter, right, {}), Vector2i(6, 5),
-			"dart stopped a cell short: still one from the victim")
-	check_eq(Items.knock_cell(Vector2i(7, 6), Vector2i(6, 5), shooter, right, {}), Vector2i(6, 5),
-			"victim off the lane: on the lane, one back")
-	check_eq(Items.knock_cell(Vector2i(2, 8), Vector2i(2, 8), Vector2i(2, 2), Vector2i.DOWN, {}), Vector2i(2, 7),
-			"down a column")
+	var victim := Vector2i(7, 5)
+	var knocked := victim - right * Tuning.DART_KNOCK_CELLS
+	check_eq(Items.knock_cell(victim, victim, shooter, right, {}), knocked, "dart in the victim's cell")
+	check_eq(Items.knock_cell(victim, Vector2i(6, 5), shooter, right, {}), knocked,
+			"dart stopped a cell short: still counted from the victim")
+	check_eq(Items.knock_cell(Vector2i(7, 6), Vector2i(6, 5), shooter, right, {}), knocked,
+			"victim off the lane: on the lane, knocked back")
+	check_eq(Items.knock_cell(Vector2i(2, 8), Vector2i(2, 8), Vector2i(2, 2), Vector2i.DOWN, {}),
+			Vector2i(2, 8) - Vector2i.DOWN * Tuning.DART_KNOCK_CELLS, "down a column")
 	check_eq(Items.knock_cell(Vector2i(3, 5), Vector2i(3, 5), shooter, right, {}), shooter, "next to: on the shooter")
-	check_eq(Items.knock_cell(Vector2i(7, 5), Vector2i(7, 5), shooter, right, {Vector2i(6, 5): true}), Vector2i(5, 5),
-			"power-up there: the next free cell of the way")
+	check_eq(Items.knock_cell(victim, victim, shooter, right, {knocked: true}), victim - right,
+			"power-up there: the nearest free cell of the way")
 	check_eq(Items.knock_cell(Vector2i(3, 5), Vector2i(3, 5), shooter, right, {shooter: true}), shooter,
 			"the whole way taken: replaces the power-up one back")
 
