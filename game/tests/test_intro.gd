@@ -1,11 +1,12 @@
 extends "res://tests/test_case.gd"
 
 const SCENE := preload("res://scenes/intro/intro.tscn")
-const TEST_FILE := "user://test_intro_settings.cfg"
 const STEP := 1.0 / 60.0
 const SETTLE_TIME := 0.5
 ## What each card must show, so a tuning change that breaks the story fails here.
 const DEATHS: Array[Array] = [[], [], [], [], ["blue"]]
+
+var _test_file := "user://test_intro_settings_%d.cfg" % OS.get_process_id()
 
 
 func test_a_new_player_sees_the_intro_once() -> void:
@@ -78,7 +79,7 @@ func test_every_card_tells_its_story() -> void:
 
 func _start(touch: bool) -> Dictionary:
 	var saved := {"path": Settings.file_path, "seen": Settings.intro_seen, "touch": Settings.touch_controls}
-	Settings.file_path = TEST_FILE
+	Settings.file_path = _test_file
 	Settings.intro_seen = false
 	Settings.touch_controls = touch
 	var intro: Control = SCENE.instantiate()
@@ -94,7 +95,7 @@ func _stop(run: Dictionary) -> void:
 	Settings.file_path = saved["path"]
 	Settings.intro_seen = saved["seen"]
 	Settings.touch_controls = saved["touch"]
-	DirAccess.remove_absolute(TEST_FILE)
+	DirAccess.remove_absolute(_test_file)
 
 
 ## Tests run without frames, so time moves by hand; tweens made during a step start on the next.

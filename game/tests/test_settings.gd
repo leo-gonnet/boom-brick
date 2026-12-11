@@ -1,8 +1,9 @@
 extends "res://tests/test_case.gd"
 
 const SettingsScript := preload("res://autoload/settings.gd")
-const TEST_FILE := "user://test_settings.cfg"
-const TEST_SESSION := "user://test_session.cfg"
+
+var _test_file := "user://test_settings_%d.cfg" % OS.get_process_id()
+var _test_session := "user://test_session_%d.cfg" % OS.get_process_id()
 
 
 func test_saves_and_loads_every_setting() -> void:
@@ -25,11 +26,11 @@ func test_saves_and_loads_every_setting() -> void:
 	check_eq(loaded.vibration, true, "vibration back on")
 	saved.free()
 	loaded.free()
-	DirAccess.remove_absolute(TEST_FILE)
+	DirAccess.remove_absolute(_test_file)
 
 
 func test_missing_file_keeps_defaults() -> void:
-	DirAccess.remove_absolute(TEST_FILE)
+	DirAccess.remove_absolute(_test_file)
 	var settings: Node = _make_settings()
 	settings.load_file()
 	check_eq(settings.vibration, SettingsScript.DEFAULT_VIBRATION, "vibration default")
@@ -37,7 +38,7 @@ func test_missing_file_keeps_defaults() -> void:
 			"touch controls follow the device")
 	check_eq(settings.music_volume, SettingsScript.DEFAULT_MUSIC_VOLUME, "music default")
 	settings.free()
-	DirAccess.remove_absolute(TEST_FILE)
+	DirAccess.remove_absolute(_test_file)
 
 
 func test_intro_shows_once_for_a_new_player() -> void:
@@ -62,7 +63,7 @@ func test_players_from_before_the_intro_skip_it() -> void:
 	_remove_files()
 	var config := ConfigFile.new()
 	config.set_value("player", "name", "Kiki")
-	config.save(TEST_FILE)
+	config.save(_test_file)
 	var with_settings: Node = _make_settings()
 	with_settings.load_file()
 	check(with_settings.intro_seen, "an old settings file means seen")
@@ -79,7 +80,7 @@ func test_players_from_before_the_intro_skip_it() -> void:
 
 
 func test_token_is_made_once_and_kept() -> void:
-	DirAccess.remove_absolute(TEST_SESSION)
+	DirAccess.remove_absolute(_test_session)
 	var first: Node = _make_settings()
 	first.load_session()
 	var token: String = first.player_token()
@@ -89,11 +90,11 @@ func test_token_is_made_once_and_kept() -> void:
 	check_eq(second.player_token(), token, "the same token after a restart")
 	first.free()
 	second.free()
-	DirAccess.remove_absolute(TEST_SESSION)
+	DirAccess.remove_absolute(_test_session)
 
 
 func test_rejoin_is_saved_and_cleared() -> void:
-	DirAccess.remove_absolute(TEST_SESSION)
+	DirAccess.remove_absolute(_test_session)
 	var saved: Node = _make_settings()
 	saved.load_session()
 	check(not saved.has_rejoin(), "nothing to rejoin at first")
@@ -110,16 +111,16 @@ func test_rejoin_is_saved_and_cleared() -> void:
 	check(not loaded.has_rejoin(), "cleared")
 	saved.free()
 	loaded.free()
-	DirAccess.remove_absolute(TEST_SESSION)
+	DirAccess.remove_absolute(_test_session)
 
 
 func _remove_files() -> void:
-	DirAccess.remove_absolute(TEST_FILE)
-	DirAccess.remove_absolute(TEST_SESSION)
+	DirAccess.remove_absolute(_test_file)
+	DirAccess.remove_absolute(_test_session)
 
 
 func _make_settings() -> Node:
 	var settings: Node = SettingsScript.new()
-	settings.file_path = TEST_FILE
-	settings.session_path = TEST_SESSION
+	settings.file_path = _test_file
+	settings.session_path = _test_session
 	return settings
