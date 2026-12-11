@@ -157,8 +157,10 @@ func _fly_dart(dart: Dart, distance: float) -> void:
 			return
 		if hit.victim != 0:
 			var victim_cell := ArenaGrid.world_to_cell(_state.players[hit.victim].latest_position)
-			_match.power_up_system.host_knock_loose(hit.victim, Items.knock_cell(victim_cell,
-					ArenaGrid.world_to_cell(dart.position), dart.start_cell, dart.direction, _state.power_ups))
+			var knocked := Items.knock_cell(_state.arena.grid, victim_cell, ArenaGrid.world_to_cell(dart.position),
+					dart.start_cell, dart.direction, _state.bombs, _state.power_ups)
+			if knocked != Items.NO_CELL:
+				_match.power_up_system.host_knock_loose(hit.victim, knocked)
 		elif hit.blocked and _state.arena.grid.get_cell(hit.stop_cell) == ArenaGrid.Cell.TREE:
 			_host_shake_tree(hit.stop_cell)
 	else:

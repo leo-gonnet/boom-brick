@@ -115,10 +115,10 @@ static func dart_end(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bombs
 
 
 ## Where a dart knocks a power-up: counted from the victim, back along the dart's lane towards the shooter.
-## That way is open floor: the dart flew it. Another power-up there: the next free cell of the way.
-## None free: the first cell anyway, replacing the power-up there.
-static func knock_cell(victim_cell: Vector2i, dart_cell: Vector2i, start_cell: Vector2i, direction: Vector2i,
-		power_ups: Dictionary) -> Vector2i:
+## Only open floor without a bomb (darts also fly over sea). Another power-up there: the next free cell of the way.
+## None free: the nearest open cell, replacing the power-up there. No open cell: NO_CELL.
+static func knock_cell(grid: ArenaGrid, victim_cell: Vector2i, dart_cell: Vector2i, start_cell: Vector2i,
+		direction: Vector2i, bombs: Dictionary, power_ups: Dictionary) -> Vector2i:
 	var lane := Vector2i(victim_cell.x, dart_cell.y) if direction.x != 0 else Vector2i(dart_cell.x, victim_cell.y)
 	var gap := absi(lane.x - start_cell.x) + absi(lane.y - start_cell.y)
 	var preferred := mini(gap, Tuning.DART_KNOCK_CELLS)
@@ -126,11 +126,15 @@ static func knock_cell(victim_cell: Vector2i, dart_cell: Vector2i, start_cell: V
 	for step: int in range(1, gap + 1):
 		if step != preferred:
 			steps.append(step)
+	var open: Array[Vector2i] = []
 	for step: int in steps:
 		var cell := lane - direction * step
-		if step > 0 and not power_ups.has(cell):
+		if step > 0 and not grid.is_solid(cell) and not bombs.has(cell):
+			open.append(cell)
+	for cell: Vector2i in open:
+		if not power_ups.has(cell):
 			return cell
-	return lane - direction * preferred
+	return open[0] if not open.is_empty() else NO_CELL
 
 
 static func can_bury(grid: ArenaGrid, cell: Vector2i, bombs: Dictionary, mines: Dictionary,

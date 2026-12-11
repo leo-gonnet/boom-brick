@@ -138,22 +138,39 @@ func test_dart_names_the_block_it_stops_at() -> void:
 
 
 func test_knock_cell_knock_cells_from_the_victim() -> void:
+	var grid := _open_grid()
 	var shooter := Vector2i(2, 5)
 	var right := Vector2i.RIGHT
 	var victim := Vector2i(7, 5)
 	var knocked := victim - right * Tuning.DART_KNOCK_CELLS
-	check_eq(Items.knock_cell(victim, victim, shooter, right, {}), knocked, "dart in the victim's cell")
-	check_eq(Items.knock_cell(victim, Vector2i(6, 5), shooter, right, {}), knocked,
+	check_eq(Items.knock_cell(grid, victim, victim, shooter, right, {}, {}), knocked, "dart in the victim's cell")
+	check_eq(Items.knock_cell(grid, victim, Vector2i(6, 5), shooter, right, {}, {}), knocked,
 			"dart stopped a cell short: still counted from the victim")
-	check_eq(Items.knock_cell(Vector2i(7, 6), Vector2i(6, 5), shooter, right, {}), knocked,
+	check_eq(Items.knock_cell(grid, Vector2i(7, 6), Vector2i(6, 5), shooter, right, {}, {}), knocked,
 			"victim off the lane: on the lane, knocked back")
-	check_eq(Items.knock_cell(Vector2i(2, 8), Vector2i(2, 8), Vector2i(2, 2), Vector2i.DOWN, {}),
+	check_eq(Items.knock_cell(grid, Vector2i(2, 8), Vector2i(2, 8), Vector2i(2, 2), Vector2i.DOWN, {}, {}),
 			Vector2i(2, 8) - Vector2i.DOWN * Tuning.DART_KNOCK_CELLS, "down a column")
-	check_eq(Items.knock_cell(Vector2i(3, 5), Vector2i(3, 5), shooter, right, {}), shooter, "next to: on the shooter")
-	check_eq(Items.knock_cell(victim, victim, shooter, right, {knocked: true}), victim - right,
+	check_eq(Items.knock_cell(grid, Vector2i(3, 5), Vector2i(3, 5), shooter, right, {}, {}), shooter,
+			"next to: on the shooter")
+	check_eq(Items.knock_cell(grid, victim, victim, shooter, right, {}, {knocked: true}), victim - right,
 			"power-up there: the nearest free cell of the way")
-	check_eq(Items.knock_cell(Vector2i(3, 5), Vector2i(3, 5), shooter, right, {shooter: true}), shooter,
+	check_eq(Items.knock_cell(grid, Vector2i(3, 5), Vector2i(3, 5), shooter, right, {}, {shooter: true}), shooter,
 			"the whole way taken: replaces the power-up one back")
+
+
+func test_knock_cell_skips_sea_and_bombs() -> void:
+	var grid := _open_grid()
+	var shooter := Vector2i(2, 5)
+	var right := Vector2i.RIGHT
+	var victim := Vector2i(7, 5)
+	var knocked := victim - right * Tuning.DART_KNOCK_CELLS
+	grid.set_cell(knocked, ArenaGrid.Cell.SEA)
+	check_eq(Items.knock_cell(grid, victim, victim, shooter, right, {}, {}), victim - right,
+			"sea there: the nearest open cell")
+	check_eq(Items.knock_cell(grid, victim, victim, shooter, right, {victim - right: true}, {}),
+			victim - right * (Tuning.DART_KNOCK_CELLS + 1), "bomb there too: further back")
+	check_eq(Items.knock_cell(grid, Vector2i(3, 5), Vector2i(3, 5), shooter, right, {shooter: true}, {}),
+			Items.NO_CELL, "shooter on a bomb right next to: nowhere")
 
 
 func test_dart_end_matches_the_flight() -> void:
