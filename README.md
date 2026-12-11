@@ -8,7 +8,7 @@ A party game for friends in the same room. Everyone joins from their own phone o
 
 [![Download](https://img.shields.io/github/v/release/leo-gonnet/boom-brick?label=download&style=for-the-badge&color=f59e0b)](https://github.com/leo-gonnet/boom-brick/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/leo-gonnet/boom-brick/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/leo-gonnet/boom-brick/actions/workflows/ci.yml)
-![Android | Linux](https://img.shields.io/badge/Android%20%7C%20Linux-Godot%204-478cbf?style=for-the-badge)
+![Android | Linux | Windows](https://img.shields.io/badge/Android%20%7C%20Linux%20%7C%20Windows-Godot%204-478cbf?style=for-the-badge)
 
 ![A cannon shot sweeps the pirate deck and takes out the green monkey](docs/screenshot.jpg)
 
@@ -27,9 +27,11 @@ A party game for friends in the same room. Everyone joins from their own phone o
 - **All home-made.** Every sprite, sound and song comes from scripts in `tools/`.
 
 ## Play
-1. Grab the APK or Linux file from [Releases](https://github.com/leo-gonnet/boom-brick/releases). Everyone needs the same version.
+1. Grab the APK, Linux or Windows file from [Releases](https://github.com/leo-gonnet/boom-brick/releases). Everyone needs the same version.
 2. One player taps **Multiplayer → Host**. The others tap **Join** and pick the game.
 3. Or play **Single player** against bots.
+
+On Windows, the game is not signed: at "Windows protected your PC", click **More info → Run anyway**. When the firewall asks, allow access on private networks, or nobody can find your game.
 
 Keys: arrows or WASD to move, Space to drop. Gamepads and touch work too.
 
@@ -38,7 +40,7 @@ Needs Godot (exact version in [`AGENTS.md`](AGENTS.md)). Android builds also nee
 ```sh
 godot --headless --path game --import    # once per fresh clone
 tools/test.sh                            # all tests (what CI runs)
-tools/build.sh Linux                     # or: tools/build.sh Android debug
+tools/build.sh Linux                     # or Windows, or: tools/build.sh Android debug
 ```
 Release: push a tag like `v0.3.0`. CI builds and publishes it. Versions come from git only.
 
