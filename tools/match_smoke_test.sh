@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-# Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (env PORT=N: game port N, discovery N+1; ITEM=kind;
+# Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (env ITEM=kind;
 #   ROUND=seconds before sudden death, default the 20 s fast round; MAX_ROUNDS=N ends the match after round N,
 #   the leader wins or it is a draw; exit code 0 = all PASS)
+# Ports: a free block N (PORT=N only from tools/test.sh): game port N, discovery N+1.
 # With 0 clients it is single player and runs as fast as the CPU allows (--fixed-fps, --sim-clock).
 set -u
 
-PORT="${PORT:-24680}"
 ITEM="${ITEM:-blowgun}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAME="$ROOT/game"
 LOGS="$(mktemp -d)"
+PORT="${PORT:-$("$ROOT/tools/free_port.sh")}"
+# Own user folder: settings and session files are not shared with other runs or the real game.
+export XDG_DATA_HOME="$LOGS/user_data"
 CLIENTS="${1:-2}"
 TARGET="${2:-2}"
 TIME_SCALE="${TIME_SCALE:-3}"

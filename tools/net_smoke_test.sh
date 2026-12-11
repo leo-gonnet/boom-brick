@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Usage: tools/net_smoke_test.sh   (env PORT=N: the groups use ports N, N+10, N+20, N+30, N+60 (discovery +1); exit code 0 = all PASS)
+# Usage: tools/net_smoke_test.sh   (exit code 0 = all PASS)
+# Ports: a free block N (PORT=N only from tools/test.sh); the groups use N, N+10, N+20, N+30, N+60 (discovery +1).
 # Five independent groups run at the same time, each with its own host and port.
 set -u
-
-BASE_PORT="${PORT:-24680}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAME="$ROOT/game"
 LOGS="$(mktemp -d)"
+BASE_PORT="${PORT:-$("$ROOT/tools/free_port.sh")}"
+# Own user folder: settings and session files are not shared with other runs or the real game.
+export XDG_DATA_HOME="$LOGS/user_data"
 
 run_godot() {  # [SCALE=time scale LIMIT=seconds] run_godot <log name> <user args...>
 	local log="$LOGS/$1.log"

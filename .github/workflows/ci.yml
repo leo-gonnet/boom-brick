@@ -15,6 +15,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # To comment on the commit or the pull request when the tests are over their time budget.
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
       - name: Install Godot 4.7.2
@@ -25,4 +29,22 @@ jobs:
           ln -s "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" "$HOME/bin/godot"
           echo "$HOME/bin" >> "$GITHUB_PATH"
       - name: Tests
+        id: tests
         run: tools/test.sh
+      # A warning in the logs goes unseen: say it where people look. On a pull request one comment is kept up to date.
+      - name: Report the test time budget
+        if: always() && (steps.tests.outputs.budget_message != '' || github.event_name == 'pull_request')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ steps.tests.outputs.budget_message }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ -z "$PR" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -f body="**Test time budget:** $MESSAGE ([CI run]($RUN_URL))"
+          elif [[ -n "$MESSAGE" ]]; then
+            gh pr comment "$PR" --edit-last --create-if-none --body "**Test time budget:** $MESSAGE ([CI run]($RUN_URL))"
+          else
+            gh pr comment "$PR" --edit-last --body "**Test time budget:** back under budget. ([CI run]($RUN_URL))" || true
+          fi
