@@ -139,7 +139,7 @@ class Reach:
 var _keeper_coming := Keeper.NO_POST
 var _keeper_seen := Keeper.NO_POST
 var _keeper_notice := 0.0
-var _keeper_threats: Array[BombInfo] = []
+var _keeper_darts: Dictionary[Vector2i, float] = {}
 var reaction_min := BotProfile.REACTION_MIN
 var reaction_max := BotProfile.REACTION_MAX
 var level := Level.NORMAL
@@ -199,6 +199,7 @@ var _kept_dry := PackedByteArray()
 var _kept_flames: Dictionary[Vector2i, float] = {}
 var _kept_closing: Dictionary[Vector2i, float] = {}
 var _kept_mines: Dictionary[Vector2i, int] = {}
+var _kept_darts: Dictionary[Vector2i, float] = {}
 var _cell := Vector2i.ZERO
 var _speed_px := 1.0
 var _margin := BotProfile.SAFETY_MARGIN
@@ -385,14 +386,13 @@ func _perceive_keeper(delta: float) -> void:
 		_keeper_notice -= delta
 	if _keeper_coming == Keeper.NO_POST or _keeper_notice <= 0.0:
 		_keeper_seen = _keeper_coming
-	_keeper_threats.clear()
+	_keeper_darts.clear()
 	if _keeper_seen == Keeper.NO_POST:
 		return
-	# Each open cell of his row is a one-cell blast when his dart gets there.
 	for cell: Vector2i in Keeper.lane(_snap.grid, _keeper_seen, _solid_bombs):
 		var arrival := _snap.keeper_time_left + absi(cell.x - _keeper_seen.x) / Tuning.KEEPER_DART_SPEED
 		if arrival >= 0.0:
-			_keeper_threats.append(BotDanger.pineapple_info(cell, 0, arrival))
+			_keeper_darts[cell] = arrival
 
 
 func _roll_misread(bomb: BombInfo) -> void:
@@ -425,11 +425,10 @@ func _as_seen(bomb: BombInfo) -> BombInfo:
 
 func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 		extra: BombInfo = null) -> Dictionary[Vector2i, BombInfo]:
-	if _snap.pineapples.is_empty() and _keeper_threats.is_empty() and extra == null:
+	if _snap.pineapples.is_empty() and extra == null:
 		return bombs
 	var result := bombs.duplicate()
 	var flying: Array[BombInfo] = _snap.pineapples.duplicate()
-	flying.append_array(_keeper_threats)
 	if extra != null:
 		flying.append(extra)
 	for pineapple: BombInfo in flying:
@@ -462,7 +461,7 @@ func _refresh_danger() -> void:
 		return
 	_shift = 0.0
 	_built_age = _age
-	_kept_danger = danger_map(_snap.grid, bombs, _snap.flames, _mine_ranges, _snap.closing)
+	_kept_danger = danger_map(_snap.grid, bombs, _snap.flames, _mine_ranges, _snap.closing, _keeper_darts)
 	_danger = _kept_danger
 	_keep_inputs(bombs)
 
@@ -485,6 +484,7 @@ func _keep_inputs(bombs: Dictionary[Vector2i, BombInfo]) -> void:
 	_kept_flames = _snap.flames.duplicate()
 	_kept_closing = _snap.closing.duplicate()
 	_kept_mines = _mine_ranges.duplicate()
+	_kept_darts = _keeper_darts.duplicate()
 	# A closing cell comes into view at some time: rebuild by then. (A bomb or flame that
 	# ends is gone from the snapshot, which the comparison notices.)
 	_valid_for = INF
@@ -496,6 +496,7 @@ func _keep_inputs(bombs: Dictionary[Vector2i, BombInfo]) -> void:
 func _kept_matches(bombs: Dictionary[Vector2i, BombInfo]) -> bool:
 	if bombs.size() != _kept_cells.size() or _snap.flames.size() != _kept_flames.size() \
 			or _snap.closing.size() != _kept_closing.size() or _mine_ranges != _kept_mines \
+			or _keeper_darts.size() != _kept_darts.size() \
 			or _snap.grid != _kept_grid or _snap.grid.revision != _kept_revision:
 		return false
 	var index := 0
@@ -515,14 +516,18 @@ func _kept_matches(bombs: Dictionary[Vector2i, BombInfo]) -> bool:
 	for cell: Vector2i in _kept_closing:
 		if absf(_snap.closing.get(cell, -INF) - (_kept_closing[cell] - _shift)) > KEEP_EPSILON:
 			return false
+	for cell: Vector2i in _kept_darts:
+		if absf(_keeper_darts.get(cell, -INF) - (_kept_darts[cell] - _shift)) > KEEP_EPSILON:
+			return false
 	return true
 
 
 static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BombInfo],
 		flames: Dictionary[Vector2i, float],
 		mines: Dictionary[Vector2i, int] = {},
-		closing: Dictionary[Vector2i, float] = {}) -> Dictionary[Vector2i, PackedVector2Array]:
-	return BotDanger.danger_map(grid, bombs, flames, mines, closing)
+		closing: Dictionary[Vector2i, float] = {},
+		darts: Dictionary[Vector2i, float] = {}) -> Dictionary[Vector2i, PackedVector2Array]:
+	return BotDanger.danger_map(grid, bombs, flames, mines, closing, darts)
 
 func _burn_start(cell: Vector2i) -> float:
 	var first := INF
@@ -996,7 +1001,7 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 		var with_mine: Dictionary[Vector2i, BombInfo] = _bombs.duplicate()
 		with_mine[_cell] = mine
 		_drop_danger = danger_map(_snap.grid, _with_pineapples(with_mine), _snap.flames,
-				_mine_ranges, _snap.closing)
+				_mine_ranges, _snap.closing, _keeper_darts)
 		_drop_cell = _cell
 	_danger = _drop_danger
 	_shift = 0.0

@@ -403,7 +403,7 @@ func _keeper_notice_time(level: BotBrain.Level, seed_value: int) -> float:
 	snap.position = ArenaGrid.cell_to_world(Vector2i(5, 5))
 	snap.keeper_post = Vector2i(0, 5)
 	var time := 0.0
-	while brain._keeper_threats.is_empty() and time < 5.0:
+	while brain._keeper_darts.is_empty() and time < 5.0:
 		brain.update(snap, DT)
 		time += DT
 	return time
@@ -431,13 +431,61 @@ func test_keeper_row_is_danger_past_blocks() -> void:
 	snap.position = ArenaGrid.cell_to_world(Vector2i(5, 3))
 	snap.keeper_post = Vector2i(0, 5)
 	brain.update(snap, DT)
-	var danger := BotBrain.danger_map(snap.grid, brain._with_pineapples(brain._bombs), snap.flames, {}, {})
+	var danger := BotBrain.danger_map(snap.grid, brain._bombs, snap.flames, {}, {}, brain._keeper_darts)
 	check(danger.has(Vector2i(1, 5)), "in front of him")
 	check(danger.has(Vector2i(8, 5)), "past the rock")
 	check(not danger.has(Vector2i(8, 4)), "not another row")
 	snap.keeper_post = Keeper.NO_POST
 	brain.update(snap, DT)
-	check(brain._keeper_threats.is_empty(), "forgotten once he leaves")
+	check(brain._keeper_darts.is_empty(), "forgotten once he leaves")
+
+
+func _keeper_snap() -> BotBrain.Snapshot:
+	var snap := BotBrain.Snapshot.new()
+	snap.grid = _open_arena()
+	snap.me_id = ME
+	snap.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snap.keeper_post = Vector2i(0, 5)
+	snap.keeper_time_left = 0.5
+	return snap
+
+
+func _keeper_danger(snap: BotBrain.Snapshot) -> Dictionary[Vector2i, PackedVector2Array]:
+	var brain := _brain()
+	brain._profile.keeper_reaction_min = 0.0
+	brain._profile.keeper_reaction_max = 0.0
+	brain.update(snap, DT)
+	return brain._danger
+
+
+func _burns_at(danger: Dictionary[Vector2i, PackedVector2Array], cell: Vector2i, time: float) -> bool:
+	for window: Vector2 in danger.get(cell, PackedVector2Array()):
+		if window.x <= time and time <= window.y:
+			return true
+	return false
+
+
+func test_keeper_dart_does_not_set_off_a_pineapple() -> void:
+	var snap := _keeper_snap()
+	snap.add_pineapple(Vector2i(5, 5), 2, 2.0)
+	var danger := _keeper_danger(snap)
+	check(_burns_at(danger, Vector2i(5, 3), 2.0), "pineapple blast on its own timer")
+	check(not _burns_at(danger, Vector2i(5, 3), 1.3), "not when the dart passes")
+
+
+func test_keeper_dart_still_comes_after_a_blast_crosses_its_row() -> void:
+	var snap := _keeper_snap()
+	snap.add_bomb(1, Vector2i(3, 3), 2, 0.1, 2)
+	var danger := _keeper_danger(snap)
+	check(_burns_at(danger, Vector2i(3, 5), 0.3), "the blast")
+	check(_burns_at(danger, Vector2i(3, 5), 0.5 + 3.0 / Tuning.KEEPER_DART_SPEED), "the dart later")
+
+
+func test_keeper_dart_leaves_a_mine_armed() -> void:
+	var snap := _keeper_snap()
+	snap.add_bomb(1, Vector2i(9, 5), 2, 3.0, 2)
+	snap.add_mine(Vector2i(7, 5), 2, true)
+	check(_burns_at(_keeper_danger(snap), Vector2i(7, 3), 3.1), "the bomb still sets off the mine")
 
 
 func test_bots_misread_enemy_bombs_by_level() -> void:

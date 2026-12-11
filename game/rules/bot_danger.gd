@@ -1,6 +1,6 @@
 class_name BotDanger
 extends RefCounted
-## Where and when it will burn: bombs (with chains, drift, mines) and flames become, per cell,
+## Where and when it will burn: bombs (with chains, drift, mines), flames and keeper darts become, per cell,
 ## a list of (start, end) windows in seconds from now. A bomb with `chains` false is not seen
 ## going off early in another bomb's blast.
 
@@ -25,10 +25,14 @@ static func pineapple_info(cell: Vector2i, pineapple_range: int, time_left: floa
 static func danger_map(grid: ArenaGrid, bombs: Dictionary[Vector2i, BotBrain.BombInfo],
 		flames: Dictionary[Vector2i, float],
 		mines: Dictionary[Vector2i, int] = {},
-		closing: Dictionary[Vector2i, float] = {}) -> Dictionary[Vector2i, PackedVector2Array]:
+		closing: Dictionary[Vector2i, float] = {},
+		darts: Dictionary[Vector2i, float] = {}) -> Dictionary[Vector2i, PackedVector2Array]:
 	var danger: Dictionary[Vector2i, PackedVector2Array] = {}
 	for cell: Vector2i in flames:
 		_add_window(danger, cell, 0.0, flames[cell])
+	# A keeper dart only hurts players: it sets off no bomb and no mine.
+	for cell: Vector2i in darts:
+		_add_window(danger, cell, darts[cell], darts[cell] + Tuning.FLAME_LIFETIME)
 	for cell: Vector2i in closing:
 		if closing[cell] <= CLOSING_HORIZON:
 			_add_window(danger, cell, maxf(closing[cell], 0.0), INF)

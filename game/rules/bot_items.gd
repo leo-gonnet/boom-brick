@@ -360,7 +360,7 @@ func _try_pineapple(intent: BotBrain.Intent, dump := false) -> bool:
 func _pineapple_safe(landing: Vector2i) -> bool:
 	var throw := BotDanger.pineapple_info(landing, brain._snap.flame_range, Tuning.PINEAPPLE_FLIGHT)
 	var danger := BotDanger.danger_map(brain._snap.grid, brain._with_pineapples(brain._bombs, throw), brain._snap.flames, brain._mine_ranges,
-			brain._snap.closing)
+			brain._snap.closing, brain._keeper_darts)
 	return not danger.has(brain._cell)
 
 
