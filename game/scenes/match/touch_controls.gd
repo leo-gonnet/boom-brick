@@ -155,6 +155,11 @@ func bomb_center() -> Vector2:
 	return Vector2(safe.end.x - SIDE_MARGIN - BOMB_RADIUS, safe.end.y - BOTTOM_MARGIN - BOMB_RADIUS)
 
 
+func bomb_icon_rect(pressed := false) -> Rect2:
+	var icon_size := BOMB_RADIUS * (1.15 if pressed else 1.3)
+	return Rect2(bomb_center() - Vector2.ONE * icon_size / 2.0, Vector2.ONE * icon_size)
+
+
 func _on_touch_down(index: int, point: Vector2) -> bool:
 	if not active:
 		return false
@@ -216,8 +221,7 @@ func _draw() -> void:
 	var centre := bomb_center()
 	draw_circle(centre, BOMB_RADIUS, PRESSED_FILL if bomb_pressed else BOMB_FILL)
 	draw_circle(centre, BOMB_RADIUS, RING, false, 4.0, true)
-	var icon_size := BOMB_RADIUS * (1.15 if bomb_pressed else 1.3)
-	var icon_rect := Rect2(centre - Vector2.ONE * icon_size / 2.0, Vector2.ONE * icon_size)
+	var icon_rect := bomb_icon_rect(bomb_pressed)
 	draw_texture_rect(BOMB_TEXTURE if _item_icon == null else _item_icon, icon_rect, false, Color(1, 1, 1, 0.9))
 	if _item_icon != null:
 		var badge := centre + Vector2.ONE * BOMB_RADIUS * 0.62

@@ -62,6 +62,8 @@ func apply_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame_range: 
 			Audio.play("item_pickup", 0.03, pan)
 		else:
 			Audio.play("powerup_pickup", 0.02, pan, PICKUP_PITCH.get(kind, 1.0))
+		if peer_id == Net.my_id():
+			_state.hud.fly_pickup(_state.power_ups[cell])
 		_state.power_ups[cell].take()
 		_state.power_ups.erase(cell)
 	if _state.stats.has(peer_id):

@@ -55,7 +55,7 @@ var _rows: Dictionary[int, Control] = {}
 var _row_stars: Dictionary[int, ScorePips] = {}
 var _row_crosses: Dictionary[int, CrossMark] = {}
 var _stat_labels: Array[Label] = []
-var _gear_icons: Dictionary[PowerUp.Kind, TextureRect] = {}
+var _stat_icons: Dictionary[PowerUp.Kind, TextureRect] = {}
 var _item_icon: TextureRect
 var _item_label: Label
 var _banner_tween: Tween
@@ -131,7 +131,8 @@ func _ready() -> void:
 	for kind: PowerUp.Kind in COUNTED_STATS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
-		row.add_child(_make_stat_icon(kind))
+		_stat_icons[kind] = _make_stat_icon(kind)
+		row.add_child(_stat_icons[kind])
 		var label := Label.new()
 		label.add_theme_font_size_override("font_size", 26)
 		row.add_child(label)
@@ -143,7 +144,7 @@ func _ready() -> void:
 		var picture := _make_stat_icon(kind)
 		picture.modulate = GEAR_MISSING
 		gear_row.add_child(picture)
-		_gear_icons[kind] = picture
+		_stat_icons[kind] = picture
 	_stats_list.add_child(gear_row)
 	var item_row := HBoxContainer.new()
 	item_row.add_theme_constant_override("separation", 8)
@@ -257,8 +258,8 @@ func set_local_stats(stats: PlayerStats) -> void:
 	_stat_labels[0].text = "x%d" % stats.bomb_capacity
 	_stat_labels[1].text = "x%d" % stats.flame_range
 	_stat_labels[2].text = "x%d" % (stats.speed_bonuses + 1)
-	_gear_icons[PowerUp.Kind.GLOVE].modulate = Color.WHITE if stats.glove else GEAR_MISSING
-	_gear_icons[PowerUp.Kind.SKATE].modulate = Color.WHITE if stats.skate else GEAR_MISSING
+	_stat_icons[PowerUp.Kind.GLOVE].modulate = Color.WHITE if stats.glove else GEAR_MISSING
+	_stat_icons[PowerUp.Kind.SKATE].modulate = Color.WHITE if stats.skate else GEAR_MISSING
 	var icon: Texture2D = PowerUpItem.icon(stats.item) if stats.has_item() else null
 	# An empty slot keeps its place, so the panel does not jump.
 	_item_icon.modulate.a = 1.0 if icon != null else 0.0
@@ -266,6 +267,21 @@ func set_local_stats(stats: PlayerStats) -> void:
 		_item_icon.texture = icon
 	_item_label.text = "x%d" % stats.item_uses if icon != null else ""
 	_touch_controls.set_item(icon, stats.item_uses)
+
+
+func fly_pickup(item: PowerUpItem) -> void:
+	var landing: Control = _stat_icons.get(item.kind, _item_icon)
+	var to := landing.get_global_rect()
+	if PowerUp.is_item(item.kind) and _touch_controls.visible and _touch_controls.draws_bomb:
+		landing = null
+		var button := _touch_controls.bomb_icon_rect()
+		to = Rect2(_touch_controls.get_global_transform() * button.position, button.size)
+	var on_screen := item.get_global_transform_with_canvas()
+	var from_centre := get_global_transform_with_canvas().affine_inverse() * on_screen.origin
+	var from_size := Vector2.ONE * ArenaGrid.CELL_SIZE * PowerUpItem.SIZE * on_screen.get_scale().x
+	var from := Rect2(from_centre - from_size / 2.0, from_size)
+	to.position = get_global_transform().affine_inverse() * to.position
+	PickupFlight.launch(self, PowerUpItem.icon(item.kind), from, to, landing)
 
 
 func set_timer(seconds_left: float) -> void:
