@@ -168,7 +168,7 @@ func _tick(delta: float) -> void:
 			bomb_system.host_drift_items()
 			_host_tick(delta)
 			bot_driver.send_states(delta)
-	_update_aim()
+	_aim.follow_local_player(_state)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -257,32 +257,8 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	if Net.is_host():
 		_state.record.start_round(ids)
 	for peer_id: int in ids:
-		var color_index := Net.get_color_index(peer_id)
-		var host_driven := Net.is_bot(peer_id) or Net.is_away(peer_id)
-		var driven_here := peer_id == Net.my_id() or (Net.is_host() and host_driven)
-		var player := PLAYER_SCENE.instantiate() as Player
-		_state.player_layer.add_child(player)
-		var spawn := ArenaGrid.cell_to_world(spawns[Seats.corner_of(corners, color_index)])
-		player.setup(peer_id, color_index, Net.get_look_level(peer_id), spawn, driven_here)
-		if peer_id == Net.my_id():
-			player.show_you_marker(Net.get_color(peer_id))
-		_state.players[peer_id] = player
-		_state.stats[peer_id] = PlayerStats.new()
-		player.set_crown(peer_id == leader)
-		if driven_here:
-			_state.pilots[peer_id] = PilotController.Pilot.new()
-		var brain: BotBrain = null
-		if Net.is_host() and Net.is_bot(peer_id):
-			brain = BotBrain.new(Net.get_bot_level(peer_id) as BotBrain.Level)
-		elif Net.is_host() and Net.is_away(peer_id):
-			brain = BotBrain.new(Tuning.AUTOPILOT_LEVEL as BotBrain.Level)
-			print("[Match] autopilot on for %d" % peer_id)
-		elif peer_id == Net.my_id() and DevFlags.has("bot"):
-			brain = BotBrain.new()
-		if brain != null:
-			if Net.is_host():
-				brain.set_seed(_state.rng.randi())
-			bot_driver.add_brain(peer_id, brain)
+		var corner := Seats.corner_of(corners, Net.get_color_index(peer_id))
+		_spawn_player(peer_id, ArenaGrid.cell_to_world(spawns[corner]), peer_id == leader)
 	_state.round_player_count = ids.size()
 
 	_hud.set_players(ids, Net.my_id(), _target_score)
@@ -301,6 +277,33 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	keeper_system.peek(countdown)
 	if Net.is_host():
 		_after(countdown, _host_go)
+
+
+func _spawn_player(peer_id: int, spawn: Vector2, crowned: bool) -> void:
+	var host_driven := Net.is_bot(peer_id) or Net.is_away(peer_id)
+	var driven_here := peer_id == Net.my_id() or (Net.is_host() and host_driven)
+	var player := PLAYER_SCENE.instantiate() as Player
+	_state.player_layer.add_child(player)
+	player.setup(peer_id, Net.get_color_index(peer_id), Net.get_look_level(peer_id), spawn, driven_here)
+	if peer_id == Net.my_id():
+		player.show_you_marker(Net.get_color(peer_id))
+	_state.players[peer_id] = player
+	_state.stats[peer_id] = PlayerStats.new()
+	player.set_crown(crowned)
+	if driven_here:
+		_state.pilots[peer_id] = PilotController.Pilot.new()
+	var brain: BotBrain = null
+	if Net.is_host() and Net.is_bot(peer_id):
+		brain = BotBrain.new(Net.get_bot_level(peer_id) as BotBrain.Level)
+	elif Net.is_host() and Net.is_away(peer_id):
+		brain = BotBrain.new(Tuning.AUTOPILOT_LEVEL as BotBrain.Level)
+		print("[Match] autopilot on for %d" % peer_id)
+	elif peer_id == Net.my_id() and DevFlags.has("bot"):
+		brain = BotBrain.new()
+	if brain != null:
+		if Net.is_host():
+			brain.set_seed(_state.rng.randi())
+		bot_driver.add_brain(peer_id, brain)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -783,36 +786,6 @@ func _host_end_match(winner_id: int) -> void:
 		awarded.append("%s=%d" % [award["id"], award["peer_id"]])
 	print("[Match] match over winner=%d awards=%s" % [winner_id, ",".join(awarded)])
 	Net.end_match(_scores, winner_id, summary)
-
-
-func _update_aim() -> void:
-	var me := _state.local_player()
-	var kind := _state.my_stats().item
-	if me == null or not me.alive or not _state.is_live() or not PowerUp.is_item(kind):
-		_aim.hide()
-		return
-	var grid := _arena.grid
-	var cell := ArenaGrid.world_to_cell(me.position)
-	var facing := Player.direction_of(me.facing)
-	match kind:
-		PowerUp.Kind.PINEAPPLE:
-			_aim.aim(kind, me.position, ArenaGrid.cell_to_world(Items.pineapple_landing(grid, cell, facing)))
-		PowerUp.Kind.BLOWGUN:
-			if not Items.can_shoot(grid, cell, facing, _state.bombs):
-				_aim.hide()
-				return
-			_aim.aim(kind, Items.dart_start(me.position, facing), Items.dart_end(grid, cell, facing, _state.bombs))
-		PowerUp.Kind.HAMMER:
-			var target := Items.hammer_target(cell, facing)
-			if grid.get_cell(target) == ArenaGrid.Cell.WALL:
-				_aim.hide()
-				return
-			_aim.aim(kind, me.position, Items.hammer_reach(me.position, facing))
-		PowerUp.Kind.MINE:
-			if not Items.can_bury(grid, cell, _state.bombs, _state.mines, _state.flames):
-				_aim.hide()
-				return
-			_aim.aim(kind, me.position, ArenaGrid.cell_to_world(cell))
 
 
 func _show_match_point(ids: Array[int]) -> void:

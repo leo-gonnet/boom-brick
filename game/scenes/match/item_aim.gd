@@ -45,6 +45,36 @@ func aim(kind: PowerUp.Kind, from: Vector2, to: Vector2) -> void:
 	queue_redraw()
 
 
+func follow_local_player(state: MatchState) -> void:
+	var me := state.local_player()
+	var kind := state.my_stats().item
+	if me == null or not me.alive or not state.is_live() or not PowerUp.is_item(kind):
+		hide()
+		return
+	var grid := state.arena.grid
+	var cell := ArenaGrid.world_to_cell(me.position)
+	var facing := Player.direction_of(me.facing)
+	match kind:
+		PowerUp.Kind.PINEAPPLE:
+			aim(kind, me.position, ArenaGrid.cell_to_world(Items.pineapple_landing(grid, cell, facing)))
+		PowerUp.Kind.BLOWGUN:
+			if not Items.can_shoot(grid, cell, facing, state.bombs):
+				hide()
+				return
+			aim(kind, Items.dart_start(me.position, facing), Items.dart_end(grid, cell, facing, state.bombs))
+		PowerUp.Kind.HAMMER:
+			var target := Items.hammer_target(cell, facing)
+			if grid.get_cell(target) == ArenaGrid.Cell.WALL:
+				hide()
+				return
+			aim(kind, me.position, Items.hammer_reach(me.position, facing))
+		PowerUp.Kind.MINE:
+			if not Items.can_bury(grid, cell, state.bombs, state.mines, state.flames):
+				hide()
+				return
+			aim(kind, me.position, ArenaGrid.cell_to_world(cell))
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	if _marker.visible:
