@@ -4,22 +4,29 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 port="${PORT:-24680}"
-# Time budget (AGENTS.md): over BUDGET seconds prints a warning, over LIMIT seconds fails the run.
-BUDGET=30
-LIMIT=60
+# Time budget (AGENTS.md), in CPU seconds of every test process: steadier than wall time,
+# which swings with machine load and core count. Over BUDGET warns, over LIMIT fails the run.
+BUDGET=60
+LIMIT=120
 SECONDS=0
+times_file="$(mktemp)"
 
 check_time() {  # prints the run time; returns 1 when over LIMIT
-	echo "Test time: ${SECONDS} s (budget ${BUDGET} s, limit ${LIMIT} s)"
-	if ((SECONDS > LIMIT)); then
+	# Not inside $(...): a subshell would only count its own children.
+	times >"$times_file"
+	local cpu
+	cpu="$(awk 'NR == 2 { split($1, u, /[ms]/); split($2, s, /[ms]/); printf "%d", u[1] * 60 + u[2] + s[1] * 60 + s[2] }' "$times_file")"
+	rm -f "$times_file"
+	echo "Test time: ${cpu} s CPU (budget ${BUDGET} s, limit ${LIMIT} s); ${SECONDS} s wall clock"
+	if ((cpu > LIMIT)); then
 		echo "########################################################################"
-		echo "FAIL: tests took ${SECONDS} s, over the ${LIMIT} s limit."
+		echo "FAIL: tests used ${cpu} s of CPU, over the ${LIMIT} s limit."
 		echo "Find what got slower and fix it before merging (see AGENTS.md)."
 		echo "########################################################################"
 		return 1
-	elif ((SECONDS > BUDGET)); then
+	elif ((cpu > BUDGET)); then
 		echo "########################################################################"
-		echo "WARNING: tests took ${SECONDS} s, over the ${BUDGET} s budget."
+		echo "WARNING: tests used ${cpu} s of CPU, over the ${BUDGET} s budget."
 		echo "Find what got slower and fix it, or ask a human (see AGENTS.md)."
 		echo "########################################################################"
 	fi

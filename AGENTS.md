@@ -13,7 +13,7 @@ cd game && godot --headless -s tests/bench.gd  # micro benchmarks (bots, danger 
 tools/profile_match.sh                         # bot-only matches, prints match physics frame cost
 ```
 Smoke tests and the profiler take `PORT=N`; use distinct ports when several run at once.
-`tools/test.sh` must stay under 30 s; if it gets slower, fix it or ask. It warns over 30 s and fails over 60 s.
+`tools/test.sh` must stay under 60 s of CPU time (all test processes together); if it gets slower, fix it or ask. It warns over 60 s and fails over 120 s.
 Keep every test minimal: only the game copies, rounds and waits it strictly needs.
 
 ## Layout
