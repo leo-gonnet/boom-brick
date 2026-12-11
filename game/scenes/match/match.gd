@@ -6,39 +6,28 @@ const PLAYER_SCENE := preload("res://scenes/match/player.tscn")
 
 const READY_TIMEOUT := 3.0
 const SEND_RATE := 30.0
-const STILL_DISTANCE := 0.5
 const VIEW_RECT := Rect2(Vector2(0.0, ArenaGrid.CELL_SIZE / 2.0),
 		Arena.PIXEL_SIZE - Vector2(0.0, ArenaGrid.CELL_SIZE))
 const SIDE_GUTTER := 172.0
 const TOP_GUTTER := 96.0
 const MARGIN := 8.0
-const HURRY_MUSIC_SPEED := 1.12
 const STING_DUCK_TIME := 1.6
-const PICKUP_PITCH: Dictionary[PowerUp.Kind, float] = {
-	PowerUp.Kind.BOMB: 1.0,
-	PowerUp.Kind.FLAME: 1.06,
-	PowerUp.Kind.SPEED: 0.94,
-	PowerUp.Kind.GLOVE: 0.89,
-	PowerUp.Kind.SKATE: 1.12,
-}
 
 var bot_driver: BotDriver
 var pilot_controller: PilotController
 var bomb_system: BombSystem
 var item_system: ItemSystem
+var keeper_system: KeeperSystem
+var hazard_system: HazardSystem
+var presence_system: PresenceSystem
+var power_up_system: PowerUpSystem
 
 var _state := MatchState.new()
 var _map_kind := MapGen.Kind.JUNGLE
 var _target_score := Tuning.DEFAULT_TARGET_SCORE
 var _scores: Dictionary[int, int] = {}
 
-var _go_ms := 0.0
-var _host_go_ms := 0.0
-## Tests only (--sim-clock, single player): the round clock counts physics steps, not the wall clock,
-## so a run with --fixed-fps goes as fast as the CPU allows.
-var _sim_clock := DevFlags.has("sim-clock") and Net.solo
-var _sim_time := 0.0
-
+var _clock := RoundClock.new(DevFlags.has("sim-clock") and Net.solo)
 var _pace := 1.0
 
 var _ready_peers: Dictionary[int, bool] = {}
@@ -47,25 +36,13 @@ var _hold := false
 var _holder := 0
 var _match_over := false
 var _break_ends_ms := 0
-var _frozen_since := 0
 var _end_timer := 0.0
 ## Host: a death asked for a round end check; it runs once all deaths of the frame are applied.
 var _round_check_pending := false
 var _started_with_several := false
-var _hurried := false
-var _showdown := false
-var _showdown_at := 0.0
-## Wall clock (ms) when the showdown started, aligned to the host's; `_showdown_real` counts the
-## same real seconds in physics steps for --sim-clock.
-var _showdown_ms := 0.0
-var _showdown_real := 0.0
 var _showdown_wait := -1.0
-var _base_time_scale := Engine.time_scale
-var _last_tick := 0
 var _profiling := DevFlags.has("profile")
 var _frame_us := PackedInt64Array()
-var _cannons := CannonView.new()
-var _zoo := ZooView.new()
 
 @onready var _view: Control = %View
 @onready var _world: Node2D = %World
@@ -81,6 +58,10 @@ func _init() -> void:
 	pilot_controller = PilotController.new(self, _state)
 	bomb_system = BombSystem.new(self, _state)
 	item_system = ItemSystem.new(self, _state)
+	keeper_system = KeeperSystem.new(self, _state)
+	hazard_system = HazardSystem.new(self, _state)
+	presence_system = PresenceSystem.new(self, _state, _clock)
+	power_up_system = PowerUpSystem.new(self, _state)
 
 
 func _ready() -> void:
@@ -93,10 +74,10 @@ func _ready() -> void:
 	Net.player_left.connect(_on_player_left)
 	Net.player_away_changed.connect(_on_player_away_changed)
 	Net.player_rekeyed.connect(_on_player_rekeyed)
-	Net.host_away_changed.connect(_on_host_away_changed)
-	Net.app_paused.connect(_on_app_paused)
-	Net.app_resumed.connect(_on_app_resumed)
-	_hud.leave_dialog_toggled.connect(_on_leave_dialog_toggled)
+	Net.host_away_changed.connect(presence_system.on_host_away_changed)
+	Net.app_paused.connect(presence_system.on_app_paused)
+	Net.app_resumed.connect(presence_system.on_app_resumed)
+	_hud.leave_dialog_toggled.connect(presence_system.on_leave_dialog_toggled)
 	_hud.hold_pressed.connect(_on_hold_pressed)
 	_state.arena = _arena
 	_state.hud = _hud
@@ -108,15 +89,8 @@ func _ready() -> void:
 	_state.dart_layer = %Darts
 	_state.pineapple_layer = %Pineapples
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
-	_closing.setup(_arena, _state.closing_order)
-	_cannons.name = "Cannons"
-	_cannons.setup(_arena, _state.bombs)
-	_world.add_child(_cannons)
-	_world.move_child(_cannons, _arena.get_index() + 1)
-	_zoo.name = "Zoo"
-	_zoo.setup(_arena, _state.bombs)
-	_world.add_child(_zoo)
-	_world.move_child(_zoo, _cannons.get_index() + 1)
+	var cannons := hazard_system.add_view(_world, _arena, _closing)
+	keeper_system.add_view(_world, cannons)
 	if DevFlags.has("fast-rounds"):
 		_pace = Tuning.FAST_ROUNDS_PACE
 	print("[Match] ready with %d players" % Net.players.size())
@@ -152,7 +126,7 @@ func _physics_process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	get_tree().paused = false
-	_end_showdown()
+	_clock.end_showdown()
 	Net.admit_now = false
 	if _profiling and not _frame_us.is_empty():
 		_frame_us.sort()
@@ -174,15 +148,10 @@ func _tick(delta: float) -> void:
 		item_system.tick_timers(delta)
 	pilot_controller.control_local(delta)
 	if _state.is_live():
-		_sim_time += delta
-		if _showdown:
-			_showdown_real += delta / Engine.time_scale
+		_clock.step(delta)
 		_sync_round_clock()
-		_advance_sudden_death()
-		if _state.has_cannons:
-			_advance_cannons()
-		if _state.has_keeper:
-			_advance_keeper(delta)
+		hazard_system.advance(delta)
+		keeper_system.advance(delta)
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
@@ -194,7 +163,7 @@ func _tick(delta: float) -> void:
 			bomb_system.host_drift_items()
 			_host_tick(delta)
 			bot_driver.send_states(delta)
-	_update_aim()
+	_aim.follow_local_player(_state)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -268,15 +237,10 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_state.has_water = _arena.has_water()
 	_state.has_ice = grid.has_ice()
 	_state.has_cannons = _map_kind == MapGen.Kind.PIRATE
-	_cannons.reset(_state.has_cannons)
 	_state.has_keeper = _map_kind == MapGen.Kind.ZOO
-	_zoo.reset(_state.has_keeper)
+	keeper_system.reset_round()
 	_state.is_solid = Movement.solid_check(grid, _state.bombs)
-	_state.sudden_death_at = maxf(round_seconds, 0.0)
-	# Changed in place: the closing walls hold the same array.
-	_state.closing_order.assign(SuddenDeath.closing_order(final_area, closing[2], closing[3] == 1))
-	_closing.reset(_state.sudden_death_at)
-	_hud.set_timer(_state.sudden_death_at)
+	hazard_system.reset_round(round_seconds, SuddenDeath.closing_order(final_area, closing[2], closing[3] == 1))
 	Audio.set_music_speed(1.0)
 	Audio.play_music(MapGen.NAMES[_map_kind].to_lower())
 	print("[Match] round %d grid hash=%s map=%s final area=%s" % [_state.round_number,
@@ -288,32 +252,8 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	if Net.is_host():
 		_state.record.start_round(ids)
 	for peer_id: int in ids:
-		var color_index := Net.get_color_index(peer_id)
-		var host_driven := Net.is_bot(peer_id) or Net.is_away(peer_id)
-		var driven_here := peer_id == Net.my_id() or (Net.is_host() and host_driven)
-		var player := PLAYER_SCENE.instantiate() as Player
-		_state.player_layer.add_child(player)
-		var spawn := ArenaGrid.cell_to_world(spawns[Seats.corner_of(corners, color_index)])
-		player.setup(peer_id, color_index, Net.get_look_level(peer_id), spawn, driven_here)
-		if peer_id == Net.my_id():
-			player.show_you_marker(Net.get_color(peer_id))
-		_state.players[peer_id] = player
-		_state.stats[peer_id] = PlayerStats.new()
-		player.set_crown(peer_id == leader)
-		if driven_here:
-			_state.pilots[peer_id] = PilotController.Pilot.new()
-		var brain: BotBrain = null
-		if Net.is_host() and Net.is_bot(peer_id):
-			brain = BotBrain.new(Net.get_bot_level(peer_id) as BotBrain.Level)
-		elif Net.is_host() and Net.is_away(peer_id):
-			brain = BotBrain.new(Tuning.AUTOPILOT_LEVEL as BotBrain.Level)
-			print("[Match] autopilot on for %d" % peer_id)
-		elif peer_id == Net.my_id() and DevFlags.has("bot"):
-			brain = BotBrain.new()
-		if brain != null:
-			if Net.is_host():
-				brain.set_seed(_state.rng.randi())
-			bot_driver.add_brain(peer_id, brain)
+		var corner := Seats.corner_of(corners, Net.get_color_index(peer_id))
+		_spawn_player(peer_id, ArenaGrid.cell_to_world(spawns[corner]), peer_id == leader)
 	_state.round_player_count = ids.size()
 
 	_hud.set_players(ids, Net.my_id(), _target_score)
@@ -328,12 +268,37 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_show_count(3)
 	_after(countdown / 3.0, _show_count.bind(2))
 	_after(countdown * 2.0 / 3.0, _show_count.bind(1))
-	if _state.has_cannons:
-		_cannons.peek(countdown)
-	if _state.has_keeper:
-		_zoo.peek(countdown)
+	hazard_system.peek(countdown)
+	keeper_system.peek(countdown)
 	if Net.is_host():
 		_after(countdown, _host_go)
+
+
+func _spawn_player(peer_id: int, spawn: Vector2, crowned: bool) -> void:
+	var host_driven := Net.is_bot(peer_id) or Net.is_away(peer_id)
+	var driven_here := peer_id == Net.my_id() or (Net.is_host() and host_driven)
+	var player := PLAYER_SCENE.instantiate() as Player
+	_state.player_layer.add_child(player)
+	player.setup(peer_id, Net.get_color_index(peer_id), Net.get_look_level(peer_id), spawn, driven_here)
+	if peer_id == Net.my_id():
+		player.show_you_marker(Net.get_color(peer_id))
+	_state.players[peer_id] = player
+	_state.stats[peer_id] = PlayerStats.new()
+	player.set_crown(crowned)
+	if driven_here:
+		_state.pilots[peer_id] = PilotController.Pilot.new()
+	var brain: BotBrain = null
+	if Net.is_host() and Net.is_bot(peer_id):
+		brain = BotBrain.new(Net.get_bot_level(peer_id) as BotBrain.Level)
+	elif Net.is_host() and Net.is_away(peer_id):
+		brain = BotBrain.new(Tuning.AUTOPILOT_LEVEL as BotBrain.Level)
+		print("[Match] autopilot on for %d" % peer_id)
+	elif peer_id == Net.my_id() and DevFlags.has("bot"):
+		brain = BotBrain.new()
+	if brain != null:
+		if Net.is_host():
+			brain.set_seed(_state.rng.randi())
+		bot_driver.add_brain(peer_id, brain)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -341,9 +306,7 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 	if round_number != _state.round_number:
 		return
 	_state.phase = Phase.PLAYING
-	_host_go_ms = float(host_time_ms)
-	_go_ms = float(Time.get_ticks_msec())
-	_sim_time = 0.0
+	_clock.start(float(host_time_ms), float(Time.get_ticks_msec()))
 	_sync_round_clock()
 	_hud.show_round_tag("")
 	_hud.show_big_text("GO!", 140, 0.35)
@@ -351,7 +314,7 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 	if _state.players.has(Net.my_id()):
 		_state.players[Net.my_id()].fade_you_marker()
 	if Net.is_host():
-		_host_give_dev_item()
+		power_up_system.host_give_dev_items()
 		_host_check_round_end()
 	var fake_pause := DevFlags.get_value("fake-pause")
 	if _state.round_number == 1 and not fake_pause.is_empty():
@@ -384,26 +347,21 @@ func _rpc_bot_states(round_number: int, ids: PackedInt32Array, positions: Packed
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_bomb(round_number: int, cell: Vector2i) -> void:
-	var sender := multiplayer.get_remote_sender_id()
-	if Net.is_host() and round_number == _state.round_number and _sender_is_player(sender):
+	var sender := _playing_sender(round_number)
+	if sender != 0:
 		bomb_system.host_try_place(sender, cell)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_push(round_number: int, cell: Vector2i, direction: Vector2i) -> void:
-	var sender := multiplayer.get_remote_sender_id()
-	if Net.is_host() and round_number == _state.round_number and _sender_is_player(sender):
+	var sender := _playing_sender(round_number)
+	if sender != 0:
 		bomb_system.host_try_push(sender, cell, direction)
 
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_power_up_drift(from: Vector2i, to: Vector2i) -> void:
-	var item: PowerUpItem = _state.power_ups.get(from)
-	if item == null or _state.power_ups.has(to):
-		return
-	_state.power_ups.erase(from)
-	_state.power_ups[to] = item
-	item.drift_to(to, Ice.SPEED_PIXELS if _state.arena.grid.is_ice(from) else Conveyor.SPEED_PIXELS)
+	power_up_system.apply_drift(from, to)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -415,25 +373,8 @@ func _rpc_tree_regrown(cell: Vector2i) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_power_up_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame_range: int,
 		speed_bonuses: int, glove: bool, skate: bool, item: int, item_uses: int) -> void:
-	if _state.power_ups.has(cell):
-		var kind := _state.power_ups[cell].kind
-		var pan := _state.pan_at(ArenaGrid.cell_to_world(cell))
-		if PowerUp.is_item(kind):
-			Audio.play("item_pickup", 0.03, pan)
-		else:
-			Audio.play("powerup_pickup", 0.02, pan, PICKUP_PITCH.get(kind, 1.0))
-		_state.power_ups[cell].take()
-		_state.power_ups.erase(cell)
-	if _state.stats.has(peer_id):
-		var stats := _state.stats[peer_id]
-		stats.bomb_capacity = bomb_capacity
-		stats.flame_range = flame_range
-		stats.speed_bonuses = speed_bonuses
-		stats.glove = glove
-		stats.skate = skate
-	item_system.set_held(peer_id, item, item_uses)
-	if _state.players.has(peer_id):
-		_state.players[peer_id].set_skate(skate)
+	power_up_system.apply_taken(cell, peer_id, bomb_capacity, flame_range, speed_bonuses, glove, skate, item,
+			item_uses)
 
 
 ## killer_id: 0 when nobody (a wall, a cannon), the victim for an own goal; cause: a MatchRecord.Cause.
@@ -476,16 +417,15 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 		match_over: bool) -> void:
 	if round_number != _state.round_number:
 		return
-	_end_showdown()
+	_clock.end_showdown()
 	_state.phase = Phase.ROUND_OVER
 	_match_over = match_over
 	_hud.set_controls_active(false)
 	item_system.stop()
 	for bomb: Bomb in _state.bombs.values():
 		bomb.set_process(false)
-	_closing.stop(_state.closed)
-	_cannons.stop()
-	_zoo.stop()
+	hazard_system.stop()
+	keeper_system.stop()
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
 	var names := PackedStringArray()
@@ -512,8 +452,8 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_item(round_number: int, cell: Vector2i, direction: Vector2i) -> void:
-	var sender := multiplayer.get_remote_sender_id()
-	if Net.is_host() and round_number == _state.round_number and _sender_is_player(sender):
+	var sender := _playing_sender(round_number)
+	if sender != 0:
 		item_system.host_try_use(sender, cell, direction)
 
 
@@ -556,9 +496,7 @@ func _rpc_mine_buried(mine_id: int, cell: Vector2i) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vector2i, start_time: float) -> void:
 	item_system.apply_dart_shot(dart_id, owner_id, from, direction, start_time)
-	if owner_id == Keeper.OWNER_ID and _state.keeper_shot_at < 0.0:
-		_state.keeper_shot_at = start_time
-		_zoo.fired(start_time)
+	keeper_system.apply_dart_shot(owner_id, start_time)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -621,206 +559,28 @@ func _host_go() -> void:
 	_rpc_go.rpc(_state.round_number, Time.get_ticks_msec())
 
 
-# Wall clock, aligned to the host's: lost frames (a stall, the app paused) do not shift the closing.
 func _sync_round_clock() -> void:
-	if _showdown:
-		var elapsed := _showdown_elapsed()
-		Engine.time_scale = _base_time_scale * SuddenDeath.showdown_speed(elapsed)
-		if not _sim_clock:
-			_state.round_time = _showdown_at + _base_time_scale * SuddenDeath.showdown_time(elapsed)
-			return
-	if _sim_clock:
-		_state.round_time = _sim_time
-		return
 	var host: Player = _state.players.get(Net.HOST_ID)
-	if not Net.is_host() and host != null and host.clock_offset() != INF:
-		_go_ms = minf(_go_ms, _host_go_ms + host.clock_offset())
-	_state.round_time = maxf((Time.get_ticks_msec() - _go_ms) / 1000.0 * Engine.time_scale, 0.0)
-
-
-func _advance_sudden_death() -> void:
-	_hud.set_timer(_state.sudden_death_at - _state.round_time)
-	_tick_timer(_state.sudden_death_at - _state.round_time)
-	if not _hurried and _state.round_time >= _state.sudden_death_at:
-		_hurried = true
-		if _state.phase == Phase.PLAYING:
-			_hud.show_hurry_up()
-			Audio.play("hurry_up", 0.0)
-			Audio.set_music_speed(HURRY_MUSIC_SPEED)
-		print("[Match] hurry up at %.0f s" % _state.round_time)
-	while _state.closed < _state.closing_order.size() \
-			and _state.round_time >= SuddenDeath.land_time(_state.closed, _state.sudden_death_at):
-		_close_cell(_state.closing_order[_state.closed])
-		_state.closed += 1
-		if _state.closed == _state.closing_order.size():
-			print("[Match] arena closed")
-	_closing.advance(_state.round_time)
-
-
-func _advance_cannons() -> void:
-	var fired := Cannons.fired_by(_state.round_time)
-	while _state.cannon_shots < fired:
-		if Net.is_host() and _state.phase == Phase.PLAYING:
-			bomb_system.host_fire_cannon(Cannons.cell(_state.cannon_shots))
-		_state.cannon_shots += 1
-	# Once the round is decided (ENDING) nothing fires: no boom or recoil without a flame.
-	if _state.phase == Phase.PLAYING:
-		_cannons.advance(_state.round_time)
-
-
-func _advance_keeper(delta: float) -> void:
-	if Net.is_host() and _state.phase == Phase.PLAYING:
-		var planned := Keeper.planned_by(_state.round_time)
-		while _state.keeper_planned < planned:
-			var visit := _state.keeper_planned
-			_state.keeper_planned += 1
-			if _state.round_time - Keeper.plan_time(visit) <= Tuning.KEEPER_WARNING:
-				_host_plan_keeper_visit(visit)
-		_host_keeper_act(delta)
-	if _state.phase == Phase.PLAYING:
-		_zoo.advance(_state.round_time)
-
-
-func _host_plan_keeper_visit(visit: int) -> void:
-	var mood := Keeper.pick_mood(_state.rng)
-	var post := Keeper.pick_post(_arena.grid, _state.rng)
-	var cells: Array[Vector2i] = []
-	var target := 0
-	if mood == Keeper.Mood.FEED:
-		cells = Keeper.pick_feed_cells(_arena.grid, _state.bombs, _state.power_ups, _state.rng)
-	else:
-		target = _host_pick_keeper_target()
-		if target != 0:
-			var side := Vector2i(_state.rng.randi_range(0, 1) * (ArenaGrid.WIDTH - 1), post.y)
-			var target_cell := ArenaGrid.world_to_cell(_state.players[target].latest_position)
-			post = Keeper.track_post(_arena.grid, side, target_cell, _state.bombs)
-	_rpc_keeper_visit.rpc(_state.round_number, visit, mood, post, MatchState.pack_cells(cells))
-	_state.keeper_target = target
-	_state.keeper_still = 0.0
-	_state.keeper_target_seen = Vector2.INF
-
-
-func _host_pick_keeper_target() -> int:
-	var alive := _state.alive_ids()
-	if alive.is_empty():
-		return 0
-	return alive[_state.rng.randi_range(0, alive.size() - 1)]
-
-
-func _host_keeper_aim(visit: int, delta: float) -> void:
-	if _state.keeper_shot_at >= 0.0:
-		return
-	var target: Player = _state.players.get(_state.keeper_target)
-	if target == null or not target.alive:
-		_state.keeper_target = _host_pick_keeper_target()
-		_state.keeper_still = 0.0
-		_state.keeper_target_seen = Vector2.INF
-		target = _state.players.get(_state.keeper_target)
-		if target == null:
-			return
-	if target.latest_position.distance_to(_state.keeper_target_seen) < STILL_DISTANCE:
-		_state.keeper_still += delta
-	else:
-		_state.keeper_still = 0.0
-		_state.keeper_target_seen = target.latest_position
-	var target_cell := ArenaGrid.world_to_cell(target.latest_position)
-	var post := Keeper.track_post(_arena.grid, _state.keeper_post, target_cell, _state.bombs)
-	if post != _state.keeper_post:
-		_rpc_keeper_moved.rpc(_state.round_number, visit, post)
-	if Keeper.fires(_state.round_time, visit, _state.keeper_still):
-		_rpc_dart_shot.rpc(_state.next_dart_id, Keeper.OWNER_ID, Keeper.dart_start(_state.keeper_post),
-				Keeper.direction(_state.keeper_post), _state.round_time)
-		_state.next_dart_id += 1
-
-
-func _host_keeper_act(delta: float) -> void:
-	var visit := _state.keeper_visit
-	if visit < 0:
-		return
-	if _state.keeper_mood == Keeper.Mood.MAD:
-		_host_keeper_aim(visit, delta)
-		return
-	if _state.keeper_fed or _state.round_time < Keeper.land_time(visit):
-		return
-	_state.keeper_fed = true
-	var drops := PackedInt32Array()
-	for cell: Vector2i in _state.keeper_cells:
-		if Keeper.can_land(_arena.grid, cell, _state.bombs, _state.power_ups):
-			drops.append_array([cell.x, cell.y, PowerUp.roll(_state.rng, 1.0)])
-	_rpc_keeper_fed.rpc(_state.round_number, drops)
+	var host_offset := host.clock_offset() if host != null and not Net.is_host() else INF
+	_state.round_time = _clock.now(float(Time.get_ticks_msec()), host_offset)
 
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_keeper_visit(round_number: int, visit: int, mood: int, post: Vector2i, cells: PackedInt32Array) -> void:
-	if round_number != _state.round_number or not _state.has_keeper or mood < 0 or mood >= Keeper.Mood.size() \
-			or not Keeper.is_valid_post(post) or cells.size() > 2 * Tuning.KEEPER_FEED_MAX:
-		return
-	_state.keeper_visit = visit
-	_state.keeper_mood = mood as Keeper.Mood
-	_state.keeper_post = post
-	_state.keeper_cells = MatchState.unpack_cells(cells)
-	_state.keeper_shot_at = -1.0
-	_state.keeper_fed = _state.keeper_mood == Keeper.Mood.MAD
-	_zoo.show_visit(visit, _state.keeper_mood, post, _state.keeper_cells)
-	if Net.is_host():
-		print("[Match] keeper visit %d mood=%d post=%s" % [visit, mood, post])
+	if round_number == _state.round_number:
+		keeper_system.apply_visit(visit, mood, post, cells)
 
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_keeper_moved(round_number: int, visit: int, post: Vector2i) -> void:
-	if round_number != _state.round_number or visit != _state.keeper_visit or not Keeper.is_valid_post(post) \
-			or _state.keeper_shot_at >= 0.0:
-		return
-	_state.keeper_post = post
-	_zoo.move_keeper(post)
+	if round_number == _state.round_number:
+		keeper_system.apply_moved(visit, post)
 
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_keeper_fed(round_number: int, drops: PackedInt32Array) -> void:
-	if round_number != _state.round_number:
-		return
-	_zoo.bananas_landed()
-	for index: int in range(0, drops.size() - 2, 3):
-		var cell := Vector2i(drops[index], drops[index + 1])
-		var kind := drops[index + 2]
-		if ArenaGrid.is_inside(cell) and kind != PowerUp.Kind.NONE and PowerUp.Kind.values().has(kind):
-			_state.spawn_power_up(cell, kind as PowerUp.Kind)
-			Audio.play("banana_land", 0.06, _state.pan_at(ArenaGrid.cell_to_world(cell)))
-
-
-func _close_cell(cell: Vector2i) -> void:
-	var victims: Array[int] = []
-	if Net.is_host():
-		for peer_id: int in _state.players:
-			var player := _state.players[peer_id]
-			if player.alive and SuddenDeath.hit(player.latest_position, cell) == SuddenDeath.Hit.KILL:
-				victims.append(peer_id)
-	_arena.close_cell(cell)
-	_state.tree_timers.erase(cell)
-	Audio.play("block_land", 0.08, _state.pan_at(ArenaGrid.cell_to_world(cell)))
-	pilot_controller.push_out(cell, victims)
-	if Net.is_host():
-		_host_clear_closed_cell(cell, victims)
-
-
-func _host_clear_closed_cell(cell: Vector2i, victims: Array[int]) -> void:
-	var mine_ids := PackedInt32Array()
-	if _state.mines.has(cell):
-		mine_ids.append(_state.mines[cell].id)
-		_state.mines.erase(cell)
-	var lost: Array[Vector2i] = []
-	if _state.power_ups.has(cell):
-		lost.append(cell)
-	if not mine_ids.is_empty() or not lost.is_empty():
-		_rpc_explosion.rpc(PackedInt32Array(), mine_ids, PackedInt32Array(), PackedInt32Array(),
-				MatchState.pack_cells(lost), PackedInt32Array())
-	var bomb: Bomb = _state.bombs.get(cell)
-	if bomb != null:
-		bomb.stop_slide()
-		bomb.drifting = false
-		bomb_system.host_explode([cell] as Array[Vector2i])
-	for victim: int in victims:
-		_rpc_player_died.rpc(victim, 0, MatchRecord.Cause.WALL, PackedInt32Array())
+	if round_number == _state.round_number:
+		keeper_system.apply_fed(drops)
 
 
 func _host_tick(delta: float) -> void:
@@ -846,12 +606,7 @@ func _host_tick(delta: float) -> void:
 			else:
 				_rpc_player_died.rpc(peer_id, 0, MatchRecord.Cause.BOMB, PackedInt32Array())
 			continue
-		# Where the power-up is drawn: a drifting one is keyed on the cell it heads to.
-		var item_cell := bomb_system.power_up_at(cell)
-		if item_cell != Items.NO_CELL:
-			_state.stats[peer_id].apply(_state.power_ups[item_cell].kind)
-			_state.record.line(peer_id).power_ups += 1
-			_host_send_stats(peer_id, item_cell)
+		power_up_system.host_pick_up(peer_id, cell)
 
 	if _showdown_wait > 0.0:
 		_showdown_wait = maxf(_showdown_wait - delta, 0.0)
@@ -862,27 +617,6 @@ func _host_tick(delta: float) -> void:
 		_end_timer -= delta
 		if _end_timer <= 0.0:
 			_host_finish_round()
-
-
-func _host_send_stats(peer_id: int, cell: Vector2i) -> void:
-	var stats := _state.stats[peer_id]
-	_rpc_power_up_taken.rpc(cell, peer_id, stats.bomb_capacity, stats.flame_range,
-			stats.speed_bonuses, stats.glove, stats.skate, stats.item, stats.item_uses)
-
-
-func _host_give_dev_item() -> void:
-	if DevFlags.has("give-skate"):
-		for peer_id: int in _state.stats:
-			_state.stats[peer_id].apply(PowerUp.Kind.SKATE)
-			_host_send_stats(peer_id, Vector2i(-1, -1))
-	var name_index := ["blowgun", "mine", "hammer", "pineapple"].find(DevFlags.get_value("give-item"))
-	if name_index < 0:
-		return
-	var kind: PowerUp.Kind = [PowerUp.Kind.BLOWGUN, PowerUp.Kind.MINE, PowerUp.Kind.HAMMER,
-			PowerUp.Kind.PINEAPPLE][name_index]
-	for peer_id: int in _state.stats:
-		_state.stats[peer_id].apply(kind)
-		_host_send_stats(peer_id, Vector2i(-1, -1))
 
 
 func _host_check_round_end() -> void:
@@ -896,13 +630,13 @@ func _host_check_round_end() -> void:
 		_rpc_round_ending.rpc(_state.round_number)
 		return
 	var showdown := Scoring.showdown(_state.alive_ids(), humans, _state.round_player_count)
-	if showdown and not _showdown:
+	if showdown and not _clock.showdown:
 		if _showdown_wait < 0.0:
 			_showdown_wait = Tuning.SHOWDOWN_DELAY * _pace
 		if _showdown_wait > 0.0:
 			return
 	_showdown_wait = -1.0
-	if showdown != _showdown:
+	if showdown != _clock.showdown:
 		_sync_round_clock()
 		_rpc_showdown.rpc(_state.round_number, showdown, _state.round_time, Time.get_ticks_msec())
 
@@ -915,7 +649,7 @@ func _rpc_round_ending(round_number: int) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_showdown(round_number: int, on: bool, round_time: float, host_ms: int) -> void:
-	if round_number != _state.round_number or _state.phase != Phase.PLAYING or on == _showdown \
+	if round_number != _state.round_number or _state.phase != Phase.PLAYING or on == _clock.showdown \
 			or not is_finite(round_time):
 		return
 	var now := float(Time.get_ticks_msec())
@@ -924,35 +658,10 @@ func _rpc_showdown(round_number: int, on: bool, round_time: float, host_ms: int)
 	if not Net.is_host() and host != null and host.clock_offset() != INF:
 		switch_ms = minf(now, host_ms + host.clock_offset())
 	if on:
-		if round_time < _state.sudden_death_at:
-			_state.sudden_death_at = maxf(round_time, 0.0)
-			_closing.reset(_state.sudden_death_at)
-		_showdown_at = round_time
-		_showdown_ms = switch_ms
-		_showdown_real = (now - switch_ms) / 1000.0
-		_hurried = true
-		_hud.show_big_text("SHOWDOWN!", 110, 0.6, true)
-		Audio.play("hurry_up", 0.0)
-		Audio.set_music_speed(HURRY_MUSIC_SPEED)
-	else:
-		_go_ms = switch_ms - round_time * 1000.0 / _base_time_scale
-		_host_go_ms = host_ms - round_time * 1000.0 / _base_time_scale
-	_showdown = on
-	Engine.time_scale = _base_time_scale
+		hazard_system.start_showdown(round_time)
+	_clock.set_showdown(on, round_time, switch_ms, host_ms, now)
 	_sync_round_clock()
 	print("[Match] showdown %s at %.0f s" % ["on" if on else "off", round_time])
-
-
-func _showdown_elapsed() -> float:
-	if _sim_clock:
-		return _showdown_real
-	return (Time.get_ticks_msec() - _showdown_ms) / 1000.0
-
-
-func _end_showdown() -> void:
-	if _showdown:
-		_showdown = false
-		Engine.time_scale = _base_time_scale
 
 
 func _host_finish_round() -> void:
@@ -1026,36 +735,6 @@ func _host_end_match(winner_id: int) -> void:
 	Net.end_match(_scores, winner_id, summary)
 
 
-func _update_aim() -> void:
-	var me := _state.local_player()
-	var kind := _state.my_stats().item
-	if me == null or not me.alive or not _state.is_live() or not PowerUp.is_item(kind):
-		_aim.hide()
-		return
-	var grid := _arena.grid
-	var cell := ArenaGrid.world_to_cell(me.position)
-	var facing := Player.direction_of(me.facing)
-	match kind:
-		PowerUp.Kind.PINEAPPLE:
-			_aim.aim(kind, me.position, ArenaGrid.cell_to_world(Items.pineapple_landing(grid, cell, facing)))
-		PowerUp.Kind.BLOWGUN:
-			if not Items.can_shoot(grid, cell, facing, _state.bombs):
-				_aim.hide()
-				return
-			_aim.aim(kind, Items.dart_start(me.position, facing), Items.dart_end(grid, cell, facing, _state.bombs))
-		PowerUp.Kind.HAMMER:
-			var target := Items.hammer_target(cell, facing)
-			if grid.get_cell(target) == ArenaGrid.Cell.WALL:
-				_aim.hide()
-				return
-			_aim.aim(kind, me.position, Items.hammer_reach(me.position, facing))
-		PowerUp.Kind.MINE:
-			if not Items.can_bury(grid, cell, _state.bombs, _state.mines, _state.flames):
-				_aim.hide()
-				return
-			_aim.aim(kind, me.position, ArenaGrid.cell_to_world(cell))
-
-
 func _show_match_point(ids: Array[int]) -> void:
 	var ready := Scoring.match_point_ids(_scores, ids, _target_score)
 	if ready.is_empty():
@@ -1080,13 +759,6 @@ func _show_scoreboard() -> void:
 	if hold_break > 0.0 and _state.round_number == 1 and not _hold:
 		_on_hold_pressed()
 		_after(hold_break, _on_hold_pressed)
-
-
-func _tick_timer(seconds_left: float) -> void:
-	var whole := ceili(seconds_left)
-	if _state.phase == Phase.PLAYING and whole > 0 and whole <= Tuning.TIMER_ALERT and whole != _last_tick:
-		Audio.play("timer_tick", 0.0, 0.0, 1.08 if whole <= 3 else 1.0)
-	_last_tick = whole
 
 
 func _layout() -> void:
@@ -1119,6 +791,10 @@ func _on_player_left(peer_id: int) -> void:
 	if not Net.is_host():
 		return
 	_ready_peers.erase(peer_id)
+	_host_recheck()
+
+
+func _host_recheck() -> void:
 	if _state.phase == Phase.WAITING:
 		_host_check_ready()
 	else:
@@ -1137,79 +813,14 @@ func _remove_round_player(peer_id: int) -> void:
 
 
 func _on_player_away_changed(peer_id: int, away: bool) -> void:
-	_hud.set_away(peer_id, away)
-	var player: Player = _state.players.get(peer_id)
-	if player != null:
-		player.set_bot_level(Net.get_look_level(peer_id))
-	if not Net.is_host():
-		if player != null and peer_id != Net.my_id():
-			player.reset_snapshots()
-		return
-	var playing := _state.phase == Phase.COUNTDOWN or _state.is_live()
-	if away and player != null and player.alive and playing:
-		_start_autopilot(peer_id)
-	elif not away:
-		_stop_autopilot(peer_id)
-		if multiplayer.get_peers().has(peer_id):
-			var at := player.position if player != null else Vector2.ZERO
-			var facing := int(player.facing) if player != null else 0
-			_rpc_handover.rpc_id(peer_id, _state.round_number if player != null else 0, at, facing)
-	if _state.phase == Phase.WAITING:
-		_host_check_ready()
-	else:
-		_host_check_round_end()
-
-
-func _start_autopilot(peer_id: int) -> void:
-	if bot_driver.has_brain(peer_id):
-		return
-	var player := _state.players[peer_id]
-	player.set_driven_here(true)
-	var pilot := PilotController.Pilot.new()
-	pilot.ignored = _bombs_under(player.position)
-	pilot.busy = _state.stats_of(peer_id).sleep_left
-	_state.pilots[peer_id] = pilot
-	var brain := BotBrain.new(Tuning.AUTOPILOT_LEVEL as BotBrain.Level)
-	brain.set_seed(_state.rng.randi())
-	bot_driver.add_brain(peer_id, brain)
-	print("[Match] autopilot on for %d" % peer_id)
-
-
-func _stop_autopilot(peer_id: int) -> void:
-	if not bot_driver.has_brain(peer_id):
-		return
-	bot_driver.remove_brain(peer_id)
-	_state.pilots.erase(peer_id)
-	var player: Player = _state.players.get(peer_id)
-	if player != null:
-		player.set_driven_here(false)
-	print("[Match] autopilot off for %d" % peer_id)
-
-
-func _bombs_under(at: Vector2) -> Array[Vector2i]:
-	var cells: Array[Vector2i] = []
-	for cell: Vector2i in Movement.overlapping_cells(at):
-		if _state.bombs.has(cell):
-			cells.append(cell)
-	return cells
+	presence_system.on_away_changed(peer_id, away)
+	if Net.is_host():
+		_host_recheck()
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_handover(round_number: int, at: Vector2, facing: int) -> void:
-	_state.awaiting_handover = false
-	var me := _state.local_player()
-	if round_number != _state.round_number or me == null or not me.alive or not at.is_finite():
-		return
-	var place := at.clamp(Vector2.ZERO, Arena.PIXEL_SIZE)
-	me.set_local_state(place, clampi(facing, 0, Player.Facing.size() - 1) as Player.Facing)
-	me.reset_physics_interpolation()
-	var pilot: PilotController.Pilot = _state.pilots.get(Net.my_id())
-	if pilot != null:
-		pilot.ignored = _bombs_under(place)
-		# A slide or move from before the pause would carry the player off on its own.
-		pilot.slide = Vector2i.ZERO
-		pilot.intent.stop()
-	print("[Match] back in control")
+	presence_system.apply_handover(round_number, at, facing)
 
 
 func _on_player_rekeyed(old_id: int, new_id: int) -> void:
@@ -1279,71 +890,6 @@ func _rpc_hold(round_number: int, holding: bool, by_id: int) -> void:
 		_host_next_round()
 
 
-func _on_leave_dialog_toggled(open: bool) -> void:
-	if not Net.solo:
-		return
-	if open:
-		_freeze()
-	else:
-		_unfreeze()
-
-
-func _on_app_paused() -> void:
-	if Net.solo:
-		_hud.open_leave_dialog()
-
-
-func _on_app_resumed(paused_ms: int) -> void:
-	if Net.solo:
-		return
-	if Net.is_host():
-		_shift_round_clock(paused_ms)
-		return
-	var me := _state.local_player()
-	var playing := _state.phase == Phase.COUNTDOWN or _state.is_live()
-	_state.awaiting_handover = me != null and me.alive and playing
-
-
-func _on_host_away_changed(away: bool, paused_ms: int) -> void:
-	if away:
-		_freeze()
-		_hud.show_host_away(Net.AWAY_TIMEOUT_MS / 1000.0)
-	else:
-		_unfreeze(paused_ms)
-		_hud.hide_notice()
-
-
-func _freeze() -> void:
-	if _frozen_since != 0:
-		return
-	_frozen_since = Time.get_ticks_msec()
-	get_tree().paused = true
-	print("[Match] paused")
-
-
-## The round clock skips the freeze as timed here. host_paused_ms: the host's own count of its pause
-## (-1: none). Its clock can stop while the phone sleeps, so it only moves the host's clock, and its
-## positions are timed afresh (see _sync_round_clock).
-func _unfreeze(host_paused_ms: int = -1) -> void:
-	if _frozen_since == 0:
-		return
-	var frozen := Time.get_ticks_msec() - _frozen_since
-	_frozen_since = 0
-	get_tree().paused = false
-	_shift_round_clock(frozen, frozen if host_paused_ms < 0 else host_paused_ms)
-	if host_paused_ms >= 0:
-		for peer_id: int in _state.players:
-			if peer_id == Net.HOST_ID or Net.is_bot(peer_id) or Net.is_away(peer_id):
-				_state.players[peer_id].reset_snapshots()
-	print("[Match] resumed after %d ms" % frozen)
-
-
-func _shift_round_clock(paused_ms: int, host_paused_ms: int = paused_ms) -> void:
-	_go_ms += paused_ms
-	_host_go_ms += host_paused_ms
-	_showdown_ms += paused_ms
-
-
 func _clear_round() -> void:
 	for layer: Node2D in [_state.power_up_layer, _state.mine_layer, _state.bomb_layer, _state.flame_layer,
 			_state.player_layer, _state.dart_layer, _state.pineapple_layer]:
@@ -1352,10 +898,8 @@ func _clear_round() -> void:
 	_state.clear_round()
 	bot_driver.clear()
 	pilot_controller.clear()
-	_end_showdown()
+	_clock.end_showdown()
 	_showdown_wait = -1.0
-	_hurried = false
-	_last_tick = 0
 
 
 func _after(seconds: float, callback: Callable) -> void:
@@ -1367,5 +911,10 @@ func _run_if_same_round(round_number: int, callback: Callable) -> void:
 		callback.call()
 
 
-func _sender_is_player(sender: int) -> bool:
-	return _state.players.has(sender) and not Net.is_away(sender)
+## Host: the peer behind a gameplay request, or 0 when it may not play in this round.
+func _playing_sender(round_number: int) -> int:
+	var sender := multiplayer.get_remote_sender_id()
+	if Net.is_host() and round_number == _state.round_number and _state.players.has(sender) \
+			and not Net.is_away(sender):
+		return sender
+	return 0

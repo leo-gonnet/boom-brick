@@ -46,5 +46,5 @@
 - Keep a comment only for what code cannot say: an engine quirk, a race, a non-obvious why.
 
 ## Where the details live
-- Rules and numbers: `game/rules/` and its tests. Flow and network: `game/scenes/match/match.gd`, `game/autoload/net.gd`.
+- Rules and numbers: `game/rules/` and its tests. Flow and network: `game/scenes/match/match.gd` (RPCs and round flow; each topic has its own helper beside it), `game/autoload/net.gd`.
 - Commands and setup: `README.md` and `AGENTS.md`. History of decisions: `git log`.
