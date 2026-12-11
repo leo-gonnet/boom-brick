@@ -55,6 +55,20 @@ func test_drift_stops_when_blocked() -> void:
 	check_near(pos.x, ArenaGrid.cell_to_world(loop[1]).x, "stopped on the cell centre before the bomb", 0.01)
 
 
+func test_drift_slides_past_a_bomb_corner() -> void:
+	var grid := MapGen.generate(MapGen.Kind.RIVER, RandomNumberGenerator.new())
+	var island_corner := MapGen.RIVER_RECT.position + Vector2i(1, 1)
+	var island_side := island_corner + Vector2i.DOWN
+	var water := island_side + Vector2i.LEFT
+	for cell: Vector2i in [island_corner, island_side, water + Vector2i.UP, water + Vector2i.UP * 2]:
+		grid.set_cell(cell, ArenaGrid.Cell.FLOOR)
+	var solid := Movement.solid_check(grid, {island_corner: true})
+	var pos := ArenaGrid.cell_to_world(water) + Vector2(0.4 * CELL, 0.0)
+	for frame: int in 60:
+		pos = Conveyor.drift(grid, pos, 1.0 / 60.0, solid)
+		check(not Movement.collides(pos, solid), "never inside the bomb")
+	check(ArenaGrid.world_to_cell(pos) != water, "carried out of the cell beside the bomb")
+
 func test_next_cell() -> void:
 	var loop := MapGen.river_cells()
 	var taken := {}

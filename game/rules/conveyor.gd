@@ -18,13 +18,12 @@ static func drift(grid: ArenaGrid, position: Vector2, delta: float, is_solid: Ca
 		var to_centre := (ArenaGrid.cell_to_world(cell)[axis] - position[axis]) * incoming[axis]
 		if to_centre > Movement.EPSILON:
 			var step := minf(distance, to_centre)
-			var moved := Movement.move(position, incoming, step, is_solid, ignored, false)
+			var moved := _carry(position, incoming, step, is_solid, ignored)
 			if absf(moved[axis] - position[axis]) < step - Movement.EPSILON:
 				return moved
 			position = moved
 			distance -= step
-	# No recentring: the current must not pull back a player who walks out of it sideways.
-	return Movement.move(position, flow, distance, is_solid, ignored, false)
+	return _carry(position, flow, distance, is_solid, ignored)
 
 
 static func next_cell(grid: ArenaGrid, cell: Vector2i, is_taken: Callable) -> Vector2i:
@@ -34,6 +33,18 @@ static func next_cell(grid: ArenaGrid, cell: Vector2i, is_taken: Callable) -> Ve
 	var next := cell + flow
 	var taken: bool = is_taken.call(next)
 	return cell if taken or grid.is_solid(next) else next
+
+
+# No recentring, so the current never pulls back a player who walks out of it sideways.
+# But when a side block (a bomb's corner) stops the push, slide back onto the lane like a
+# walking player does, instead of sticking to the corner.
+static func _carry(position: Vector2, direction: Vector2i, distance: float, is_solid: Callable,
+		ignored: Array[Vector2i]) -> Vector2:
+	var moved := Movement.move(position, direction, distance, is_solid, ignored, false)
+	var left := distance - moved.distance_to(position)
+	if left <= Movement.EPSILON:
+		return moved
+	return Movement.move(moved, direction, left, is_solid, ignored, true)
 
 
 static func _incoming(grid: ArenaGrid, cell: Vector2i) -> Vector2i:
