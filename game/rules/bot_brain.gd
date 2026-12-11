@@ -1217,6 +1217,11 @@ func _hold_for_flames(intent: Intent) -> void:
 		intent.max_distance = 0.0
 		_heading = NO_CELL
 		_holding = true
+		var flow := _snap.grid.flow(_cell)
+		if flow != Vector2i.ZERO:
+			# The current carries a still player: walk against it to stay put.
+			intent.direction = -flow
+			intent.max_distance = Conveyor.SPEED_PIXELS * _delta
 
 
 static func _between(point: Vector2, from: Vector2, to: Vector2) -> bool:

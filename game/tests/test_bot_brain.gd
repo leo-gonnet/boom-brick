@@ -901,6 +901,30 @@ func test_rides_the_current_out_of_a_blast_without_stutter() -> void:
 	check(sim.alive, "still alive")
 
 
+func test_holds_still_on_water_before_a_flame() -> void:
+	var grid := _river_arena()
+	for x: int in range(4, 10):
+		grid.set_cell(Vector2i(x, 2), ArenaGrid.Cell.ROCK)
+	for x: int in range(5, 8):
+		grid.set_cell(Vector2i(x, 4), ArenaGrid.Cell.ROCK)
+	var sim := _sim(grid, Vector2i(5, 3))
+	sim.power_ups[Vector2i(9, 3)] = 0
+	sim.flames[Vector2i(7, 3)] = 1.0
+	var holds := 0
+	var drift := 0.0
+	for frame: int in 90:
+		var before := sim.position.x
+		var was_holding := sim.brain._holding
+		sim.step(DT)
+		if was_holding and sim.brain._holding:
+			holds += 1
+			drift += sim.position.x - before
+	check(holds >= 5, "waited for the flame")
+	check(absf(drift) < 1.0, "the current did not carry it (%.1f px)" % drift)
+	check(sim.alive, "still alive")
+	check_eq(sim.picked, 1, "went on to the power-up")
+
+
 func test_bombs_banana_tree() -> void:
 	var grid := _open_arena()
 	grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.TREE)
