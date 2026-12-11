@@ -67,7 +67,6 @@ class Sim:
 	var uses := 0
 	var unsafe_uses := 0
 	var dart_hits := 0
-	var refused_shots := 0
 	var smashes := 0
 	var hammer_kills := 0
 	var stepped_on_mine := false
@@ -249,9 +248,6 @@ class Sim:
 		if face != Vector2i.ZERO:
 			facing = face
 		var cell := ArenaGrid.world_to_cell(position)
-		if item == PowerUp.Kind.BLOWGUN and not Items.can_shoot(grid, cell, facing, bombs):
-			refused_shots += 1
-			return
 		var infos: Dictionary[Vector2i, BotBrain.BombInfo] = {}
 		for bomb_cell: Vector2i in bombs:
 			var info := BotBrain.BombInfo.new()

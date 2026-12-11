@@ -14,15 +14,15 @@ func test_roll_chance() -> void:
 			counts[kind] = counts.get(kind, 0) + 1
 	check_near(float(drops) / total, PowerUp.DROP_CHANCE, "drop rate", 0.02)
 	var expected: Dictionary[PowerUp.Kind, float] = {
-		PowerUp.Kind.BOMB: 26.0 / 105.0,
-		PowerUp.Kind.FLAME: 26.0 / 105.0,
-		PowerUp.Kind.SPEED: 16.0 / 105.0,
-		PowerUp.Kind.GLOVE: 8.0 / 105.0,
-		PowerUp.Kind.SKATE: 5.0 / 105.0,
-		PowerUp.Kind.BLOWGUN: 6.0 / 105.0,
-		PowerUp.Kind.MINE: 6.0 / 105.0,
-		PowerUp.Kind.HAMMER: 6.0 / 105.0,
-		PowerUp.Kind.PINEAPPLE: 6.0 / 105.0,
+		PowerUp.Kind.BOMB: 25.0 / 104.0,
+		PowerUp.Kind.FLAME: 26.0 / 104.0,
+		PowerUp.Kind.SPEED: 16.0 / 104.0,
+		PowerUp.Kind.GLOVE: 8.0 / 104.0,
+		PowerUp.Kind.SKATE: 5.0 / 104.0,
+		PowerUp.Kind.BLOWGUN: 6.0 / 104.0,
+		PowerUp.Kind.MINE: 6.0 / 104.0,
+		PowerUp.Kind.HAMMER: 6.0 / 104.0,
+		PowerUp.Kind.PINEAPPLE: 6.0 / 104.0,
 	}
 	for kind: PowerUp.Kind in expected:
 		var kind_count: int = counts.get(kind, 0)
@@ -53,6 +53,33 @@ func test_bonuses() -> void:
 	check_eq(stats.bomb_capacity, 2, "capacity +1")
 	check_eq(stats.flame_range, 2, "range +1")
 	check(not stats.apply(PowerUp.Kind.NONE), "NONE changes nothing")
+
+
+func test_rarest_stat_goes_first() -> void:
+	var stats := PlayerStats.new()
+	check_eq(stats.rarest_stat(), PowerUp.Kind.NONE, "base stats: nothing to lose")
+	stats.apply(PowerUp.Kind.BLOWGUN)
+	check_eq(stats.rarest_stat(), PowerUp.Kind.NONE, "items never count")
+	for kind: PowerUp.Kind in [PowerUp.Kind.FLAME, PowerUp.Kind.BOMB, PowerUp.Kind.SPEED, PowerUp.Kind.GLOVE,
+			PowerUp.Kind.SKATE]:
+		stats.apply(kind)
+	var order: Array[PowerUp.Kind] = []
+	while stats.rarest_stat() != PowerUp.Kind.NONE:
+		order.append(stats.rarest_stat())
+		stats.lose(order.back())
+	check_eq(order, [PowerUp.Kind.SKATE, PowerUp.Kind.GLOVE, PowerUp.Kind.SPEED, PowerUp.Kind.BOMB,
+			PowerUp.Kind.FLAME] as Array[PowerUp.Kind], "rarest first: bomb (25) before flame (26)")
+	check_eq(stats.bomb_capacity, PlayerStats.BASE_CAPACITY, "back to base bombs")
+	check_eq(stats.flame_range, PlayerStats.BASE_RANGE, "back to base range")
+	check_eq(stats.item, PowerUp.Kind.BLOWGUN, "item kept")
+
+
+func test_lose_never_goes_below_base() -> void:
+	var stats := PlayerStats.new()
+	stats.lose(PowerUp.Kind.BOMB)
+	stats.lose(PowerUp.Kind.SPEED)
+	check_eq(stats.bomb_capacity, PlayerStats.BASE_CAPACITY, "bombs stay at base")
+	check_eq(stats.speed_bonuses, 0, "speed stays at base")
 
 
 func test_speed_cap() -> void:
@@ -102,8 +129,8 @@ func test_drop_weights() -> void:
 	var total := 0
 	for kind: PowerUp.Kind in PowerUp.WEIGHTS:
 		total += PowerUp.WEIGHTS[kind]
-	check_eq(total, 105, "weights add up to 105")
-	check_eq(PowerUp.WEIGHTS[PowerUp.Kind.BOMB], 26, "Bomb+ weight")
+	check_eq(total, 104, "weights add up to 104")
+	check_eq(PowerUp.WEIGHTS[PowerUp.Kind.BOMB], 25, "Bomb+ weight")
 	check_eq(PowerUp.WEIGHTS[PowerUp.Kind.HAMMER], 6, "Hammer weight")
 	check_eq(PowerUp.WEIGHTS[PowerUp.Kind.PINEAPPLE], 6, "Pineapple weight")
 	check_near(PowerUp.DROP_CHANCE, 0.3, "drop chance", 0.0001)

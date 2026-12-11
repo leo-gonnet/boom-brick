@@ -93,8 +93,7 @@ func try_blowgun(intent: BotBrain.Intent) -> bool:
 	var direction := _dart_direction()
 	if direction == Vector2i.ZERO and brain._rng.randf() < brain._profile.dart_miss_chance:
 		direction = _near_miss_direction()
-	return direction != Vector2i.ZERO \
-			and Items.can_shoot(brain._snap.grid, brain._cell, direction, brain._solid_bombs) and _use(intent, direction)
+	return direction != Vector2i.ZERO and _use(intent, direction)
 
 
 func _dart_direction() -> Vector2i:
@@ -323,9 +322,6 @@ func dump_item(intent: BotBrain.Intent) -> bool:
 					room += 1
 				if brain._snap.item == PowerUp.Kind.HAMMER and _smash_worth(brain._cell + direction, direction):
 					room = ArenaGrid.WIDTH + 1
-				if brain._snap.item == PowerUp.Kind.BLOWGUN \
-						and not Items.can_shoot(brain._snap.grid, brain._cell, direction, brain._solid_bombs):
-					continue
 				if room > best_room:
 					best_room = room
 					best = direction

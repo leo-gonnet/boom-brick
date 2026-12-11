@@ -10,6 +10,7 @@ const PICKUP_PITCH: Dictionary[PowerUp.Kind, float] = {
 	PowerUp.Kind.SKATE: 1.12,
 }
 const NO_PICKUP_CELL := Vector2i(-1, -1)
+const LOST_PITCH := 0.7
 
 var _match: Match
 var _state: MatchState
@@ -27,6 +28,20 @@ func host_pick_up(peer_id: int, cell: Vector2i) -> void:
 		_state.stats[peer_id].apply(_state.power_ups[item_cell].kind)
 		_state.record.line(peer_id).power_ups += 1
 		_host_send_stats(peer_id, item_cell)
+
+
+func host_knock_loose(peer_id: int, cell: Vector2i) -> void:
+	var player: Player = _state.players.get(peer_id)
+	var stats: PlayerStats = _state.stats.get(peer_id)
+	if player == null or not player.alive or stats == null:
+		return
+	var kind := stats.rarest_stat()
+	if kind == PowerUp.Kind.NONE:
+		return
+	stats.lose(kind)
+	print("[Match] power-up knocked loose peer=%d kind=%d cell=%s" % [peer_id, kind, cell])
+	_match._rpc_power_up_lost.rpc(peer_id, kind, cell, stats.bomb_capacity, stats.flame_range, stats.speed_bonuses,
+			stats.glove, stats.skate)
 
 
 func host_give_dev_items() -> void:
@@ -66,6 +81,31 @@ func apply_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame_range: 
 			_state.hud.fly_pickup(_state.power_ups[cell])
 		_state.power_ups[cell].take()
 		_state.power_ups.erase(cell)
+	_set_stats(peer_id, bomb_capacity, flame_range, speed_bonuses, glove, skate)
+	_match.item_system.set_held(peer_id, item, item_uses)
+
+
+func apply_lost(peer_id: int, kind: int, cell: Vector2i, bomb_capacity: int, flame_range: int,
+		speed_bonuses: int, glove: bool, skate: bool) -> void:
+	_set_stats(peer_id, bomb_capacity, flame_range, speed_bonuses, glove, skate)
+	if peer_id == Net.my_id():
+		_state.hud.set_local_stats(_state.my_stats())
+	if _state.power_ups.has(cell):
+		_state.power_ups[cell].queue_free()
+		_state.power_ups.erase(cell)
+	_state.spawn_power_up(cell, kind as PowerUp.Kind)
+	var item: PowerUpItem = _state.power_ups.get(cell)
+	if item == null:
+		return
+	Audio.play("powerup_pickup", 0.02, _state.pan_at(item.position), LOST_PITCH)
+	if _state.players.has(peer_id):
+		item.pop_from(_state.players[peer_id].position)
+	if peer_id == Net.my_id():
+		_state.hud.pop_stat(item.kind)
+
+
+func _set_stats(peer_id: int, bomb_capacity: int, flame_range: int, speed_bonuses: int, glove: bool,
+		skate: bool) -> void:
 	if _state.stats.has(peer_id):
 		var stats := _state.stats[peer_id]
 		stats.bomb_capacity = bomb_capacity
@@ -73,7 +113,6 @@ func apply_taken(cell: Vector2i, peer_id: int, bomb_capacity: int, flame_range: 
 		stats.speed_bonuses = speed_bonuses
 		stats.glove = glove
 		stats.skate = skate
-	_match.item_system.set_held(peer_id, item, item_uses)
 	if _state.players.has(peer_id):
 		_state.players[peer_id].set_skate(skate)
 

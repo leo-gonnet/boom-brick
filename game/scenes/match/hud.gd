@@ -279,12 +279,24 @@ func fly_pickup(item: PowerUpItem) -> void:
 		landing = null
 		var button := _touch_controls.bomb_icon_rect()
 		to = Rect2(_touch_controls.get_global_transform() * button.position, button.size)
-	var on_screen := item.get_global_transform_with_canvas()
-	var from_centre := get_global_transform_with_canvas().affine_inverse() * on_screen.origin
-	var from_size := Vector2.ONE * ArenaGrid.CELL_SIZE * PowerUpItem.SIZE * on_screen.get_scale().x
-	var from := Rect2(from_centre - from_size / 2.0, from_size)
 	to.position = get_global_transform().affine_inverse() * to.position
-	PickupFlight.launch(self, PowerUpItem.icon(item.kind), from, to, landing)
+	PickupFlight.launch(self, PowerUpItem.icon(item.kind), _floor_rect(item), to, landing)
+
+
+func pop_stat(kind: PowerUp.Kind) -> void:
+	var icon: Control = _stat_icons.get(kind)
+	if icon == null:
+		return
+	icon.pivot_offset = icon.size / 2.0
+	icon.scale = Vector2.ONE * PickupFlight.LAND_POP
+	icon.create_tween().tween_property(icon, "scale", Vector2.ONE, PickupFlight.LAND_TIME)
+
+
+func _floor_rect(item: PowerUpItem) -> Rect2:
+	var on_screen := item.get_global_transform_with_canvas()
+	var centre := get_global_transform_with_canvas().affine_inverse() * on_screen.origin
+	var side := Vector2.ONE * ArenaGrid.CELL_SIZE * PowerUpItem.SIZE * on_screen.get_scale().x
+	return Rect2(centre - side / 2.0, side)
 
 
 func set_timer(seconds_left: float) -> void:

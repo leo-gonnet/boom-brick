@@ -14,6 +14,7 @@ const TEXTURE_PATHS: Dictionary[PowerUp.Kind, String] = {
 }
 const FALLBACK_PATH := "res://assets/sprites/powerup_speed.png"
 const SIZE := 0.82
+const POP_SPEED := 4.0 * ArenaGrid.CELL_SIZE
 
 static var _textures: Dictionary[PowerUp.Kind, Texture2D] = {}
 
@@ -24,6 +25,8 @@ var slide := Vector2i.ZERO
 var _elapsed := 0.0
 var _leaving := false
 var _speed := Conveyor.SPEED_PIXELS
+## Only the icon travels from where it popped out: pickups go by the item's own position.
+var _pop_offset := Vector2.ZERO
 
 @onready var _icon: Sprite2D = $Icon
 
@@ -69,8 +72,14 @@ func _process(delta: float) -> void:
 		return
 	_elapsed += delta
 	var appear := minf(_elapsed / 0.2, 1.0)
-	_icon.position.y = sin(_elapsed * 3.0) * 3.0
+	_pop_offset = _pop_offset.move_toward(Vector2.ZERO, POP_SPEED * delta)
+	_icon.position = _pop_offset + Vector2(0.0, sin(_elapsed * 3.0) * 3.0)
 	_icon.scale = Vector2.ONE * SIZE * appear * (1.0 + 0.03 * sin(_elapsed * 6.0))
+
+
+func pop_from(from: Vector2) -> void:
+	_pop_offset = from - position
+	_elapsed = 0.0
 
 
 func take() -> void:

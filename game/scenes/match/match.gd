@@ -514,6 +514,12 @@ func _rpc_pineapple_thrown(pineapple_id: int, owner_id: int, from: Vector2i, lan
 
 
 @rpc("authority", "call_local", "reliable")
+func _rpc_power_up_lost(peer_id: int, kind: int, cell: Vector2i, bomb_capacity: int, flame_range: int,
+		speed_bonuses: int, glove: bool, skate: bool) -> void:
+	power_up_system.apply_lost(peer_id, kind, cell, bomb_capacity, flame_range, speed_bonuses, glove, skate)
+
+
+@rpc("authority", "call_local", "reliable")
 func _rpc_hammer_smash(peer_id: int, cell: Vector2i, smash: int, drop: int) -> void:
 	item_system.apply_hammer_smash(peer_id, cell, smash, drop)
 

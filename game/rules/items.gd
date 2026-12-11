@@ -17,6 +17,7 @@ class DartHit:
 	extends RefCounted
 	var travelled := 0.0
 	var blocked := false
+	var stop_cell := NO_CELL
 	var victim := 0
 
 	func is_over() -> bool:
@@ -61,12 +62,6 @@ static func dart_start(shooter: Vector2, direction: Vector2i) -> Vector2:
 	return Vector2(shooter.x, centre.y) if direction.x != 0 else Vector2(centre.x, shooter.y)
 
 
-static func can_shoot(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bombs: Dictionary) -> bool:
-	var ahead := cell + direction
-	return absi(direction.x) + absi(direction.y) == 1 and ArenaGrid.lets_flame_through(grid.get_cell(ahead)) \
-			and not bombs.has(ahead)
-
-
 static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, distance: float,
 		bombs: Dictionary, players: Dictionary[int, Vector2], start_cell: Vector2i,
 		from_keeper := false) -> DartHit:
@@ -88,6 +83,7 @@ static func trace_dart(grid: ArenaGrid, from: Vector2, direction: Vector2i, dist
 		var open := Keeper.lets_dart_through(kind) if from_keeper else ArenaGrid.lets_flame_through(kind)
 		if front != start_cell and (not open or bombs.has(front)):
 			hit.blocked = true
+			hit.stop_cell = front
 			break
 		if travelled >= limit:
 			break
@@ -116,6 +112,25 @@ static func dart_end(grid: ArenaGrid, cell: Vector2i, direction: Vector2i, bombs
 			and not bombs.has(last + direction):
 		last += direction
 	return ArenaGrid.cell_to_world(last) + Vector2(direction) * (0.5 * ArenaGrid.CELL_SIZE - DART_RADIUS)
+
+
+## Where a dart knocks a power-up: counted from the victim, back along the dart's lane towards the shooter.
+## That way is open floor: the dart flew it. Another power-up there: the next free cell of the way.
+## None free: the first cell anyway, replacing the power-up there.
+static func knock_cell(victim_cell: Vector2i, dart_cell: Vector2i, start_cell: Vector2i, direction: Vector2i,
+		power_ups: Dictionary) -> Vector2i:
+	var lane := Vector2i(victim_cell.x, dart_cell.y) if direction.x != 0 else Vector2i(dart_cell.x, victim_cell.y)
+	var gap := absi(lane.x - start_cell.x) + absi(lane.y - start_cell.y)
+	var preferred := mini(gap, Tuning.DART_KNOCK_CELLS)
+	var steps: Array[int] = [preferred]
+	for step: int in range(1, gap + 1):
+		if step != preferred:
+			steps.append(step)
+	for step: int in steps:
+		var cell := lane - direction * step
+		if step > 0 and not power_ups.has(cell):
+			return cell
+	return lane - direction * preferred
 
 
 static func can_bury(grid: ArenaGrid, cell: Vector2i, bombs: Dictionary, mines: Dictionary,

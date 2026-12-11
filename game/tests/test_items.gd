@@ -126,15 +126,32 @@ func test_dart_start() -> void:
 			"along the column: level with the shooter, on the lane")
 
 
-func test_can_shoot() -> void:
+func test_dart_names_the_block_it_stops_at() -> void:
 	var grid := _open_grid()
 	grid.set_cell(Vector2i(4, 3), ArenaGrid.Cell.BRICK)
-	var bombs := {Vector2i(3, 4): true}
-	check(not Items.can_shoot(grid, Vector2i(3, 3), Vector2i.RIGHT, bombs), "brick ahead")
-	check(not Items.can_shoot(grid, Vector2i(3, 3), Vector2i.DOWN, bombs), "bomb ahead")
-	check(not Items.can_shoot(grid, Vector2i(1, 1), Vector2i.UP, bombs), "border ahead")
-	check(Items.can_shoot(grid, Vector2i(3, 3), Vector2i.LEFT, bombs), "open floor ahead")
-	check(not Items.can_shoot(grid, Vector2i(3, 3), Vector2i.ZERO, bombs), "no direction")
+	grid.set_cell(Vector2i(3, 6), ArenaGrid.Cell.TREE)
+	check_eq(_trace(grid, Vector2i(3, 3), Vector2i.RIGHT).stop_cell, Vector2i(4, 3), "brick right ahead")
+	check_eq(_trace(grid, Vector2i(3, 3), Vector2i.DOWN).stop_cell, Vector2i(3, 6), "tree down the column")
+	check_eq(_trace(grid, Vector2i(1, 1), Vector2i.UP).stop_cell, Vector2i(1, 0), "facing the border wall")
+	var hit := _trace(grid, Vector2i(3, 3), Vector2i.LEFT, {}, {2: ArenaGrid.cell_to_world(Vector2i(2, 3))})
+	check_eq(hit.stop_cell, Items.NO_CELL, "a player hit is not a block")
+
+
+func test_knock_cell_one_cell_from_the_victim() -> void:
+	var shooter := Vector2i(2, 5)
+	var right := Vector2i.RIGHT
+	check_eq(Items.knock_cell(Vector2i(7, 5), Vector2i(7, 5), shooter, right, {}), Vector2i(6, 5), "dart in the victim's cell")
+	check_eq(Items.knock_cell(Vector2i(7, 5), Vector2i(6, 5), shooter, right, {}), Vector2i(6, 5),
+			"dart stopped a cell short: still one from the victim")
+	check_eq(Items.knock_cell(Vector2i(7, 6), Vector2i(6, 5), shooter, right, {}), Vector2i(6, 5),
+			"victim off the lane: on the lane, one back")
+	check_eq(Items.knock_cell(Vector2i(2, 8), Vector2i(2, 8), Vector2i(2, 2), Vector2i.DOWN, {}), Vector2i(2, 7),
+			"down a column")
+	check_eq(Items.knock_cell(Vector2i(3, 5), Vector2i(3, 5), shooter, right, {}), shooter, "next to: on the shooter")
+	check_eq(Items.knock_cell(Vector2i(7, 5), Vector2i(7, 5), shooter, right, {Vector2i(6, 5): true}), Vector2i(5, 5),
+			"power-up there: the next free cell of the way")
+	check_eq(Items.knock_cell(Vector2i(3, 5), Vector2i(3, 5), shooter, right, {shooter: true}), shooter,
+			"the whole way taken: replaces the power-up one back")
 
 
 func test_dart_end_matches_the_flight() -> void:

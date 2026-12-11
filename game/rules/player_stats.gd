@@ -8,6 +8,8 @@ const SPEED_STEP := Tuning.SPEED_STEP
 const MAX_SPEED_BONUSES := Tuning.MAX_SPEED_BONUSES
 const SKATE_BONUS := Tuning.SKATE_BONUS
 const CONFUSED_SPEED := Tuning.CONFUSED_SPEED
+const STATS: Array[PowerUp.Kind] = [PowerUp.Kind.BOMB, PowerUp.Kind.FLAME, PowerUp.Kind.SPEED,
+		PowerUp.Kind.GLOVE, PowerUp.Kind.SKATE]
 
 var bomb_capacity := BASE_CAPACITY
 var flame_range := BASE_RANGE
@@ -48,6 +50,46 @@ func apply(kind: PowerUp.Kind) -> bool:
 			skate = true
 			return true
 	return false
+
+
+func has_stat(kind: PowerUp.Kind) -> bool:
+	match kind:
+		PowerUp.Kind.BOMB:
+			return bomb_capacity > BASE_CAPACITY
+		PowerUp.Kind.FLAME:
+			return flame_range > BASE_RANGE
+		PowerUp.Kind.SPEED:
+			return speed_bonuses > 0
+		PowerUp.Kind.GLOVE:
+			return glove
+		PowerUp.Kind.SKATE:
+			return skate
+	return false
+
+
+## The stat power-up a dart knocks loose: the rarest by drop weight, the first of STATS on a tie.
+func rarest_stat() -> PowerUp.Kind:
+	var rarest := PowerUp.Kind.NONE
+	for kind: PowerUp.Kind in STATS:
+		if has_stat(kind) and (rarest == PowerUp.Kind.NONE or PowerUp.WEIGHTS[kind] < PowerUp.WEIGHTS[rarest]):
+			rarest = kind
+	return rarest
+
+
+func lose(kind: PowerUp.Kind) -> void:
+	if not has_stat(kind):
+		return
+	match kind:
+		PowerUp.Kind.BOMB:
+			bomb_capacity -= 1
+		PowerUp.Kind.FLAME:
+			flame_range -= 1
+		PowerUp.Kind.SPEED:
+			speed_bonuses -= 1
+		PowerUp.Kind.GLOVE:
+			glove = false
+		PowerUp.Kind.SKATE:
+			skate = false
 
 
 func has_item() -> bool:

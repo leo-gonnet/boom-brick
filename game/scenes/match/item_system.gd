@@ -26,8 +26,6 @@ func host_try_use(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE:
 		return
 	var kind := stats.item
-	if kind == PowerUp.Kind.BLOWGUN and not Items.can_shoot(_state.arena.grid, cell, direction, _state.bombs):
-		return
 	if kind == PowerUp.Kind.MINE:
 		if not Items.can_bury(_state.arena.grid, cell, _state.bombs, _state.mines, _state.flames):
 			return
@@ -151,9 +149,18 @@ func _fly_dart(dart: Dart, distance: float) -> void:
 	if not hit.is_over():
 		return
 	if Net.is_host():
-		if hit.victim != 0 and dart.owner_id != Keeper.OWNER_ID:
+		var from_keeper := dart.owner_id == Keeper.OWNER_ID
+		if hit.victim != 0 and not from_keeper:
 			_state.record.line(dart.owner_id).dart_hits += 1
-		_match._rpc_dart_ended.rpc(dart.id, dart.position, hit.victim, dart.owner_id == Keeper.OWNER_ID)
+		_match._rpc_dart_ended.rpc(dart.id, dart.position, hit.victim, from_keeper)
+		if from_keeper:
+			return
+		if hit.victim != 0:
+			var victim_cell := ArenaGrid.world_to_cell(_state.players[hit.victim].latest_position)
+			_match.power_up_system.host_knock_loose(hit.victim, Items.knock_cell(victim_cell,
+					ArenaGrid.world_to_cell(dart.position), dart.start_cell, dart.direction, _state.power_ups))
+		elif hit.blocked and _state.arena.grid.get_cell(hit.stop_cell) == ArenaGrid.Cell.TREE:
+			_host_shake_tree(hit.stop_cell)
 	else:
 		_state.darts.erase(dart.id)
 		dart.land(dart.position)

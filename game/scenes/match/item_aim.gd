@@ -58,9 +58,6 @@ func follow_local_player(state: MatchState) -> void:
 		PowerUp.Kind.PINEAPPLE:
 			aim(kind, me.position, ArenaGrid.cell_to_world(Items.pineapple_landing(grid, cell, facing)))
 		PowerUp.Kind.BLOWGUN:
-			if not Items.can_shoot(grid, cell, facing, state.bombs):
-				hide()
-				return
 			aim(kind, Items.dart_start(me.position, facing), Items.dart_end(grid, cell, facing, state.bombs))
 		PowerUp.Kind.HAMMER:
 			var target := Items.hammer_target(cell, facing)
