@@ -925,6 +925,17 @@ func test_holds_still_on_water_before_a_flame() -> void:
 	check_eq(sim.picked, 1, "went on to the power-up")
 
 
+func test_waits_for_a_blast_that_would_catch_it_mid_cell() -> void:
+	# The only way out crosses (4, 1), which burns before the bot could get through it.
+	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1),
+			Vector2i(5, 1), Vector2i(6, 1), Vector2i(4, 2), Vector2i(4, 3)]
+	var sim := _sim(_closed_arena(cells), Vector2i(3, 1))
+	sim.add_bomb(Vector2i(1, 1), 2.0, 2, 2)
+	sim.add_bomb(Vector2i(4, 3), 0.6, 2, 2)
+	sim.run(3.0)
+	check(sim.alive, "waited, then crossed")
+
+
 func test_bombs_banana_tree() -> void:
 	var grid := _open_arena()
 	grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.TREE)

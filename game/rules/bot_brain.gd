@@ -543,7 +543,8 @@ func _burning_now(cell: Vector2i) -> bool:
 	return false
 
 
-func _entry_wait(cell: Vector2i, enter: float) -> float:
+## How long to wait before entering `cell` so that no flame burns it while the bot crosses it.
+func _entry_wait(cell: Vector2i, enter: float, cross: float) -> float:
 	var windows: PackedVector2Array = _danger.get(cell, _no_windows)
 	var time := enter
 	var moved := true
@@ -552,7 +553,7 @@ func _entry_wait(cell: Vector2i, enter: float) -> float:
 		for window: Vector2 in windows:
 			var start := window.x - _shift
 			var end := window.y - _shift
-			if time > start - _margin and time < end + _margin:
+			if time + cross > start - _margin and time < end + _margin:
 				if end == INF:
 					return INF
 				time = end + _margin
@@ -616,7 +617,7 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 		var step := _step_time(cell, direction)
 		var next_arrive := _start_time(cells[1]) if index == 0 else arrive + step
 		var leave := maxf(next_arrive - 0.5 * step, 0.0)
-		var wait := _entry_wait(cells[index + 1], leave)
+		var wait := _entry_wait(cells[index + 1], leave, _cross_time(cells[index + 1], direction))
 		if wait == INF:
 			return false
 		leave += wait
@@ -696,7 +697,7 @@ func _search(escaping: bool) -> Reach:
 			var step := _step_time(current, direction)
 			var time := _start_time(next) if current == _cell else arrive[current] + step
 			var leave := maxf(time - 0.5 * step, 0.0)
-			var wait := _entry_wait(next, leave)
+			var wait := _entry_wait(next, leave, _cross_time(next, direction))
 			if wait == INF:
 				continue
 			leave += wait
@@ -1211,8 +1212,9 @@ func _hold_for_flames(intent: Intent) -> void:
 	var axis := 0 if intent.direction.x != 0 else 1
 	var edge := ArenaGrid.cell_to_world(_cell)[axis] + intent.direction[axis] * 0.5 * ArenaGrid.CELL_SIZE
 	var enter := maxf((edge - _snap.position[axis]) * intent.direction[axis], 0.0) / _speed_px
-	var wait := _entry_wait(_heading, enter)
-	if wait > 0.0 and wait < INF:
+	var wait := _entry_wait(_heading, enter, _cross_time(_heading, intent.direction))
+	# Waiting where the bot stands must be safer than going on.
+	if wait > 0.0 and wait < INF and _cell_ok(_cell, 0.0, enter + wait, true):
 		intent.direction = Vector2i.ZERO
 		intent.max_distance = 0.0
 		_heading = NO_CELL
