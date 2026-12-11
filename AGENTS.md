@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> **Edits to this file (and to `CLAUDE.md`) need explicit human approval.** Agents propose changes; a human approves them before they are committed.
+> **Edits to this file (and to `CLAUDE.md`) need explicit human approval.**
 
 Guide for coding agents working on Boom Brick, a LAN multiplayer bomb game (Godot 4.7.2, GDScript, Android + Linux). Read `README.md` for setup and `docs/design-v1.md` for rules, tuning, network and code layout.
 
@@ -14,14 +14,13 @@ tools/profile_match.sh                         # bot-only matches, prints match 
 ```
 Smoke tests and the profiler take `PORT=N`; use distinct ports when several run at once.
 `tools/test.sh` must stay under 30 s; if it gets slower, fix it or ask. It warns over 30 s and fails over 60 s.
-Keep every test minimal: start only the game copies, rounds and waits it strictly needs, and make it as short as what it checks allows.
+Keep every test minimal: only the game copies, rounds and waits it strictly needs.
 
 ## Layout
 - `game/rules/`: pure logic, no nodes, unit tested. Put game rules here, not in scenes.
 - `game/rules/tuning.gd`: every gameplay tuning value. No magic numbers elsewhere.
-- `game/scenes/match/match.gd`: the RPC entry point and round flow. Every `@rpc` stays on this node (`/root/Main/Screen/Match` must match on every peer). Logic lives in its helper classes beside it.
-- `game/autoload/`: `Net`, `LanDiscovery`, `Settings`, `Audio`.
-- `tools/`: build, smoke tests, profiler, asset generators (Python).
+- `game/scenes/match/match.gd`: RPC stubs, lifecycle, tick order and round flow only. Every `@rpc` stays on this node (`/root/Main/Screen/Match` must match on every peer); each is a guard plus one call into a helper.
+- Match helpers beside it, one topic each (`*_system.gd`, `round_clock.gd`, `pilot_controller.gd`, `bot_driver.gd`); shared data in `match_state.gd`. A new feature gets its own helper. Split any file over about 500 lines.
 
 ## Rules of the road
 - Static types everywhere (typed arrays and dictionaries too); follow the official GDScript style guide; `snake_case` files and functions, `PascalCase` classes, `CONSTANT_CASE` constants.
