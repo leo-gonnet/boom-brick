@@ -7,6 +7,7 @@ var _match: Match
 var _state: MatchState
 var _clock: RoundClock
 var _frozen_since := 0
+var _missed_start: Dictionary[int, bool] = {}
 
 
 func _init(match_node: Match, state: MatchState, clock: RoundClock) -> void:
@@ -33,6 +34,32 @@ func on_away_changed(peer_id: int, away: bool) -> void:
 			var at := player.position if player != null else Vector2.ZERO
 			var facing := int(player.facing) if player != null else 0
 			_match._rpc_handover.rpc_id(peer_id, _state.round_number if player != null else 0, at, facing)
+
+
+## Host, at a round start: a phone still loading drops the start RPCs, so the autopilot plays its seat.
+func cover_missed_start(ready_peers: Dictionary[int, bool]) -> void:
+	for peer_id: int in Seats.active_humans(Net.players, Net.get_player_ids()):
+		if peer_id != Net.HOST_ID and not ready_peers.has(peer_id):
+			_missed_start[peer_id] = true
+			Net.set_seat_away(peer_id, true)
+
+
+## Host, before a round start: ready phones take their seat back.
+func end_missed_starts(ready_peers: Dictionary[int, bool]) -> void:
+	for peer_id: int in _missed_start.keys():
+		if ready_peers.has(peer_id) or not Net.players.has(peer_id):
+			_missed_start.erase(peer_id)
+			Net.set_seat_away(peer_id, false)
+
+
+func missed_start(peer_id: int) -> bool:
+	return _missed_start.has(peer_id)
+
+
+## Host: the phone sends positions, so the start reached it after all: it takes its seat back.
+func on_position_heard(peer_id: int) -> void:
+	if _missed_start.erase(peer_id):
+		Net.set_seat_away(peer_id, false)
 
 
 func apply_handover(round_number: int, at: Vector2, facing: int) -> void:

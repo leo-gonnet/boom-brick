@@ -663,6 +663,15 @@ func _rpc_host_closing() -> void:
 	_host_closing = true
 
 
+## Host: a seat whose phone missed a round start plays on autopilot until it is ready. A dropped seat stays away.
+func set_seat_away(peer_id: int, away: bool) -> void:
+	if not is_host() or not players.has(peer_id) or is_bot(peer_id):
+		return
+	if not away and bool(players[peer_id].get("dropped", false)):
+		return
+	_set_away(peer_id, away)
+
+
 func _set_away(peer_id: int, away: bool) -> void:
 	if is_away(peer_id) == away:
 		return

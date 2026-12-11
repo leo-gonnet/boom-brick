@@ -181,7 +181,8 @@ func _rpc_client_ready() -> void:
 		var left_ms := maxi(_break_ends_ms - Time.get_ticks_msec(), 0)
 		_rpc_round_break.rpc_id(sender, _state.round_number, _scores.duplicate(), _target_score, _hold, _holder,
 				left_ms / 1000.0 * Engine.time_scale)
-	elif _state.phase != Phase.WAITING and _state.phase != Phase.ROUND_OVER and not _state.players.has(sender):
+	elif _state.phase != Phase.WAITING and _state.phase != Phase.ROUND_OVER \
+			and (not _state.players.has(sender) or presence_system.missed_start(sender)):
 		_rpc_join_next_round.rpc_id(sender, _scores.duplicate(), _target_score)
 
 
@@ -282,6 +283,8 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_show_match_point(ids)
 	_hud.set_controls_active(true)
 	_state.phase = Phase.COUNTDOWN
+	if Net.is_host():
+		presence_system.cover_missed_start(_ready_peers)
 	var countdown := Tuning.COUNTDOWN_TIME * _pace
 	_show_count(3)
 	_after(countdown / 3.0, _show_count.bind(2))
@@ -343,6 +346,8 @@ func _rpc_go(round_number: int, host_time_ms: int) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _rpc_position(round_number: int, player_position: Vector2, facing: int, time_ms: int) -> void:
 	var sender := multiplayer.get_remote_sender_id()
+	if Net.is_host() and round_number == _state.round_number:
+		presence_system.on_position_heard(sender)
 	if round_number != _state.round_number or not _state.players.has(sender) or sender == Net.my_id() \
 			or Net.is_away(sender) or not player_position.is_finite():
 		return
@@ -568,6 +573,7 @@ func _host_start_round() -> void:
 	for peer_id: int in Net.get_player_ids():
 		colors.append(Net.get_color_index(peer_id))
 	var corners := Seats.spawn_corners(colors, Net.MAX_PLAYERS, _state.rng)
+	presence_system.end_missed_starts(_ready_peers)
 	_rpc_start_round.rpc(_state.round_number + 1, kind, grid.to_array(), _scores.duplicate(), _target_score,
 			_host_round_seconds(), closing, corners)
 
