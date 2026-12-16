@@ -15,19 +15,22 @@ const DART_DOT_GAP := 0.3 * ArenaGrid.CELL_SIZE
 const DART_DOT_RADIUS := 2.5
 const DART_MARCH_SPEED := 1.5 * ArenaGrid.CELL_SIZE
 const DART_DOT_START := 0.4 * ArenaGrid.CELL_SIZE
-const SWING_INSET := 6.0
-const SWING_LINE := 2.5
-const SWING_OUTLINE := 1.5
+const SWING_INSET := 4.0
+const SWING_CORNER := 14
+const SWING_COLOR := Color(0.17, 0.11, 0.18, 0.2)
 
 var _kind := PowerUp.Kind.NONE
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
 var _time := 0.0
 var _marker := Sprite2D.new()
+var _swing_patch := StyleBoxFlat.new()
 
 
 func _ready() -> void:
 	add_child(_marker)
+	_swing_patch.bg_color = SWING_COLOR
+	_swing_patch.set_corner_radius_all(SWING_CORNER)
 
 
 func aim(kind: PowerUp.Kind, from: Vector2, to: Vector2) -> void:
@@ -76,7 +79,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	if _marker.visible:
 		_marker.scale = Vector2.ONE * _pulse()
-	if _kind == PowerUp.Kind.BLOWGUN or _kind == PowerUp.Kind.HAMMER:
+	if _kind == PowerUp.Kind.BLOWGUN:
 		queue_redraw()
 
 
@@ -110,10 +113,8 @@ func _draw_dart_line() -> void:
 
 
 func _draw_swing() -> void:
-	var size := Vector2.ONE * (ArenaGrid.CELL_SIZE - 2.0 * SWING_INSET) * _pulse()
-	var square := Rect2(_to - size / 2.0, size)
-	draw_rect(square, INK, false, SWING_LINE + 2.0 * SWING_OUTLINE)
-	draw_rect(square, DOT_COLOR, false, SWING_LINE)
+	var size := Vector2.ONE * (ArenaGrid.CELL_SIZE - 2.0 * SWING_INSET)
+	draw_style_box(_swing_patch, Rect2(_to - size / 2.0, size))
 
 
 func _pulse() -> float:
