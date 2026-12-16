@@ -582,7 +582,7 @@ func _cross_time(cell: Vector2i, direction: Vector2i) -> float:
 	if flow == -direction:
 		return 1.0 / upstream
 	# Across: the current pushes the bot off its lane; it walks back upstream.
-	return 1.0 / speed + Conveyor.SPEED / speed / upstream
+	return 1.0 / (speed - Conveyor.side_push(speed))
 
 
 func _step_time(cell: Vector2i, direction: Vector2i) -> float:

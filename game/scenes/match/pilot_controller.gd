@@ -117,6 +117,7 @@ func _place_player(player: Player, pilot: PilotController.Pilot, new_position: V
 	pilot.ignored = Movement.still_overlapping(new_position, pilot.ignored)
 	if new_position.distance_squared_to(player.position) > 0.01:
 		player.mark_walking()
+		pilot.walk = direction
 		if _state.has_ice and direction != Vector2i.ZERO and Ice.is_on_ice(_state.arena.grid, new_position):
 			# Slide the way the player pressed: the move itself may be a corner nudge.
 			pilot.slide = direction
@@ -192,7 +193,9 @@ func drift(delta: float) -> void:
 		if player == null or not player.alive:
 			continue
 		var pilot := _state.pilots[peer_id]
-		var drifted := Conveyor.drift(_state.arena.grid, player.position, delta, _state.is_solid, pilot.ignored)
+		var drifted := Conveyor.drift(_state.arena.grid, player.position, delta, _state.is_solid, pilot.ignored,
+				pilot.walk, _state.stats_of(peer_id).speed())
+		pilot.walk = Vector2i.ZERO
 		if drifted != player.position:
 			pilot.ignored = Movement.still_overlapping(drifted, pilot.ignored)
 			player.set_local_state(drifted, player.facing)
@@ -239,3 +242,4 @@ class Pilot:
 	var push_cooldown := 0.0
 	var busy := 0.0
 	var slide := Vector2i.ZERO
+	var walk := Vector2i.ZERO

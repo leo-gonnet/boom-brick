@@ -140,6 +140,7 @@ class Sim:
 				water_turns += 1
 		_last_direction = intent.direction
 
+		var walk := Vector2i.ZERO
 		if frozen > 0.0:
 			frozen -= delta
 			if frozen <= 0.0:
@@ -148,10 +149,14 @@ class Sim:
 			_use_item(intent.face)
 		elif intent.direction != Vector2i.ZERO:
 			var distance := minf(snap.speed * ArenaGrid.CELL_SIZE * delta, intent.max_distance)
+			var before := position
 			position = Movement.move(position, intent.direction, distance,
 					Movement.solid_check(grid, bombs), ignored)
+			if position != before:
+				walk = intent.direction
 			ignored = Movement.still_overlapping(position, ignored)
-		position = Conveyor.drift(grid, position, delta, Movement.solid_check(grid, bombs), ignored)
+		position = Conveyor.drift(grid, position, delta, Movement.solid_check(grid, bombs), ignored,
+				walk, snap.speed)
 		ignored = Movement.still_overlapping(position, ignored)
 		time += delta
 		_close_cells()

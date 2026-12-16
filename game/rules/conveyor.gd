@@ -6,12 +6,14 @@ const SPEED_PIXELS := SPEED * ArenaGrid.CELL_SIZE
 
 
 static func drift(grid: ArenaGrid, position: Vector2, delta: float, is_solid: Callable,
-		ignored: Array[Vector2i] = []) -> Vector2:
+		ignored: Array[Vector2i] = [], walk := Vector2i.ZERO, walk_speed := 0.0) -> Vector2:
 	var cell := ArenaGrid.world_to_cell(position)
 	var flow := grid.flow(cell)
 	if flow == Vector2i.ZERO:
 		return position
 	var distance := SPEED_PIXELS * delta
+	if walk != Vector2i.ZERO and walk != flow and walk != -flow:
+		distance = side_push(walk_speed) * ArenaGrid.CELL_SIZE * delta
 	var incoming := _incoming(grid, cell)
 	if incoming != Vector2i.ZERO and incoming != flow:
 		var axis := 0 if incoming.x != 0 else 1
@@ -24,6 +26,12 @@ static func drift(grid: ArenaGrid, position: Vector2, delta: float, is_solid: Ca
 			position = moved
 			distance -= step
 	return _carry(position, flow, distance, is_solid, ignored)
+
+
+# Walking sideways first takes back what the current pushed, so a push as fast as the walk
+# would keep a confused player on the water.
+static func side_push(walk_speed: float) -> float:
+	return minf(SPEED, walk_speed * Tuning.CONVEYOR_SIDE_PUSH)
 
 
 static func next_cell(grid: ArenaGrid, cell: Vector2i, is_taken: Callable) -> Vector2i:

@@ -13,6 +13,7 @@ const FLAME_LIFETIME := 0.5
 const BOMB_SLIDE_SPEED := 7.0
 
 const CONVEYOR_SPEED := 1.0
+const CONVEYOR_SIDE_PUSH := 0.5  # most it pushes a player walking out sideways, as a share of their speed
 const ICE_SLIDE_SPEED := 4.0
 const POND_SIZE := 3
 

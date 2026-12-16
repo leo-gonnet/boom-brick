@@ -45,6 +45,18 @@ func test_drift_does_not_pull_back_to_the_lane() -> void:
 	check(drifted.x > start.x, "still carried downstream")
 
 
+func test_confused_player_slowly_walks_out() -> void:
+	var solid := Movement.solid_check(_grid, {})
+	var speed := Tuning.CONFUSED_SPEED
+	var pos := ArenaGrid.cell_to_world(MapGen.river_cells()[1])
+	var time := 0.0
+	while time < Tuning.CONFUSE_TIME and _grid.is_water(ArenaGrid.world_to_cell(pos)):
+		pos = Movement.move(pos, Vector2i.UP, speed * CELL / 60.0, solid)
+		pos = Conveyor.drift(_grid, pos, 1.0 / 60.0, solid, [], Vector2i.UP, speed)
+		time += 1.0 / 60.0
+	check_near(time, 2.0, "half a cell at half the confused speed", 0.1)
+
+
 func test_drift_stops_when_blocked() -> void:
 	var loop := MapGen.river_cells()
 	var bombs := {loop[2]: true}
