@@ -618,7 +618,7 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 		var next_arrive := _start_time(cells[1]) if index == 0 else arrive + step
 		var leave := maxf(next_arrive - 0.5 * step, 0.0)
 		var wait := _entry_wait(cells[index + 1], leave, _cross_time(cells[index + 1], direction))
-		if wait == INF:
+		if wait == INF or (wait > 0.0 and not _can_hold(cell)):
 			return false
 		leave += wait
 		next_arrive += wait
@@ -644,6 +644,11 @@ func _cell_ok(cell: Vector2i, enter: float, leave: float, escaping: bool) -> boo
 		if not crossable or leave == INF or leave > start - _margin:
 			return false
 	return true
+
+
+# A confused bot is slower than the river: it cannot stay in place on water.
+func _can_hold(cell: Vector2i) -> bool:
+	return _snap.speed >= Conveyor.SPEED or _snap.grid.flow(cell) == Vector2i.ZERO
 
 
 func _can_stay(cell: Vector2i, enter: float) -> bool:
@@ -698,7 +703,7 @@ func _search(escaping: bool) -> Reach:
 			var time := _start_time(next) if current == _cell else arrive[current] + step
 			var leave := maxf(time - 0.5 * step, 0.0)
 			var wait := _entry_wait(next, leave, _cross_time(next, direction))
-			if wait == INF:
+			if wait == INF or (wait > 0.0 and not _can_hold(current)):
 				continue
 			leave += wait
 			time += wait
@@ -1214,7 +1219,7 @@ func _hold_for_flames(intent: Intent) -> void:
 	var enter := maxf((edge - _snap.position[axis]) * intent.direction[axis], 0.0) / _speed_px
 	var wait := _entry_wait(_heading, enter, _cross_time(_heading, intent.direction))
 	# Waiting where the bot stands must be safer than going on.
-	if wait > 0.0 and wait < INF and _cell_ok(_cell, 0.0, enter + wait, true):
+	if wait > 0.0 and wait < INF and _can_hold(_cell) and _cell_ok(_cell, 0.0, enter + wait, true):
 		intent.direction = Vector2i.ZERO
 		intent.max_distance = 0.0
 		_heading = NO_CELL
