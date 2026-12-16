@@ -5,6 +5,7 @@ const Phase := MatchState.Phase
 const PLAYER_SCENE := preload("res://scenes/match/player.tscn")
 
 const READY_TIMEOUT := 3.0
+const WAITING_TEXT_DELAY := 0.4
 const SEND_RATE := 30.0
 const VIEW_RECT := Rect2(Vector2(0.0, ArenaGrid.CELL_SIZE / 2.0),
 		Arena.PIXEL_SIZE - Vector2(0.0, ArenaGrid.CELL_SIZE))
@@ -33,6 +34,7 @@ var _pace := 1.0
 
 var _ready_peers: Dictionary[int, bool] = {}
 var _ready_deadline := 0
+var _waiting_tween: Tween
 var _hold := false
 var _holder := 0
 var _match_over := false
@@ -94,6 +96,11 @@ func _ready() -> void:
 	keeper_system.add_view(_world, cannons)
 	if DevFlags.has("fast-rounds"):
 		_pace = Tuning.FAST_ROUNDS_PACE
+	_set_arena_visible(false)
+	_hud.set_players(Net.get_player_ids(), Net.my_id(), Net.target_score)
+	_hud.set_local_stats(PlayerStats.new())
+	_waiting_tween = create_tween()
+	_waiting_tween.tween_callback(_show_waiting_text).set_delay(WAITING_TEXT_DELAY)
 	print("[Match] ready with %d players" % Net.players.size())
 	if Net.is_host():
 		_state.rng.seed = int(DevFlags.get_value("seed", str(randi())))
@@ -190,6 +197,7 @@ func _rpc_client_ready() -> void:
 func _rpc_join_next_round(scores: Dictionary, target_score: int) -> void:
 	if _state.phase != Phase.WAITING:
 		return
+	_waiting_tween.kill()
 	_target_score = target_score
 	_scores.assign(scores)
 	_hud.set_players(Net.get_player_ids(), Net.my_id(), _target_score)
@@ -253,6 +261,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_arena.build(grid, _map_kind)
 	for frame: ArenaFrame in _frames:
 		frame.set_map(_map_kind)
+	_set_arena_visible(true)
 	_state.has_water = _arena.has_water()
 	_state.has_ice = grid.has_ice()
 	_state.has_cannons = _map_kind == MapGen.Kind.PIRATE
@@ -788,6 +797,17 @@ func _show_scoreboard() -> void:
 	if hold_break > 0.0 and _state.round_number == 1 and not _hold:
 		_on_hold_pressed()
 		_after(hold_break, _on_hold_pressed)
+
+
+func _set_arena_visible(shown: bool) -> void:
+	_view.visible = shown
+	for frame: ArenaFrame in _frames:
+		frame.visible = shown
+
+
+func _show_waiting_text() -> void:
+	if _state.phase == Phase.WAITING:
+		_hud.show_big_text("Waiting for\nthe other players", 64)
 
 
 func _layout() -> void:
