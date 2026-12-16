@@ -410,8 +410,7 @@ func _rpc_player_died(peer_id: int, killer_id: int, cause: int, chain: PackedInt
 		if peer_id == Net.my_id():
 			Settings.vibrate(Settings.VIBRATION_DEATH_MS)
 		var known_cause := clampi(cause, 0, MatchRecord.Cause.size() - 1) as MatchRecord.Cause
-		var zoo := _state.has_keeper
-		_hud.add_kill(killer_id, peer_id, known_cause, "bad monkey!" if zoo else "oops!")
+		_hud.add_kill(killer_id, peer_id, known_cause)
 		if peer_id == Net.my_id():
 			_hud.show_death_cause(killer_id, peer_id, known_cause, chain)
 		if Net.is_host():

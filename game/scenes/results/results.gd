@@ -147,7 +147,7 @@ static func _stats_text(stats: Dictionary) -> String:
 	parts.append("%d bricks" % int(stats.get("bricks", 0)))
 	var own := int(stats.get("own_goals", 0))
 	if own > 0:
-		parts.append("%d oops" % own)
+		parts.append("%d self-destruct%s" % [own, "" if own == 1 else "s"])
 	return "  ·  ".join(parts)
 
 

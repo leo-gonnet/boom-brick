@@ -20,7 +20,7 @@ const AWARDS: Array[Dictionary] = [
 	{"id": "last_second", "title": "Last second", "text": "Won as the walls closed", "plural": "Won as the walls closed %d times", "medal": Medal.SILVER_FEAT, "min": 1, "per_round": 0.2},
 	{"id": "hunter", "title": "Hunter", "text": "%d kills", "medal": Medal.SILVER_FEAT, "min": 1, "per_round": 1.1},
 	{"id": "kamikaze", "title": "Kamikaze", "text": "Took a victim down %d times", "medal": Medal.BRONZE_FUNNY, "min": 2, "per_round": 0.3},
-	{"id": "oops", "title": "Oops master", "text": "Own bomb %d times", "medal": Medal.BRONZE_FUNNY, "min": 2, "per_round": 0.45},
+	{"id": "oops", "title": "Forgot to run", "text": "Blew themselves up %d times", "medal": Medal.BRONZE_FUNNY, "min": 2, "per_round": 0.45},
 	{"id": "pacifist", "title": "Pacifist", "text": "Won %d rounds, no kill", "medal": Medal.SILVER_FEAT, "min": 2},
 	{"id": "mines", "title": "Minefield", "text": "%d mine kills", "medal": Medal.SILVER_FEAT, "min": 2, "per_round": 0.3},
 	{"id": "pineapples", "title": "Fruit salad", "text": "%d pineapple kill", "plural": "%d pineapple kills", "medal": Medal.SILVER_FEAT, "min": 1, "per_round": 0.2},

@@ -91,7 +91,7 @@ func test_awards_spread_and_skip_ties() -> void:
 	var hunter: Dictionary = awards[ids.find("hunter")]
 	check_eq(hunter["text"], "6 kills", "text with the number")
 	check_eq(hunter["medal"], MatchRecord.Medal.SILVER_FEAT, "a feat: silver")
-	check_eq(awards[ids.find("oops")]["title"], "Oops master", "title")
+	check_eq(awards[ids.find("oops")]["title"], "Forgot to run", "title")
 	check_eq(awards[ids.find("oops")]["medal"], MatchRecord.Medal.BRONZE_FUNNY, "a funny story: bronze")
 	check_eq(ids.find("hunter") < ids.find("oops"), true, "rarer stories first")
 
@@ -125,7 +125,7 @@ func test_one_slip_is_no_award_and_item_kills_split() -> void:
 	var ids: Array[String] = []
 	for award: Dictionary in record.awards(IDS, 1):
 		ids.append(award["id"])
-	check(not ids.has("oops"), "one own bomb: no Oops master")
+	check(not ids.has("oops"), "one own bomb: no Forgot to run")
 	check(not ids.has("crushed"), "one wall: no Crushed")
 	check(ids.has("pineapples") and ids.has("mines"), "pineapple and mine kills are two awards")
 	check_eq(record.line(1).pineapple_kills, 1, "pineapple kill")

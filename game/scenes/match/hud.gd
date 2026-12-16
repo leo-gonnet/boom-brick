@@ -331,7 +331,7 @@ func show_round_tag(text: String) -> void:
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause, own_goal := "oops!") -> void:
+func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause) -> void:
 	var line := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = FEED_BACK
@@ -343,7 +343,7 @@ func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause, own_goal
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	line.add_child(row)
-	if killer_id != 0 and killer_id != victim_id:
+	if killer_id != 0:
 		row.add_child(_feed_name(killer_id))
 	var icon := TextureRect.new()
 	icon.texture = CAUSE_ICONS.get(cause, CAUSE_ICONS[MatchRecord.Cause.BOMB])
@@ -352,10 +352,6 @@ func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause, own_goal
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	row.add_child(icon)
 	row.add_child(_feed_name(victim_id))
-	if killer_id == victim_id:
-		var oops := _feed_label(own_goal)
-		oops.add_theme_color_override("font_color", GOLD)
-		row.add_child(oops)
 	if _feed.get_child_count() < FEED_LINES:
 		_show_feed_line(line)
 	else:
