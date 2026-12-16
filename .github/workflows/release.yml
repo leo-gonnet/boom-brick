@@ -1,6 +1,6 @@
 name: Release
 
-# A pushed tag vMAJOR.MINOR.PATCH builds Linux + Android and publishes them as a GitHub Release.
+# A pushed tag vMAJOR.MINOR.PATCH builds Linux, Windows and Android and publishes them as a GitHub Release.
 # Pull requests that touch the build check the exports still work (debug APK, no release).
 on:
   push:
@@ -108,9 +108,11 @@ jobs:
           android_mode=debug
           [[ "$GITHUB_REF" != refs/tags/* ]] || android_mode=release
           tools/build.sh Linux release
+          tools/build.sh Windows release
           tools/build.sh Android "$android_mode"
           mkdir -p dist
           cp builds/linux/boom-brick.x86_64 "dist/boom-brick-$version-linux.x86_64"
+          cp builds/windows/boom-brick.exe "dist/boom-brick-$version-windows.exe"
           cp builds/android/boom-brick.apk "dist/boom-brick-$version.apk"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           ls -l dist

@@ -21,7 +21,8 @@ if [[ "$mode" == release && -n "$(git -C "$root" status --porcelain)" ]]; then
 fi
 
 # The version comes from git (tools/version.sh). It ships as res://version.txt, which Net compares
-# on join; the Android version name and code are stamped into the presets for this export only.
+# on join; the Android version name and code and the Windows file version (numbers only) are
+# stamped into the presets for this export only.
 # Debug builds join as "dev", like editor runs, so every test copy can play together.
 version="$("$root/tools/version.sh")"
 code="$("$root/tools/version.sh" code)"
@@ -36,7 +37,8 @@ restore() {
 }
 trap restore EXIT
 printf '%s' "$net_version" >"$root/game/version.txt"
-sed -i -e "s/^version\/code=.*/version\/code=$code/" -e "s/^version\/name=.*/version\/name=\"$version\"/" "$presets"
+sed -i -e "s/^version\/code=.*/version\/code=$code/" -e "s/^version\/name=.*/version\/name=\"$version\"/" \
+  -e "s/^application\/\(file\|product\)_version=.*/application\/\1_version=\"${version%%-*}.$code\"/" "$presets"
 # The Android preset is the dev app (package id, name and icon), so editor deploys and debug APKs
 # install beside the release app. Release builds switch to the release id, name and icon.
 if [[ "$mode" == release ]]; then

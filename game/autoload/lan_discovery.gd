@@ -108,9 +108,24 @@ func _poll_responder() -> void:
 
 func _send_discover() -> void:
 	var message := DISCOVER_MESSAGE.to_utf8_buffer()
-	for target: String in TARGETS:
+	for target: String in TARGETS + subnet_broadcasts(IP.get_local_addresses()):
 		_searcher.set_dest_address(target, port())
 		_searcher.put_packet(message)
+
+
+# A phone sharing its hotspot sends 255.255.255.255 to mobile data, so its guests need their own
+# subnet's broadcast address. Godot gives no netmask: /24 fits hotspots and home routers.
+static func subnet_broadcasts(addresses: PackedStringArray) -> Array[String]:
+	var broadcasts: Array[String] = []
+	for address: String in addresses:
+		var parts := address.split(".")
+		if parts.size() != 4 or parts[0] == "127":
+			continue
+		parts[3] = "255"
+		var broadcast := ".".join(parts)
+		if not broadcasts.has(broadcast):
+			broadcasts.append(broadcast)
+	return broadcasts
 
 
 func _poll_searcher() -> void:
@@ -124,8 +139,13 @@ func _poll_searcher() -> void:
 		var info: Dictionary = parsed
 		var key := str(info.get("id", ip))
 		var previous: Dictionary = _games.get(key, {})
-		if ip == "127.0.0.1" and not previous.is_empty() and str(previous["ip"]) != ip:
+		var now := Time.get_ticks_msec()
+		var ip_seen_at := now
+		# A host can answer from several addresses: keep the first one while it still answers.
+		if not previous.is_empty() and str(previous["ip"]) != ip and str(previous["ip"]) != "127.0.0.1" \
+				and (ip == "127.0.0.1" or now - int(previous["ip_seen_at"]) <= int(EXPIRY_TIME * 1000.0)):
 			ip = str(previous["ip"])
+			ip_seen_at = int(previous["ip_seen_at"])
 		var game := {
 			"ip": ip,
 			"name": str(info.get("name", "Game")),
@@ -133,7 +153,8 @@ func _poll_searcher() -> void:
 			"max_players": int(info.get("max_players", 4)),
 			"version": str(info.get("version", "?")),
 			"in_match": is_same(info.get("in_match", false), true),
-			"seen_at": Time.get_ticks_msec(),
+			"seen_at": now,
+			"ip_seen_at": ip_seen_at,
 		}
 		if not _same_game(previous, game):
 			changed = true
