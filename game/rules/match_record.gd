@@ -17,6 +17,7 @@ const AWARDS: Array[Dictionary] = [
 	{"id": "hammer", "title": "Hammer time", "text": "%d hammer kill", "plural": "%d hammer kills", "medal": Medal.GOLD_EXCEPTIONAL, "min": 1, "per_round": 0.1},
 	{"id": "kingslayer", "title": "Kingslayer", "text": "Killed the leader %d times", "medal": Medal.SILVER_FEAT, "min": 2, "per_round": 0.22},
 	{"id": "revenge", "title": "Sweet revenge", "text": "Killed their killer %d times", "medal": Medal.SILVER_FEAT, "min": 2, "per_round": 0.3},
+	{"id": "nemesis", "title": "Nemesis", "text": "Killed {victim} %d times", "medal": Medal.SILVER_FEAT, "min": 3, "per_round": 0.45},
 	{"id": "last_second", "title": "Last second", "text": "Won as the walls closed", "plural": "Won as the walls closed %d times", "medal": Medal.SILVER_FEAT, "min": 1, "per_round": 0.2},
 	{"id": "hunter", "title": "Hunter", "text": "%d kills", "medal": Medal.SILVER_FEAT, "min": 1, "per_round": 1.1},
 	{"id": "kamikaze", "title": "Kamikaze", "text": "Took a victim down %d times", "medal": Medal.BRONZE_FUNNY, "min": 2, "per_round": 0.3},
@@ -215,7 +216,7 @@ func rekey(old_id: int, new_id: int) -> void:
 		_round_ids[index] = new_id
 
 
-func value_of(award_id: String, peer_id: int, winner_id: int) -> int:
+func value_of(award_id: String, peer_id: int, winner_id: int, ids: Array[int]) -> int:
 	var player := line(peer_id)
 	match award_id:
 		"flawless":
@@ -230,6 +231,9 @@ func value_of(award_id: String, peer_id: int, winner_id: int) -> int:
 			return player.kamikazes
 		"revenge":
 			return player.revenges
+		"nemesis":
+			# With two players it would only repeat Hunter.
+			return kills_between.get(Vector2i(peer_id, favourite_victim(peer_id, ids)), 0) if ids.size() > 2 else 0
 		"kingslayer":
 			return player.leader_kills
 		"last_second":
@@ -274,7 +278,7 @@ func awards(ids: Array[int], winner_id: int, limit: int = MAX_AWARDS) -> Array[D
 		var best := 0
 		var second := 0
 		for peer_id: int in ids:
-			var value := value_of(award["id"], peer_id, winner_id)
+			var value := value_of(award["id"], peer_id, winner_id, ids)
 			if value > best:
 				best_id = peer_id
 				second = best
@@ -283,9 +287,12 @@ func awards(ids: Array[int], winner_id: int, limit: int = MAX_AWARDS) -> Array[D
 				second = value
 		if best_id == 0 or best < needed(award) or best < second * LEAD_RATIO:
 			continue
-		found.append({"id": award["id"], "title": award["title"],
+		var entry := {"id": award["id"], "title": award["title"],
 				"text": award_text(award, best / int(award.get("scale", 1))), "peer_id": best_id,
-				"medal": award["medal"]})
+				"medal": award["medal"]}
+		if award["id"] == "nemesis":
+			entry["victim"] = favourite_victim(best_id, ids)
+		found.append(entry)
 	# AWARDS is in priority order: first one award for each player, then the rest in order.
 	var picked: Array[Dictionary] = []
 	var count: Dictionary[int, int] = {}
@@ -313,13 +320,15 @@ static func award_text(award: Dictionary, shown: int) -> String:
 	return text % shown if text.contains("%d") else text
 
 
-func rivalry(ids: Array[int]) -> Dictionary:
-	var best := {}
-	for pair: Vector2i in kills_between:
-		var count := kills_between[pair]
-		if count >= 2 and ids.has(pair.x) and ids.has(pair.y) and count > int(best.get("count", 0)):
-			best = {"killer": pair.x, "victim": pair.y, "count": count}
-	return best
+func favourite_victim(killer: int, ids: Array[int]) -> int:
+	var best_id := 0
+	var best := 0
+	for victim: int in ids:
+		var count: int = kills_between.get(Vector2i(killer, victim), 0)
+		if count > best:
+			best_id = victim
+			best = count
+	return best_id
 
 
 func summary(ids: Array[int], winner_id: int) -> Dictionary:
@@ -336,6 +345,5 @@ func summary(ids: Array[int], winner_id: int) -> Dictionary:
 		"rounds": rounds,
 		"duration": duration,
 		"awards": awards(ids, winner_id),
-		"rivalry": rivalry(ids),
 		"players": players,
 	}

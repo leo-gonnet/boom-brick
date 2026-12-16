@@ -24,6 +24,7 @@ LOGO_FONT = FONTS_OUT / "luckiest_guy" / "luckiest_guy_regular.ttf"
 
 CELL = 64
 S = 2               # supersampling factor
+PORTRAIT = 384
 HI = CELL * S       # 128: drawing size of one cell
 OUTLINE = 3 * S     # outline thickness at hi-res
 
@@ -686,6 +687,11 @@ def draw_player_sheet(color, bot=None):
     for i, facing in enumerate(("down", "up", "left", "right")):
         sheet.paste(down(draw_monkey(color, facing, bot=bot)), (i * CELL, 0))
     return sheet
+
+
+def draw_portrait(color, bot=None):
+    """Large front view for the winner stage of the results screen."""
+    return down(draw_monkey(color, "down", PORTRAIT * S, bot=bot))
 
 
 def draw_dead():
@@ -3475,8 +3481,10 @@ def main():
     save(down(draw_spark(48, 24, 24, 22), (24, 24)), "bomb_spark.png")
     for c in PLAYERS:
         save(draw_player_sheet(c), f"player_{c}.png")
+        save(draw_portrait(c), f"portrait_{c}.png")
         for level in BOT_LEVELS:
             save(draw_player_sheet(c, level), f"player_{c}_bot_{level}.png")
+            save(draw_portrait(c, level), f"portrait_{c}_bot_{level}.png")
     save(draw_dead(), "player_dead.png")
     save(draw_powerup_bomb(), "powerup_bomb.png")
     save(draw_powerup_flame(), "powerup_flame.png")

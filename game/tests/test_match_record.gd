@@ -62,8 +62,8 @@ func test_remontada() -> void:
 	record.start_round(IDS)
 	_round(record, [-3] as Array[int], {2: 1, -3: 1} as Dictionary[int, int])
 	check(record.line(1).was_last, "alone at the bottom")
-	check_eq(record.value_of("remontada", 1, 1), 1, "the winner was last once")
-	check_eq(record.value_of("remontada", 1, 2), 0, "only the match winner")
+	check_eq(record.value_of("remontada", 1, 1, IDS), 1, "the winner was last once")
+	check_eq(record.value_of("remontada", 1, 2, IDS), 0, "only the match winner")
 
 
 func test_awards_spread_and_skip_ties() -> void:
@@ -78,7 +78,7 @@ func test_awards_spread_and_skip_ties() -> void:
 	for count: int in 3:
 		record.add_death(-3, -3, Cause.BOMB, 1.0, 90.0)
 		record.start_round(IDS)
-	var awards := record.awards(IDS, 1, 3)
+	var awards := record.awards(IDS, 1)
 	var ids: Array[String] = []
 	var owners: Array[int] = []
 	for award: Dictionary in awards:
@@ -86,7 +86,7 @@ func test_awards_spread_and_skip_ties() -> void:
 		owners.append(int(award["peer_id"]))
 	check(ids.has("hunter"), "6 kills: Hunter")
 	check(not ids.has("bombs"), "a tie for most bombs: no award")
-	check_eq(awards.size(), 3, "limit")
+	check_eq(awards.size(), MatchRecord.MAX_AWARDS, "limit")
 	check(owners.has(1) and owners.has(-3), "spread over players first")
 	var hunter: Dictionary = awards[ids.find("hunter")]
 	check_eq(hunter["text"], "6 kills", "text with the number")
@@ -132,17 +132,21 @@ func test_one_slip_is_no_award_and_item_kills_split() -> void:
 	check_eq(record.line(2).mine_kills, 2, "mine kills")
 
 
-func test_rivalry_and_rekey() -> void:
+func test_nemesis_and_rekey() -> void:
 	var record := MatchRecord.new()
-	record.start_round(IDS)
-	record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
-	record.start_round(IDS)
-	check(record.rivalry(IDS).is_empty(), "one kill is no rivalry")
-	record.add_death(2, 1, Cause.MINE, 10.0, 90.0)
-	check_eq(record.rivalry(IDS), {"killer": 1, "victim": 2, "count": 2}, "two kills on the same player")
+	for count: int in 3:
+		check(not _award_ids(record).has("nemesis"), "%d kills on one player: no Nemesis yet" % count)
+		record.start_round(IDS)
+		record.add_death(2, 1, Cause.BOMB, 10.0, 90.0)
 	record.rekey(1, 7)
-	check_eq(record.line(7).kills, 2, "the record follows the seat")
-	check_eq(record.rivalry([7, 2] as Array[int]).get("killer"), 7, "rivalry follows too")
+	check_eq(record.line(7).kills, 3, "the record follows the seat")
+	var found := {}
+	for award: Dictionary in record.awards([7, 2, -3] as Array[int], 7, 20):
+		found[award["id"]] = award
+	check_eq(found.get("nemesis", {}).get("peer_id"), 7, "three kills on one player: Nemesis")
+	check_eq(found.get("nemesis", {}).get("victim"), 2, "and it names the victim")
+	for award: Dictionary in record.awards([7, 2] as Array[int], 7, 20):
+		check(award["id"] != "nemesis", "two players: it would repeat Hunter")
 
 
 func test_cockroach_in_seconds() -> void:

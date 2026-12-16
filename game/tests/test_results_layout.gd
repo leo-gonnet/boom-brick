@@ -4,9 +4,10 @@ const Results := preload("res://scenes/results/results.gd")
 const SCENE := preload("res://scenes/results/results.tscn")
 ## A full-length name stays readable beside the widest badge.
 const LONG_NAME := "Maximilianne"
-const BIG_STATS := {"kills": 20, "bombs": 200, "bricks": 400, "own_goals": 9}
+const BIG_STATS := {"kills": 20}
 const BIG_COUNT := 99
 const BIG_SECONDS := 999
+const MAX_SCORE := 7
 const PHONE_SCREEN := Vector2(1440, 648)
 
 
@@ -15,8 +16,8 @@ func test_every_award_badge_fits_beside_a_long_name() -> void:
 	for award: Dictionary in MatchRecord.AWARDS:
 		var medals := VBoxContainer.new()
 		medals.add_child(Results.make_medal({"title": award["title"],
-				"text": MatchRecord.award_text(award, BIG_SECONDS if award.has("scale") else BIG_COUNT), "medal": MatchRecord.Medal.GOLD_EXCEPTIONAL}))
-		var row := Results.make_row(8, {"name": LONG_NAME, "color": 0}, true, BIG_STATS, medals)
+				"text": MatchRecord.award_text(award, BIG_SECONDS if award.has("scale") else BIG_COUNT), "medal": MatchRecord.Medal.GOLD_EXCEPTIONAL}, LONG_NAME))
+		var row := Results.make_row(8, {"name": LONG_NAME, "color": 0, "score": MAX_SCORE}, true, BIG_STATS, medals, MAX_SCORE)
 		Engine.get_main_loop().root.add_child(row)
 		var name_label := _name_label(row)
 		name_label.custom_minimum_size.x = name_label.get_theme_font("font").get_string_size(LONG_NAME,
