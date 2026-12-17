@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (env ITEM=kind;
+# Usage: tools/match_smoke_test.sh [clients=2] [target score=2]   (env ITEM=kind; MAP=name plays only that map;
 #   ROUND=seconds before sudden death, default the 20 s fast round; MAX_ROUNDS=N ends the match after round N,
 #   the leader wins or it is a draw; exit code 0 = all PASS)
 # Ports: a free block N (PORT=N only from tools/test.sh): game port N, discovery N+1.
@@ -33,6 +33,8 @@ fi
 [[ -z "$ROUND" ]] || SIM+=(--sudden-death="$ROUND")
 MAX_ROUNDS="${MAX_ROUNDS:-}"
 [[ -z "$MAX_ROUNDS" ]] || SIM+=(--max-rounds="$MAX_ROUNDS")
+MAP="${MAP:-}"
+[[ -z "$MAP" ]] || SIM+=(--map="$MAP")
 
 run_godot() {  # run_godot <log name> <user args...>
 	local log="$LOGS/$1.log"

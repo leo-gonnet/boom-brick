@@ -7,7 +7,7 @@ Needs ffmpeg (libvorbis or native vorbis encoder). Deterministic (fixed seeds).
 Each track is rendered as a seamless loop: notes and effect tails that pass
 the loop end are folded back onto the loop start, and all bus effects are
 applied so the wrap is sample-exact. Output: game/assets/music/*.ogg.
-Optional args: track names (menu jungle river christmas pirate zoo results).
+Optional args: track names (menu jungle river christmas pirate zoo reef results).
 
 The committed *.ogg.import files set loop=true (results.ogg: loop_offset=19.0,
 the start of its second loop copy). After regenerating, run
@@ -928,6 +928,46 @@ def song_zoo() -> Song:
     return s
 
 
+def song_reef() -> Song:
+    """Lazy underwater bob in G: celesta lead through a watery echo, bubbling harp, dreamy maj7 pad."""
+    s = Song("reef", 112, 24, seed=808)
+    s.duck_depth = 0.15
+    A = ["Gmaj7", "Em7", "Cmaj7", "D7", "Gmaj7", "Bm7", "Cmaj7 D", "G"]
+    B = ["Cmaj7", "Bm7", "Am7", "D7", "Cmaj7", "Bm7", "Am7 D7", "Gmaj7"]
+    ct = chord_track(A + B + A)
+    melA = ["B5/.5 D6/.5 r/.5 B5/.5 A5/.5 G5/.5 F#5/1", "G5/.5 B5/.5 r/.5 G5/.5 E5/.5 D5/.5 E5/1",
+            "E5/.5 G5/.5 B5/.5 E6/.5 D6/.5 B5/.5 G5/1", "A5/1 F#5/.5 D5/.5 C6/1 r/1",
+            "B5/.5 D6/.5 r/.5 B5/.5 A5/.5 G5/.5 F#5/1", "F#5/.5 A5/.5 D6/.5 F#6/.5 E6/.5 D6/.5 A5/1",
+            "E6/.5 D6/.5 B5/.5 G5/.5 F#5/.5 A5/.5 D6/1", "G5/1.5 D5/.5 B4/1 r/1"]
+    melB = ["E5/1 G5/.5 B5/1 A5/.5 G5/1", "F#5/1 A5/.5 D6/1 B5/.5 A5/1",
+            "C6/.5 B5/.5 A5/.5 E5/.5 G5/1 A5/1", "F#5/.5 A5/.5 C6/.5 D6/.5 C6/1 r/1",
+            "G5/.5 E5/.5 G5/.5 B5/.5 D6/1 B5/1", "A5/.5 F#5/.5 D5/.5 F#5/.5 A5/1 D6/1",
+            "C6/.5 B5/.5 A5/.5 G5/.5 F#5/.5 A5/.5 C6/.5 D6/.5", "B5/1.5 A5/.5 G5/1 r/1"]
+    s.notes("celesta", phrase(melA, 0), transpose=-12, gain=0.45, pan=0.1, rev=0.35, dly=0.2)
+    s.notes("flute", phrase(melB, 8), transpose=-12, gain=0.36, pan=-0.05, rev=0.35, dly=0.15)
+    s.notes("celesta", phrase(melB, 8), transpose=-24, gain=0.16, pan=0.35, rev=0.3)
+    s.notes("celesta", phrase(melA, 16), transpose=-12, gain=0.42, pan=0.1, rev=0.35, dly=0.2)
+    s.notes("marimba", phrase(melA, 16), transpose=-12, gain=0.2, pan=-0.3, rev=0.2)
+    # bubbling harp arpeggio rising through each bar, a soft pad holding the chords
+    s.arp(ct, 0, 24, 0.5, [0, 1, 2, 3, 4, 5, 4, 2], "harp", 60, 76, gain=0.16, pan=-0.35, rev=0.35,
+          dly=0.2, vel=0.6)
+    s.arp(ct, 8, 8, 0.25, [4, 5, 6, 7, 6, 5, 4, 5], "glock", 67, 79, gain=0.05, pan=0.45, rev=0.4)
+    s.comp(ct, 0, 24, [(0, 3.8, 0.45, False)], "pad", 55, 71, gain=0.14, pan=0.2, rev=0.4)
+    s.comp(ct, 0, 24, [(1.5, 0.3, 0.6, False), (3.5, 0.3, 0.55, False)], "pizz", 59, 71, gain=0.2,
+           pan=-0.2, rev=0.25, strum=0.004)
+    bounce = [(0, "R", 0.5), (1.5, "5", 0.5), (2, "O", 0.5), (3, "5", 0.5), (3.5, "A", 0.4)]
+    s.bass_line(ct, 0, 24, bounce, octave_lo=28, instr="bass", gain=0.55)
+    groove = {"kick": [0, 2.5], "wood": [(1.5, .45), (3.5, .4)],
+              "shaker": [(x * 0.5, 0.35 + 0.25 * (x % 2 == 0)) for x in range(8)],
+              "bongo_hi": [(1, .45), (3, .45)], "bongo_lo": [(1.75, .5), (3.75, .45)]}
+    s.drums(0, 8, {"kick": [0, 2.5], "shaker": [(x * 0.5, 0.4) for x in range(8)]}, vel=0.7)
+    s.drums(8, 16, groove, vel=0.75)
+    for end in (7, 15, 23):
+        for i, (nm, b) in enumerate([("bongo_hi", 3), ("bongo_hi", 3.25), ("bongo_lo", 3.5), ("bongo_lo", 3.75)]):
+            s.hit(nm, end * 4 + b, 0.5 + 0.08 * i)
+    return s
+
+
 def song_results() -> Song:
     """Fanfare intro (6 beats = 3 s) + gentle 8-bar loop.
 
@@ -969,7 +1009,7 @@ def song_results() -> Song:
 
 SONGS = {"menu": song_menu, "jungle": song_jungle, "river": song_river,
          "christmas": song_christmas, "pirate": song_pirate, "zoo": song_zoo,
-         "results": song_results}
+         "reef": song_reef, "results": song_results}
 
 
 def write_wav(path: Path, x: np.ndarray) -> None:

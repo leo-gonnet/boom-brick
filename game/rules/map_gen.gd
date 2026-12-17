@@ -1,9 +1,9 @@
 class_name MapGen
 extends RefCounted
 
-enum Kind { JUNGLE, RIVER, CHRISTMAS, PIRATE, ZOO }
+enum Kind { JUNGLE, RIVER, CHRISTMAS, PIRATE, ZOO, REEF }
 
-const NAMES: Array[String] = ["Jungle", "River", "Christmas", "Pirate", "Zoo"]
+const NAMES: Array[String] = ["Jungle", "River", "Christmas", "Pirate", "Zoo", "Reef"]
 const RIVER_RECT := Rect2i(4, 3, 5, 5)
 const SEA_ROW := ArenaGrid.HEIGHT / 2
 const BRIDGE_COLUMNS: Array[int] = [3, 6, 9]
@@ -29,13 +29,18 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 		_add_river(grid)
 		rocks = Tuning.RIVER_ROCK_COUNT
 	var kept_open: Array[Vector2i] = []
+	var brick_free: Array[Vector2i] = []
 	if kind == Kind.PIRATE:
 		for x: int in range(1, ArenaGrid.WIDTH - 1):
 			if not BRIDGE_COLUMNS.has(x):
 				grid.set_cell(Vector2i(x, SEA_ROW), ArenaGrid.Cell.SEA)
 		rocks = Tuning.PIRATE_ROCK_COUNT
 		kept_open = pirate_open_cells()
-	var mirror := kind == Kind.CHRISTMAS
+	if kind == Kind.REEF:
+		rocks = Tuning.REEF_ROCK_COUNT
+		kept_open = reef_open_cells()
+		brick_free = kept_open
+	var mirror := kind == Kind.CHRISTMAS or kind == Kind.REEF
 	if kind == Kind.CHRISTMAS:
 		_add_ponds(grid, rng)
 	if kind == Kind.PIRATE:
@@ -47,7 +52,7 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 		_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks, mirror, lanes, kept_open)
 		_add_blocks(grid, rng, ArenaGrid.Cell.TREE, rng.randi_range(0, Tuning.MAX_BANANA_TREES), mirror, lanes,
 				kept_open)
-	_add_bricks(grid, rng, mirror)
+	_add_bricks(grid, rng, mirror, brick_free)
 	return grid
 
 
@@ -107,6 +112,22 @@ static func pirate_open_cells() -> Array[Vector2i]:
 	for shot: int in Cannons.CELLS.size():
 		for step: int in range(1, Cannons.CLEAR_CELLS + 1):
 			result.append(Cannons.cell(shot) + Cannons.direction(shot) * step)
+	return result
+
+
+## Reef: vents and the cells around them stay sand, and so do the side lanes from every corner to the
+## west and east vents, so no monkey starts sealed away from air.
+static func reef_open_cells() -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for vent: Vector2i in Oxygen.CELLS:
+		result.append(vent)
+		for direction: Vector2i in _DIRECTIONS:
+			if _is_inner(vent + direction) and not result.has(vent + direction):
+				result.append(vent + direction)
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in [1, ArenaGrid.WIDTH - 2]:
+			if not result.has(Vector2i(x, y)):
+				result.append(Vector2i(x, y))
 	return result
 
 
@@ -267,9 +288,9 @@ static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: Arena
 				grid.set_cell(each, ArenaGrid.Cell.FLOOR)
 
 
-static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator, mirror: bool) -> void:
+static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator, mirror: bool, brick_free: Array[Vector2i]) -> void:
 	var safe := {}
-	for cell: Vector2i in ArenaGrid.spawn_safe_cells():
+	for cell: Vector2i in ArenaGrid.spawn_safe_cells() + brick_free:
 		safe[cell] = true
 	var candidates: Array[Vector2i] = []
 	for y: int in ArenaGrid.HEIGHT:

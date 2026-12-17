@@ -26,6 +26,9 @@ var keeper_target := 0
 var keeper_still := 0.0
 var keeper_target_seen := Vector2.INF
 var keeper_fed := true
+var has_reef := false
+## Reef: each player's air (Oxygen.step), from the host's updates and predicted in between.
+var air: Dictionary[int, float] = {}
 var round_player_count := 0
 var rng := RandomNumberGenerator.new()
 var awaiting_handover := false
@@ -161,6 +164,7 @@ func clear_round() -> void:
 	keeper_still = 0.0
 	keeper_target_seen = Vector2.INF
 	keeper_fed = true
+	air.clear()
 	closed = 0
 
 

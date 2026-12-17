@@ -46,6 +46,14 @@ func test_counts() -> void:
 			expected = Tuning.JUNGLE_ROCK_COUNT
 		elif kind == MapGen.Kind.PIRATE:
 			expected = Tuning.PIRATE_ROCK_COUNT
+		elif kind == MapGen.Kind.REEF:
+			expected = Tuning.REEF_ROCK_COUNT
+		var no_bricks := {}
+		for cell: Vector2i in ArenaGrid.spawn_safe_cells():
+			no_bricks[cell] = true
+		if kind == MapGen.Kind.REEF:
+			for cell: Vector2i in MapGen.reef_open_cells():
+				no_bricks[cell] = true
 		var rocks := 0
 		var trees := 0
 		for seed_value: int in SEEDS:
@@ -57,13 +65,13 @@ func test_counts() -> void:
 			var seed_trees := grid.count(ArenaGrid.Cell.TREE)
 			check(seed_trees <= Tuning.MAX_BANANA_TREES, "%s: at most %d trees" % [label, Tuning.MAX_BANANA_TREES])
 			trees += seed_trees
-			var dry := 0
+			var free := 0
 			for y: int in ArenaGrid.HEIGHT:
 				for x: int in ArenaGrid.WIDTH:
 					var cell := Vector2i(x, y)
-					if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell) and not grid.is_ice(cell):
-						dry += 1
-			var free := dry - ArenaGrid.spawn_safe_cells().size()
+					if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR and not grid.is_water(cell) and not grid.is_ice(cell) \
+							and not no_bricks.has(cell):
+						free += 1
 			var bricks := grid.count(ArenaGrid.Cell.BRICK)
 			check_near(float(bricks) / (free + bricks), Tuning.BRICK_RATIO, "%s: brick ratio" % label, 0.04)
 		check(rocks >= (expected - 2) * SEEDS, "%s: about %d rocks per map (%d)" % [MapGen.NAMES[kind], expected, rocks])
@@ -133,7 +141,7 @@ func test_pirate_ships_sea_and_bridges() -> void:
 		if chests == 2:
 			doubles += 1
 	check(doubles > 0 and doubles < SEEDS / 2, "pirate: a second chest only sometimes (%d of %d)" % [doubles, SEEDS])
-	for kind: MapGen.Kind in [MapGen.Kind.JUNGLE, MapGen.Kind.RIVER, MapGen.Kind.CHRISTMAS]:
+	for kind: MapGen.Kind in [MapGen.Kind.JUNGLE, MapGen.Kind.RIVER, MapGen.Kind.CHRISTMAS, MapGen.Kind.REEF]:
 		check_eq(_shared_map(kind, 0).count(ArenaGrid.Cell.SEA), 0, "%s: no sea" % MapGen.NAMES[kind])
 
 
@@ -173,8 +181,29 @@ func test_christmas_ponds() -> void:
 				check(x > 1 and y > 1 and x < ArenaGrid.WIDTH - 2 and y < ArenaGrid.HEIGHT - 2,
 						"%s: %s ice a cell from the walls" % [label, cell])
 		check_eq(ice, pond_cells, "%s: two ponds" % label)
-	for kind: MapGen.Kind in [MapGen.Kind.JUNGLE, MapGen.Kind.RIVER, MapGen.Kind.PIRATE, MapGen.Kind.ZOO]:
+	for kind: MapGen.Kind in [MapGen.Kind.JUNGLE, MapGen.Kind.RIVER, MapGen.Kind.PIRATE, MapGen.Kind.ZOO,
+			MapGen.Kind.REEF]:
 		check(not _shared_map(kind, 0).has_ice(), "%s: no ice" % MapGen.NAMES[kind])
+
+
+func test_reef_keeps_vents_and_side_lanes_open() -> void:
+	for seed_value: int in SEEDS:
+		var grid := _shared_map(MapGen.Kind.REEF, seed_value)
+		var label := "reef seed %d" % seed_value
+		for cell: Vector2i in MapGen.reef_open_cells():
+			check_eq(grid.get_cell(cell), ArenaGrid.Cell.FLOOR, "%s: %s sand" % [label, cell])
+		for vent: Vector2i in Oxygen.CELLS:
+			for direction: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				check_eq(grid.get_cell(vent + direction), ArenaGrid.Cell.FLOOR, "%s: around vent %s" % [label, vent])
+		for y: int in range(1, ArenaGrid.HEIGHT - 1):
+			for x: int in [1, ArenaGrid.WIDTH - 2]:
+				check_eq(grid.get_cell(Vector2i(x, y)), ArenaGrid.Cell.FLOOR, "%s: side lane %d, %d" % [label, x, y])
+		for y: int in ArenaGrid.HEIGHT:
+			for x: int in ArenaGrid.WIDTH:
+				var cell := Vector2i(x, y)
+				check_eq(grid.get_cell(cell), grid.get_cell(MapGen.mirror_cell(cell)), "%s: %s mirrored" % [label, cell])
+				check(not grid.is_water(cell) and not grid.is_ice(cell), "%s: no flow, no ice" % label)
+		check_eq(grid.count(ArenaGrid.Cell.SEA), 0, "%s: no sea" % label)
 
 
 func test_connected_means_without_crossing_ice() -> void:
