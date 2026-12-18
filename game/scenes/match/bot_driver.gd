@@ -131,16 +131,10 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 		if shot_in <= Tuning.BOMB_FUSE:
 			snap.add_pineapple(Cannons.cell(_state.cannon_shots), Cannons.RANGE, shot_in)
 	if _state.has_keeper and _state.keeper_mood == Keeper.Mood.MAD and _state.keeper_visit >= 0:
-		var visit := _state.keeper_visit
-		var shot_at := _state.keeper_shot_at
-		var aiming := shot_at < 0.0 and _state.round_time >= Keeper.plan_time(visit) \
-				and _state.round_time < Keeper.forced_shot_time(visit)
-		if aiming or (shot_at >= 0.0 and _state.round_time <= shot_at + Keeper.RANGE / Tuning.KEEPER_DART_SPEED):
+		var time_left := Keeper.visit_time(_state.keeper_visit) - _state.round_time
+		if time_left >= -Keeper.RANGE / Tuning.KEEPER_DART_SPEED:
 			snap.keeper_post = _state.keeper_post
-			if aiming:
-				snap.keeper_time_left = maxf(Keeper.visit_time(visit) - _state.round_time, 0.0)
-			else:
-				snap.keeper_time_left = shot_at - _state.round_time
+			snap.keeper_time_left = time_left
 	if _state.round_time >= _state.sudden_death_at - BotBrain.CLOSING_HORIZON:
 		snap.hurry = _state.round_time >= _state.sudden_death_at
 		for index: int in range(_state.closed, _state.closing_order.size()):

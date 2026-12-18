@@ -166,7 +166,7 @@ func _tick(delta: float) -> void:
 		_clock.step(delta)
 		_sync_round_clock()
 		hazard_system.advance(delta)
-		keeper_system.advance(delta)
+		keeper_system.advance()
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
@@ -531,7 +531,6 @@ func _rpc_mine_buried(mine_id: int, cell: Vector2i) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vector2i, start_time: float) -> void:
 	item_system.apply_dart_shot(dart_id, owner_id, from, direction, start_time)
-	keeper_system.apply_dart_shot(owner_id, start_time)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -608,12 +607,6 @@ func _sync_round_clock() -> void:
 func _rpc_keeper_visit(round_number: int, visit: int, mood: int, post: Vector2i, cells: PackedInt32Array) -> void:
 	if round_number == _state.round_number:
 		keeper_system.apply_visit(visit, mood, post, cells)
-
-
-@rpc("authority", "call_local", "reliable")
-func _rpc_keeper_moved(round_number: int, visit: int, post: Vector2i) -> void:
-	if round_number == _state.round_number:
-		keeper_system.apply_moved(visit, post)
 
 
 @rpc("authority", "call_local", "reliable")

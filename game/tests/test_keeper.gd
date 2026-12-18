@@ -71,37 +71,52 @@ func test_lane_and_post_go_over_stones() -> void:
 		check_eq(Keeper.pick_post(grid, rng).y, 3, "seed %d: the row with open cells" % seed_value)
 
 
-func test_tracks_the_target_row_from_an_open_side() -> void:
+func test_aims_from_a_wall_that_reaches_a_player() -> void:
 	var grid := _border_only()
 	grid.set_cell(Vector2i(4, 6), ArenaGrid.Cell.ROCK)
-	var left := Vector2i(0, 2)
-	check_eq(Keeper.track_post(grid, left, Vector2i(6, 6)), Vector2i(0, 6), "same wall, target row, over the rock")
-	check_eq(Keeper.track_post(grid, left, Vector2i(6, 6), {Vector2i(2, 6): true}), Vector2i(ArenaGrid.WIDTH - 1, 6),
-			"a bomb on his side: other wall")
+	var left := Vector2i(0, 6)
+	var right := Vector2i(ArenaGrid.WIDTH - 1, 6)
+	var player: Array[Vector2i] = [Vector2i(6, 6)]
+	check_eq(_aims(grid, player), [left, right] as Array[Vector2i], "his row, from either wall, over the rock")
+	check_eq(_aims(grid, player, {Vector2i(2, 6): true}), [right] as Array[Vector2i], "a bomb shields one side")
 	var both := {Vector2i(2, 6): true, Vector2i(10, 6): true}
-	check_eq(Keeper.track_post(grid, left, Vector2i(6, 6), both), Vector2i(0, 6), "bombs on both sides: stays")
-	var close := Vector2i(Tuning.KEEPER_MIN_DISTANCE - 1, 6)
-	check_eq(Keeper.track_post(grid, left, close), Vector2i(ArenaGrid.WIDTH - 1, 6), "too close: other wall")
-	check_eq(Keeper.track_post(grid, left, close, {Vector2i(5, 6): true}), Vector2i(0, 6),
-			"too close but the other side is blocked: stays")
+	var off_centre: Array[Vector2i] = [Vector2i(8, 6)]
+	check_eq(_aims(grid, off_centre, both), [left] as Array[Vector2i], "shielded on both sides: from the farther wall")
+	check_eq(_aims(grid, [] as Array[Vector2i]), [Keeper.NO_POST] as Array[Vector2i], "no player: no shot")
 
 
-func test_fires_at_a_still_target_or_at_the_deadline() -> void:
-	var start := Keeper.visit_time(0)
-	check(not Keeper.fires(start - 0.1, 0, 1.0), "not during the warning")
-	check(not Keeper.fires(start + 0.5, 0, Tuning.KEEPER_STILL_TIME - 0.01), "not at a moving target")
-	check(Keeper.fires(start + 0.5, 0, Tuning.KEEPER_STILL_TIME), "at a target still long enough")
-	check(Keeper.fires(Keeper.forced_shot_time(0), 0, 0.0), "at a moving target once time is up")
-	check(not Keeper.fires(Keeper.forced_shot_time(0) - 0.01, 0, 0.0), "not at a moving target before")
+func test_never_aims_point_blank() -> void:
+	var grid := _border_only()
+	var right := Vector2i(ArenaGrid.WIDTH - 1, 6)
+	var close: Array[Vector2i] = [Vector2i(Tuning.KEEPER_MIN_DISTANCE - 1, 6)]
+	check_eq(_aims(grid, close), [right] as Array[Vector2i], "too close to one wall: the other wall")
+	check_eq(_aims(grid, close, {Vector2i(5, 6): true}), [right] as Array[Vector2i],
+			"too close and shielded from the other wall: still from the other wall")
+	var two: Array[Vector2i] = [Vector2i(6, 6), Vector2i(1, 6)]
+	check_eq(_aims(grid, two), [right] as Array[Vector2i], "no wall where another player stands too close")
 
 
-func test_leaves_after_his_shot() -> void:
-	check_near(Keeper.leave_time(0, Keeper.Mood.MAD, 11.0), 11.0 + Tuning.KEEPER_MAD_LINGER, "after the shot")
-	check_near(Keeper.leave_time(0, Keeper.Mood.MAD, -1.0), Keeper.forced_shot_time(0) + Tuning.KEEPER_MAD_LINGER,
-			"after the forced shot")
-	check_near(Keeper.leave_time(0, Keeper.Mood.FEED, -1.0), Keeper.land_time(0) + Tuning.KEEPER_FEED_LINGER,
+func test_mad_visit_aims_briefly_then_fires_and_leaves() -> void:
+	check_near(Keeper.aim_time(0), Tuning.KEEPER_FIRST - Tuning.KEEPER_AIM, "aims just before his visit")
+	check(Keeper.plan_time(0) < Keeper.aim_time(0), "picks his lane after the visit is planned")
+	check_near(Keeper.arrive_time(0, Keeper.Mood.MAD), Keeper.aim_time(0), "mad: shows up as he aims")
+	check_near(Keeper.arrive_time(0, Keeper.Mood.FEED), Keeper.plan_time(0), "feeding: shows up with the warning")
+	check_near(Keeper.leave_time(0, Keeper.Mood.MAD), Keeper.visit_time(0) + Tuning.KEEPER_MAD_LINGER, "after the shot")
+	check_near(Keeper.leave_time(0, Keeper.Mood.FEED), Keeper.land_time(0) + Tuning.KEEPER_FEED_LINGER,
 			"after feeding")
-	check(Keeper.forced_shot_time(0) + Tuning.KEEPER_MAD_LINGER < Keeper.plan_time(1), "gone before the next visit")
+	check(Keeper.leave_time(0, Keeper.Mood.FEED) < Keeper.plan_time(1), "gone before the next visit")
+
+
+func test_dart_arrival_matches_the_real_dart() -> void:
+	var grid := _border_only()
+	for post: Vector2i in [Vector2i(0, 5), Vector2i(ArenaGrid.WIDTH - 1, 5)]:
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			var cell := Vector2i(x, 5)
+			var players: Dictionary[int, Vector2] = {1: ArenaGrid.cell_to_world(cell)}
+			var hit := Items.trace_dart(grid, Keeper.dart_start(post), Keeper.direction(post), Items.DART_MAX_DISTANCE,
+					{}, players, post, true)
+			check_near(Keeper.dart_arrival(post, cell), hit.travelled / Keeper.DART_SPEED_PIXELS,
+					"%s to %s" % [post, cell], Items.DART_STEP / Keeper.DART_SPEED_PIXELS)
 
 
 func test_feed_cells_are_free_floor() -> void:
@@ -153,3 +168,15 @@ func _border_only() -> ArenaGrid:
 			if x == 0 or y == 0 or x == ArenaGrid.WIDTH - 1 or y == ArenaGrid.HEIGHT - 1:
 				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.WALL)
 	return grid
+
+
+func _aims(grid: ArenaGrid, players: Array[Vector2i], bombs: Dictionary = {}) -> Array[Vector2i]:
+	var posts: Array[Vector2i] = []
+	var rng := RandomNumberGenerator.new()
+	for seed_value: int in 20:
+		rng.seed = seed_value
+		var post := Keeper.aim_post(grid, players, rng, bombs)
+		if not posts.has(post):
+			posts.append(post)
+	posts.sort()
+	return posts

@@ -21,10 +21,8 @@ var keeper_visit := -1
 var keeper_mood := Keeper.Mood.FEED
 var keeper_post := Keeper.NO_POST
 var keeper_cells: Array[Vector2i] = []
-var keeper_shot_at := -1.0
-var keeper_target := 0
-var keeper_still := 0.0
-var keeper_target_seen := Vector2.INF
+var keeper_mad_visit := -1
+var keeper_fired := true
 var keeper_fed := true
 var round_player_count := 0
 var rng := RandomNumberGenerator.new()
@@ -156,10 +154,8 @@ func clear_round() -> void:
 	keeper_visit = -1
 	keeper_post = Keeper.NO_POST
 	keeper_cells.clear()
-	keeper_shot_at = -1.0
-	keeper_target = 0
-	keeper_still = 0.0
-	keeper_target_seen = Vector2.INF
+	keeper_mad_visit = -1
+	keeper_fired = true
 	keeper_fed = true
 	closed = 0
 

@@ -24,37 +24,55 @@ static func planned_by(time: float) -> int:
 	return floori((time - plan_time(0)) / Tuning.KEEPER_INTERVAL + 0.000001) + 1
 
 
-static func forced_shot_time(visit: int) -> float:
-	return visit_time(visit) + Tuning.KEEPER_MAX_AIM
+## When a mad keeper shows up, picks his lane and starts to aim: he fires at visit_time.
+static func aim_time(visit: int) -> float:
+	return visit_time(visit) - Tuning.KEEPER_AIM
 
 
 static func land_time(visit: int) -> float:
 	return visit_time(visit) + Tuning.KEEPER_THROW_FLIGHT
 
 
-## shot_at is the round time of his dart, or negative while he has not fired.
-static func leave_time(visit: int, mood: Mood, shot_at: float) -> float:
+static func arrive_time(visit: int, mood: Mood) -> float:
+	return plan_time(visit) if mood == Mood.FEED else aim_time(visit)
+
+
+static func leave_time(visit: int, mood: Mood) -> float:
 	if mood == Mood.FEED:
 		return land_time(visit) + Tuning.KEEPER_FEED_LINGER
-	return (shot_at if shot_at >= 0.0 else forced_shot_time(visit)) + Tuning.KEEPER_MAD_LINGER
+	return visit_time(visit) + Tuning.KEEPER_MAD_LINGER
 
 
-static func fires(time: float, visit: int, still_time: float) -> bool:
-	return time >= visit_time(visit) and (still_time >= Tuning.KEEPER_STILL_TIME or time >= forced_shot_time(visit))
+## A random post whose dart reaches a player, with no player in its lane too close to the keeper.
+## Without one, he still aims at a random player, from the farther wall. NO_POST without players.
+static func aim_post(grid: ArenaGrid, players: Array[Vector2i], rng: RandomNumberGenerator,
+		bombs: Dictionary = {}) -> Vector2i:
+	var posts: Array[Vector2i] = []
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in [0, ArenaGrid.WIDTH - 1]:
+			var cells := lane(grid, Vector2i(x, y), bombs)
+			var reaches := false
+			var near := false
+			for cell: Vector2i in players:
+				if cells.has(cell):
+					reaches = true
+					near = near or absi(cell.x - x) < Tuning.KEEPER_MIN_DISTANCE
+			if reaches and not near:
+				posts.append(Vector2i(x, y))
+	if not posts.is_empty():
+		return posts[rng.randi_range(0, posts.size() - 1)]
+	if players.is_empty():
+		return NO_POST
+	var target := players[rng.randi_range(0, players.size() - 1)]
+	var far_x := 0 if target.x * 2 >= ArenaGrid.WIDTH - 1 else ArenaGrid.WIDTH - 1
+	return Vector2i(far_x, clampi(target.y, 1, ArenaGrid.HEIGHT - 2))
 
 
-## His post in the target's row: on his own wall if his dart reaches the target from there and not too close,
-## else on the other wall if it reaches from there.
-static func track_post(grid: ArenaGrid, post: Vector2i, target: Vector2i, bombs: Dictionary = {}) -> Vector2i:
-	var row := clampi(target.y, 1, ArenaGrid.HEIGHT - 2)
-	var here := Vector2i(post.x, row)
-	var there := Vector2i(ArenaGrid.WIDTH - 1 - post.x, row)
-	var near := absi(target.x - here.x) < Tuning.KEEPER_MIN_DISTANCE
-	if lane(grid, here, bombs).has(target) and not near:
-		return here
-	if lane(grid, there, bombs).has(target):
-		return there
-	return here
+## Seconds from his shot until the dart hits a player standing in cell: it leaves from the muzzle and hits
+## as soon as its tip enters the player's cell.
+static func dart_arrival(post: Vector2i, cell: Vector2i) -> float:
+	var lead := Tuning.KEEPER_DART_MUZZLE + 0.5 + Items.DART_RADIUS / ArenaGrid.CELL_SIZE
+	return maxf(absi(cell.x - post.x) - lead, 0.0) / Tuning.KEEPER_DART_SPEED
 
 
 static func direction(post: Vector2i) -> Vector2i:

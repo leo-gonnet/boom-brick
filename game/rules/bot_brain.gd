@@ -461,7 +461,7 @@ func _perceive_keeper(delta: float) -> void:
 	if _keeper_seen == Keeper.NO_POST:
 		return
 	for cell: Vector2i in Keeper.lane(_snap.grid, _keeper_seen, _solid_bombs):
-		var arrival := _snap.keeper_time_left + absi(cell.x - _keeper_seen.x) / Tuning.KEEPER_DART_SPEED
+		var arrival := _snap.keeper_time_left + Keeper.dart_arrival(_keeper_seen, cell)
 		if arrival >= 0.0:
 			_keeper_darts[cell] = arrival
 
