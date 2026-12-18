@@ -5,9 +5,9 @@ extends RefCounted
 ## meet at once.
 ## Christmas ice is random, under rocks and bricks too.
 
-enum Kind { JUNGLE, RIVER, CHRISTMAS, PIRATE, ZOO }
+enum Kind { JUNGLE, RIVER, CHRISTMAS, PIRATE, ZOO, REEF }
 
-const NAMES: Array[String] = ["Jungle", "River", "Christmas", "Pirate", "Zoo"]
+const NAMES: Array[String] = ["Jungle", "River", "Christmas", "Pirate", "Zoo", "Reef"]
 const RIVER_RECT := Rect2i(4, 3, 5, 5)
 const SEA_ROW := ArenaGrid.HEIGHT / 2
 const BRIDGE_COLUMNS: Array[int] = [3, 6, 9]
@@ -25,7 +25,7 @@ static func generate(kind: Kind, rng: RandomNumberGenerator, attempts := Tuning.
 			continue
 		var thawed := _thaw_rocks(grid, rng) if kind == Kind.CHRISTMAS else ([] as Array[Vector2i])
 		_add_bricks(grid, kind, rng, thawed)
-		if keeps_rivals_apart(grid):
+		if keeps_rivals_apart(grid) and (kind != Kind.REEF or gives_first_breath(grid)):
 			return grid
 	push_warning("[MapGen] no %s map found" % NAMES[kind])
 	_add_bricks(ground, kind, rng)
@@ -56,6 +56,17 @@ static func has_loops(grid: ArenaGrid) -> bool:
 
 static func keeps_rivals_apart(grid: ArenaGrid) -> bool:
 	return Array(MapQuality.contact_seconds(MapQuality.cells_of(grid))).min() >= Tuning.MAP_MIN_CONTACT
+
+
+## Reef: from every start, a vent of the first pair is near enough to breathe, bricks broken on the way.
+static func gives_first_breath(grid: ArenaGrid) -> bool:
+	var cells := MapQuality.cells_of(grid)
+	return Array(MapQuality.spawn_indexes()).all(func(spawn: int) -> bool:
+		var seconds := MapQuality.travel_seconds(cells, spawn)
+		return range(Oxygen.CELLS.size()).any(func(vent: int) -> bool:
+			var cell := Oxygen.CELLS[vent]
+			return Oxygen.pair_of(vent) == 0 \
+					and seconds[cell.y * ArenaGrid.WIDTH + cell.x] <= Tuning.REEF_FIRST_BREATH))
 
 
 ## Never the map just played, unless it is the only one; among the others, one of the least played.
@@ -113,6 +124,21 @@ static func pirate_open_cells() -> Array[Vector2i]:
 	for shot: int in Cannons.CELLS.size():
 		for step: int in range(1, Cannons.CLEAR_CELLS + 1):
 			result.append(Cannons.cell(shot) + Cannons.direction(shot) * step)
+	return result
+
+
+## Reef: bare sand around each vent and in a cross that links every vent through the centre, so air is always a
+## walk away once out of the start corner.
+static func reef_open_cells() -> Array[Vector2i]:
+	var centre := Vector2i(ArenaGrid.WIDTH / 2, ArenaGrid.HEIGHT / 2)
+	var result: Array[Vector2i] = [centre]
+	for vent: Vector2i in Oxygen.CELLS:
+		for direction: Vector2i in _DIRECTIONS:
+			result.append(vent + direction)
+		var cell := vent
+		while cell != centre:
+			result.append(cell)
+			cell += (centre - cell).sign()
 	return result
 
 
@@ -183,7 +209,7 @@ static func _add_ice(grid: ArenaGrid, rng: RandomNumberGenerator) -> void:
 static func _add_trees(grid: ArenaGrid, kind: Kind, rng: RandomNumberGenerator) -> void:
 	var spots := inner_cells().filter(func(cell: Vector2i) -> bool:
 		return is_dry_floor(grid, cell) and (RIVER_RECT.has_point(cell) if kind == Kind.RIVER else not _is_near_start(cell)) \
-				and not (kind == Kind.PIRATE and pirate_open_cells().has(cell)))
+				and not _kept_open(kind).has(cell))
 	shuffle(spots, rng)
 	var luck := rng.randf()
 	var trees := 0 if luck < Tuning.NO_TREE_CHANCE else 2 if luck < Tuning.NO_TREE_CHANCE + Tuning.TWO_TREES_CHANCE else 1
@@ -197,6 +223,15 @@ static func _add_trees(grid: ArenaGrid, kind: Kind, rng: RandomNumberGenerator) 
 			grid.set_cell(spot, ArenaGrid.Cell.FLOOR)
 
 
+static func _kept_open(kind: Kind) -> Array[Vector2i]:
+	match kind:
+		Kind.PIRATE:
+			return pirate_open_cells()
+		Kind.REEF:
+			return reef_open_cells()
+	return []
+
+
 static func _is_near_start(cell: Vector2i) -> bool:
 	return ArenaGrid.spawn_cells().any(func(spawn: Vector2i) -> bool:
 		var offset := (cell - spawn).abs()
@@ -205,9 +240,7 @@ static func _is_near_start(cell: Vector2i) -> bool:
 
 ## Rocks go where the map is still open, until only corridors are left.
 static func _add_walls(grid: ArenaGrid, kind: Kind, rng: RandomNumberGenerator) -> void:
-	var banned := rock_free_cells()
-	if kind == Kind.PIRATE:
-		banned.append_array(pirate_open_cells())
+	var banned := rock_free_cells() + _kept_open(kind)
 	var candidates := inner_cells()
 	shuffle(candidates, rng)
 	for cell: Vector2i in candidates:
@@ -284,6 +317,8 @@ static func _thaw_rocks(grid: ArenaGrid, rng: RandomNumberGenerator) -> Array[Ve
 
 static func _add_bricks(grid: ArenaGrid, kind: Kind, rng: RandomNumberGenerator, kept_empty: Array[Vector2i] = []) -> void:
 	var starts := ArenaGrid.spawn_safe_cells()
+	if kind == Kind.REEF:
+		starts.append_array(reef_open_cells())
 	var cells := inner_cells().filter(func(cell: Vector2i) -> bool:
 		return _can_build(grid, cell) and not starts.has(cell) and not kept_empty.has(cell))
 	shuffle(cells, rng)

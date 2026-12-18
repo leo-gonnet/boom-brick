@@ -29,6 +29,7 @@ const MAP_MAX_OPEN_SQUARES: Dictionary[MapGen.Kind, int] = {
 	MapGen.Kind.CHRISTMAS: 16,
 	MapGen.Kind.PIRATE: 14,
 	MapGen.Kind.ZOO: 16,
+	MapGen.Kind.REEF: 24,
 }
 const MAP_MAX_WALL := 4
 const MAP_MAX_NOOK_CELLS := 6
@@ -40,6 +41,7 @@ const MAP_GAPS: Dictionary[MapGen.Kind, Vector2] = {
 	MapGen.Kind.CHRISTMAS: Vector2(0.0, 0.08),
 	MapGen.Kind.PIRATE: Vector2(0.0, 0.08),
 	MapGen.Kind.ZOO: Vector2(0.0, 0.08),
+	MapGen.Kind.REEF: Vector2(0.0, 0.08),
 }
 ## How long a player with one bomb needs to break a brick and walk on.
 const MAP_BRICK_SECONDS := 4.5
@@ -68,6 +70,18 @@ const KEEPER_MAD_LINGER := 0.6
 const KEEPER_FEED_LINGER := 0.4
 const KEEPER_DART_MUZZLE := 0.3
 const SLEEP_TIME := 2.0
+
+const AIR_MAX := 15.0
+const AIR_REFILL_TIME := 5.0
+## Most seconds from a start to the first vents, bricks broken on the way: a fair first breath.
+const REEF_FIRST_BREATH := 12.0
+const AIR_LOW := 4.0
+const AIR_LOW_REARM := 6.0
+const GASP_TIME := 3.0
+const GASP_SPEED_FACTOR := 0.75
+const VENT_INTERVAL := 20.0
+const VENT_WARNING := 3.0
+const AIR_SEND_RATE := 8.0
 
 const POWER_UP_DROP_CHANCE := 0.3
 const WEIGHT_BOMB := 25

@@ -3268,6 +3268,460 @@ def build_zoo_preview():
     return frame_arena(shown, Image.open(OUT / "zoo_border_post.png").convert("RGBA")).convert("RGB")
 
 
+REEF = {
+    "sand": "#A9DCC9",
+    "sand_alt": "#A0D4C1",
+    "sand_dark": "#7FBBA7",
+    "caustic": "#E2FFF3",
+    "coral": "#FF8A73",
+    "coral_light": "#FFB8A3",
+    "coral_dark": "#D65A4C",
+    "coral_deep": "#A63E3E",
+    "sandstone": "#F0D69A",
+    "sandstone_light": "#FAEBC2",
+    "sandstone_dark": "#C9A562",
+    "star": "#FF9F43",
+    "star_dark": "#D96B1F",
+    "rock": "#6E7E9C",
+    "rock_light": "#98A8C4",
+    "rock_dark": "#4E5A76",
+    "rock_deep": "#363F58",
+    "kelp": "#3FAE6A",
+    "kelp_light": "#7ED68F",
+    "kelp_dark": "#23784A",
+    "anemone": "#C46BE0",
+    "anemone_light": "#E6A8F5",
+    "sponge": "#F5C445",
+    "sponge_light": "#FFE79A",
+    "sponge_dark": "#B9862A",
+    "shell": "#EEE8F5",
+    "shell_rib": "#B8A9D6",
+    "shell_dark": "#8C7DB3",
+    "mantle": "#3F8FE0",
+    "mantle_light": "#8FD4FF",
+    "mantle_dark": "#24589E",
+    "pearl": "#FFF8F4",
+    "pearl_shade": "#E8C9D8",
+    "grain": "#D9C08A",
+    "vent": "#5D7480",
+    "vent_light": "#8CA4AE",
+    "vent_dark": "#3E525C",
+    "vent_hole": "#17303A",
+    "bubble": "#D8FAFF",
+    "bubble_rim": "#4FC6E6",
+    "bubble_ink": "#0E3F55",
+}
+EDGE_THEMES["reef"] = {"cap": rgba("#6FB0A8"), "face": rgba("#3E7C84"),
+                       "seam": rgba("#25515E"), "shine": rgba("#5B9CA0"),
+                       "lip": rgba("#2E6670"), "cap_seam": rgba("#4F9490")}
+REEF_CAUSTIC_SEEDS = {51: (0.0, 1.7), 52: (2.1, 4.4)}
+
+
+def caustic_mask(phase_a, phase_b):
+    """Light net the waves throw on the sand. Whole periods per cell, so it tiles seamlessly."""
+    m = Image.new("L", (HI, HI), 0)
+    px = m.load()
+    for y in range(HI):
+        v = 2 * math.pi * y / HI
+        for x in range(HI):
+            u = 2 * math.pi * x / HI
+            f = math.sin(2 * u + 1.4 * math.sin(v + phase_a)) + math.sin(2 * v + 1.4 * math.sin(u + phase_b))
+            g = math.sin(u - v + 1.1 * math.sin(u + v + phase_a))
+            line = max(math.exp(-(f * f) / 0.05), 0.7 * math.exp(-(g * g) / 0.03))
+            px[x, y] = int(255 * line)
+    return m
+
+
+def draw_reef_floor(base, seed):
+    """Sea floor: pale sand under blue-green water, a soft caustic net, a few ripples and pebbles."""
+    img = Image.new("RGBA", (HI, HI), rgba(base))
+    rnd = random.Random(seed)
+    blot, bd = mask((HI, HI))
+    for _ in range(5):
+        x, y, r = rnd.randint(14, 114), rnd.randint(14, 114), rnd.randint(10, 18)
+        bd.ellipse((x - r, y - r * 0.6, x + r, y + r * 0.6), fill=255)
+    paint(img, soft(blot, 7), REEF["sand_dark"], 40)
+    paint(img, soft(caustic_mask(*REEF_CAUSTIC_SEEDS[seed]), 1.5), REEF["caustic"], 70)
+    d = ImageDraw.Draw(img)
+    for _ in range(3):
+        x, y = rnd.randint(12, 116), rnd.randint(12, 116)
+        d.ellipse((x - 4, y - 3, x + 4, y + 3), fill=rgba(REEF["sand_dark"]))
+        d.ellipse((x - 2, y - 2, x + 1, y), fill=rgba(REEF["caustic"]))
+    return down(img)
+
+
+def reef_edge_deco(img, side):
+    """Barnacles and little coral tufts on the rim, spaced so tiles still join left to right."""
+    d = ImageDraw.Draw(img)
+    if side == "top":
+        spots = ((22, HI // 2 + 6, "coral"), (86, HI // 2 + 8, "anemone"))
+    elif side in ("bottom", "bottom_left"):
+        spots = ((40, 14, "coral"), (104, 12, "kelp")) if side == "bottom" else ((30, 14, "anemone"),)
+    elif side == "left":
+        spots = ((38, 30, "coral"), (70, 96, "kelp"))
+    else:
+        spots = ((40, 100, "coral"),)
+    for (x, y, kind) in spots:
+        if kind == "kelp":
+            for k in (-6, 0, 6):
+                d.line((x + k, y + 6, x + k * 2, y - 8), fill=rgba(PAL["ink"]), width=7)
+            for k in (-6, 0, 6):
+                d.line((x + k, y + 6, x + k * 2, y - 8), fill=rgba(REEF["kelp"]), width=3)
+        else:
+            col, light = (REEF["coral"], REEF["coral_light"]) if kind == "coral" else (REEF["anemone"], REEF["anemone_light"])
+            for (dx, dy, r) in ((-7, 2, 6), (6, 3, 6), (0, -4, 7)):
+                d.ellipse((x + dx - r - 3, y + dy - r - 3, x + dx + r + 3, y + dy + r + 3), fill=rgba(PAL["ink"]))
+            for (dx, dy, r) in ((-7, 2, 6), (6, 3, 6), (0, -4, 7)):
+                d.ellipse((x + dx - r, y + dy - r, x + dx + r, y + dy + r), fill=rgba(col))
+                d.ellipse((x + dx - 2, y + dy - r + 2, x + dx + 2, y + dy - r + 5), fill=rgba(light))
+
+
+def draw_reef_edge(side):
+    """Reef rock rim: the shared edge layout in sea-green stone, dotted with coral and kelp."""
+    if side.endswith("right"):
+        return draw_reef_edge(side.replace("right", "left")).transpose(Image.FLIP_LEFT_RIGHT)
+    img = draw_edge(side, "reef").resize((HI, HI), Image.LANCZOS)
+    reef_edge_deco(img, side)
+    return down(img)
+
+
+def draw_coral_block():
+    """Breakable coral block: brain coral grooves on the face, polyps on top."""
+    img = new()
+    body, top = block_masks()
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, body, REEF["coral"])
+    paint(img, top, REEF["coral_light"])
+    groove, gd = mask((HI, HI))
+    for row, y in enumerate((60, 80, 100)):
+        pts = [(x, y + 6 * math.sin(x / 9 + row * 1.9)) for x in range(10, 120, 4)]
+        gd.line(pts, fill=255, width=5, joint="curve")
+    groove = inter(groove, minus(body, top))
+    paint(img, groove, REEF["coral_dark"])
+    paint(img, shift(groove, 0, 3), REEF["coral_light"], 120)
+    d = ImageDraw.Draw(img)
+    for (x, y) in ((26, 24), (48, 18), (72, 26), (96, 18), (38, 34), (86, 34), (108, 30), (60, 36)):
+        d.ellipse((x - 5, y - 4, x + 5, y + 4), fill=rgba(REEF["coral_dark"]))
+        d.ellipse((x - 2, y - 2, x + 2, y + 1), fill=rgba(REEF["coral_deep"]))
+    bottom_shade(img, body, REEF["coral_deep"], 10, alpha=150)
+    top_highlight(img, top, "#FFFFFF", 6, alpha=100)
+    return down(img)
+
+
+def starfish_mask(size, cx, cy, r, rot=-90):
+    m, d = mask(size)
+    pts = []
+    for i in range(10):
+        a = math.radians(rot + i * 36)
+        rr = r if i % 2 == 0 else r * 0.45
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    d.polygon(pts, fill=255)
+    return rounded(m, 2)
+
+
+def draw_sandstone_block():
+    """Breakable block of packed sand in layers, a starfish stuck on its face."""
+    img = new()
+    body, top = block_masks()
+    paint(img, dilate(body, OUTLINE), PAL["ink"])
+    paint(img, body, REEF["sandstone"])
+    paint(img, top, REEF["sandstone_light"])
+    d = ImageDraw.Draw(img)
+    for y in (66, 90):
+        d.line((10, y, 118, y), fill=rgba(REEF["sandstone_dark"]), width=3)
+        d.line((10, y + 3, 118, y + 3), fill=rgba(REEF["sandstone_light"]), width=2)
+    rnd = random.Random(53)
+    for _ in range(9):
+        x, y = rnd.randint(18, 110), rnd.randint(52, 114)
+        d.ellipse((x - 3, y - 2, x + 3, y + 2), fill=rgba(REEF["sandstone_dark"]))
+    for (x, y) in ((30, 26), (92, 22), (62, 34)):
+        d.ellipse((x - 4, y - 3, x + 4, y + 3), fill=rgba(REEF["sandstone_dark"]))
+    star_m = starfish_mask((HI, HI), 80, 84, 22, rot=-80)
+    paint(img, dilate(star_m, 3), PAL["ink"])
+    paint(img, star_m, REEF["star"])
+    bottom_shade(img, star_m, REEF["star_dark"], 5, alpha=220, blur=1)
+    for (x, y) in ((80, 76), (73, 86), (87, 86), (80, 92)):
+        d.ellipse((x - 2, y - 2, x + 2, y + 2), fill=rgba(REEF["sandstone_light"]))
+    bottom_shade(img, body, REEF["sandstone_dark"], 10, alpha=170)
+    top_highlight(img, top, "#FFFFFF", 6, alpha=110)
+    return down(img)
+
+
+def draw_reef_rock():
+    """Indestructible reef rock: a dark round boulder, kelp at its foot and an anemone on top."""
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((10, 98, 118, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 80)
+    rock, rd = mask((HI, HI))
+    rd.ellipse((12, 42, 116, 118), fill=255)
+    rd.ellipse((18, 26, 78, 96), fill=255)
+    rd.ellipse((50, 18, 110, 92), fill=255)
+    rock = rounded(rock, 3)
+    paint(img, dilate(rock, OUTLINE), PAL["ink"])
+    paint(img, rock, REEF["rock"])
+    top_highlight(img, rock, REEF["rock_light"], 22, alpha=230, blur=5)
+    bottom_shade(img, rock, REEF["rock_dark"], 26, alpha=230, blur=5)
+    d = ImageDraw.Draw(img)
+    for (x, y, r) in ((38, 66, 7), (88, 72, 6), (60, 92, 8), (96, 50, 5), (30, 92, 5)):
+        d.ellipse((x - r, y - r * 0.8, x + r, y + r * 0.8), fill=rgba(REEF["rock_deep"]))
+        d.ellipse((x - r + 2, y - r * 0.8 + 3, x + r - 2, y + r * 0.8), fill=rgba(REEF["rock_dark"]))
+    kelp, kd = mask((HI, HI))
+    for (x, h, lean) in ((20, 40, -6), (30, 30, 4), (104, 44, 6), (94, 30, -4)):
+        pts = [(x + lean * (t / 6) + 4 * math.sin(t * 1.3), 116 - h * t / 6) for t in range(7)]
+        kd.line(pts, fill=255, width=8, joint="curve")
+    paint(img, dilate(kelp, 3), PAL["ink"])
+    paint(img, kelp, REEF["kelp"])
+    top_highlight(img, kelp, REEF["kelp_light"], 3, alpha=200, blur=1)
+    an, ad = mask((HI, HI))
+    ad.ellipse((50, 18, 80, 36), fill=255)
+    for k in range(7):
+        a = math.radians(200 + k * 23)
+        ad.line((65, 28, 65 + 18 * math.cos(a), 26 + 14 * math.sin(a)), fill=255, width=6)
+    paint(img, dilate(an, 3), PAL["ink"])
+    paint(img, an, REEF["anemone"])
+    top_highlight(img, an, REEF["anemone_light"], 5, alpha=230, blur=1)
+    d.ellipse((60, 24, 70, 32), fill=rgba(shade(REEF["anemone"], 0.6)))
+    return down(img)
+
+
+def draw_reef_rock_tubes():
+    """Second reef rock look: a broad flat boulder with yellow tube sponges, same rock and ink as the first."""
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((6, 100, 122, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 80)
+    rock, rd = mask((HI, HI))
+    rd.ellipse((8, 56, 120, 118), fill=255)
+    rd.ellipse((14, 40, 70, 100), fill=255)
+    rd.ellipse((58, 46, 114, 104), fill=255)
+    rock = rounded(rock, 3)
+    paint(img, dilate(rock, OUTLINE), PAL["ink"])
+    paint(img, rock, REEF["rock"])
+    top_highlight(img, rock, REEF["rock_light"], 20, alpha=230, blur=5)
+    bottom_shade(img, rock, REEF["rock_dark"], 24, alpha=230, blur=5)
+    d = ImageDraw.Draw(img)
+    for (x, y, r) in ((30, 78, 6), (98, 82, 7), (62, 100, 7), (84, 64, 4), (22, 100, 4)):
+        d.ellipse((x - r, y - r * 0.8, x + r, y + r * 0.8), fill=rgba(REEF["rock_deep"]))
+        d.ellipse((x - r + 2, y - r * 0.8 + 3, x + r - 2, y + r * 0.8), fill=rgba(REEF["rock_dark"]))
+    tubes = ((46, 62, 30, 9), (62, 60, 44, 10), (78, 64, 24, 8))
+    sponge, sd = mask((HI, HI))
+    for (x, base, h, r) in tubes:
+        sd.rounded_rectangle((x - r, base - h, x + r, base), radius=r, fill=255)
+    paint(img, dilate(sponge, 3), PAL["ink"])
+    paint(img, sponge, REEF["sponge"])
+    top_highlight(img, sponge, REEF["sponge_light"], 6, alpha=220, blur=1)
+    bottom_shade(img, sponge, REEF["sponge_dark"], 8, alpha=200, blur=1)
+    for (x, base, h, r) in tubes:
+        top = base - h
+        d.ellipse((x - r + 2, top + 1, x + r - 2, top + 9), fill=rgba(REEF["sponge_dark"]))
+        d.ellipse((x - r + 5, top + 4, x + r - 5, top + 9), fill=rgba(shade(REEF["sponge_dark"], 0.55)))
+    kelp, kd = mask((HI, HI))
+    for (x, h, lean) in ((14, 34, -5), (112, 38, 5), (104, 26, -3)):
+        pts = [(x + lean * (t / 6) + 4 * math.sin(t * 1.3), 116 - h * t / 6) for t in range(7)]
+        kd.line(pts, fill=255, width=8, joint="curve")
+    paint(img, dilate(kelp, 3), PAL["ink"])
+    paint(img, kelp, REEF["kelp"])
+    top_highlight(img, kelp, REEF["kelp_light"], 3, alpha=200, blur=1)
+    return down(img)
+
+
+CLAM_MOUTH = (64, 64)
+
+
+def scallop_mask(box, y_cut, below, folds):
+    """Half of an ellipse (above or below y_cut) whose open rim zigzags like a giant clam's."""
+    x0, y0, x1, y1 = box
+    cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+    m, d = mask((HI, HI))
+    d.ellipse(box, fill=255)
+    cut, cd = mask((HI, HI))
+    if below:
+        half = math.sqrt(max(0.0, 1 - ((y_cut - cy) / ry) ** 2)) * rx
+        pts = [(cx - half + 2 * half * i / 64, y_cut + 3 - 6 * math.cos(math.pi * folds * i / 32)) for i in range(65)]
+        cd.polygon([(0, HI), *pts, (HI, HI)], fill=255)
+    else:
+        cd.rectangle((0, 0, HI, y_cut), fill=255)
+        outer = []
+        for i in range(4 * folds + 1):
+            t = math.pi * i / (4 * folds)
+            r = 1.0 + (0.08 if i % 4 == 2 else 0.0)
+            outer.append((cx - rx * r * math.cos(t), cy - ry * r * math.sin(t)))
+        d.polygon(outer, fill=255)
+    return inter(m, cut)
+
+
+def shell_ribs(img, m, hinge, count, spread):
+    rib, rd = mask((HI, HI))
+    hx, hy = hinge
+    for i in range(count):
+        a = math.radians(spread[0] + (spread[1] - spread[0]) * i / (count - 1))
+        rd.line((hx, hy, hx + 120 * math.cos(a), hy + 120 * math.sin(a)), fill=255, width=4)
+    paint(img, inter(rib, m), REEF["shell_rib"])
+
+
+def draw_clam_base():
+    """Giant clam, open (the Reef banana tree): the pearl in its mouth is the fruit overlay."""
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((8, 102, 120, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 80)
+    back = scallop_mask((14, 10, 114, 110), 64, False, 7)
+    paint(img, dilate(back, OUTLINE), PAL["ink"])
+    paint(img, back, REEF["shell"])
+    shell_ribs(img, back, (64, 72), 7, (-160, -20))
+    top_highlight(img, back, "#FFFFFF", 6, alpha=160)
+    mantle, md = mask((HI, HI))
+    md.ellipse((22, 50, 106, 86), fill=255)
+    paint(img, dilate(mantle, 3), PAL["ink"])
+    paint(img, mantle, REEF["mantle"])
+    d = ImageDraw.Draw(img)
+    rnd = random.Random(55)
+    for _ in range(9):
+        x, y = rnd.randint(30, 98), rnd.randint(56, 80)
+        d.ellipse((x - 3, y - 2, x + 3, y + 2), fill=rgba(REEF["mantle_light"]))
+    hollow, hd = mask((HI, HI))
+    hd.ellipse((CLAM_MOUTH[0] - 22, CLAM_MOUTH[1] - 10, CLAM_MOUTH[0] + 22, CLAM_MOUTH[1] + 12), fill=255)
+    paint(img, soft(hollow, 2), REEF["mantle_dark"], 200)
+    front = scallop_mask((8, 30, 120, 122), 74, True, 4)
+    paint(img, dilate(front, OUTLINE), PAL["ink"])
+    paint(img, front, REEF["shell"])
+    shell_ribs(img, front, (64, 132), 9, (-150, -30))
+    top_highlight(img, front, "#FFFFFF", 5, alpha=180, blur=1)
+    bottom_shade(img, front, REEF["shell_dark"], 12, alpha=200)
+    return down(img)
+
+
+def draw_clam_pearl():
+    """Overlay frames (64 px each): 0 a sand grain, 1-3 the pearl grows and whitens, 4 ripe, 5 ripe with shine."""
+    stages = [(4, 0.0), (8, 0.35), (12, 0.65), (15, 0.85), (18, 1.0), (18, 1.0)]
+    sheet = Image.new("RGBA", (CELL * len(stages), CELL), (0, 0, 0, 0))
+    cx, cy = CLAM_MOUTH
+    for i, (r, t) in enumerate(stages):
+        img = new()
+        p, pd = mask((HI, HI))
+        pd.ellipse((cx - r, cy - r - 2, cx + r, cy + r - 2), fill=255)
+        paint(img, dilate(p, 3), PAL["ink"])
+        paint(img, p, mix(REEF["grain"], REEF["pearl"], t))
+        bottom_shade(img, p, mix(REEF["sandstone_dark"], REEF["pearl_shade"], t), max(2, r // 2), alpha=230, blur=1)
+        if t > 0:
+            d = ImageDraw.Draw(img)
+            hr = max(2, r // 3)
+            d.ellipse((cx - r // 2 - hr, cy - r // 2 - 2 - hr, cx - r // 2 + hr, cy - r // 2 - 2 + hr), fill=rgba("#FFFFFF"))
+        if i == 5:
+            d = ImageDraw.Draw(img)
+            for (x, y, rr) in ((36, 40, 9), (94, 42, 8), (82, 30, 6)):
+                d.polygon([(x, y - rr), (x + rr * 0.3, y - rr * 0.3), (x + rr, y), (x + rr * 0.3, y + rr * 0.3),
+                           (x, y + rr), (x - rr * 0.3, y + rr * 0.3), (x - rr, y), (x - rr * 0.3, y - rr * 0.3)],
+                          fill=rgba("#FFFFFF"))
+        sheet.paste(down(img), (i * CELL, 0))
+    return sheet
+
+
+def draw_vent():
+    """Seabed vent, flat on the floor: a low stone ring round a dark grated hole. No bubbles; code adds them."""
+    img = new()
+    rim, rd = mask((HI, HI))
+    rd.ellipse((16, 32, 112, 110), fill=255)
+    stones = ((22, 64, 14), (106, 64, 14), (34, 42, 14), (94, 42, 14), (34, 96, 14), (94, 96, 14),
+              (64, 106, 14), (64, 34, 14))
+    for (x, y, r) in stones:
+        rd.ellipse((x - r, y - r * 0.8, x + r, y + r * 0.8), fill=255)
+    paint(img, soft(shift(rim, 0, 5), 3), "#000000", 60)
+    paint(img, dilate(rim, OUTLINE), PAL["ink"])
+    paint(img, rim, REEF["vent"])
+    d = ImageDraw.Draw(img)
+    for (x, y, r) in stones:
+        d.arc((x - r, y - r * 0.8, x + r, y + r * 0.8), 200, 340, fill=rgba(REEF["vent_light"]), width=4)
+        d.arc((x - r, y - r * 0.8, x + r, y + r * 0.8), 20, 160, fill=rgba(REEF["vent_dark"]), width=4)
+    hole, hd = mask((HI, HI))
+    hd.ellipse((34, 46, 94, 96), fill=255)
+    paint(img, dilate(hole, 3), PAL["ink"])
+    paint(img, hole, REEF["vent_hole"])
+    grate, gd = mask((HI, HI))
+    for x in (50, 64, 78):
+        gd.line((x, 40, x, 100), fill=255, width=5)
+    gd.line((30, 71, 98, 71), fill=255, width=5)
+    grate = inter(grate, hole)
+    paint(img, dilate(grate, 1), PAL["ink"])
+    paint(img, grate, REEF["vent_light"])
+    lip, ld = mask((HI, HI))
+    ld.ellipse((34, 46, 94, 96), fill=255)
+    paint(img, minus(lip, shift(lip, 0, 6)), "#000000", 90)
+    return down(img)
+
+
+def draw_reef_bubble():
+    """One air bubble, 24 px: a dark teal rim that reads on sand, monkeys and blocks, a pale fill and a glint."""
+    size = 96
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse((2, 2, 93, 93), fill=rgba(REEF["bubble_ink"]))
+    d.ellipse((15, 15, 80, 80), fill=rgba(REEF["bubble_rim"]))
+    d.ellipse((23, 23, 72, 72), fill=rgba(REEF["bubble"]))
+    d.ellipse((27, 25, 50, 44), fill=rgba("#FFFFFF"))
+    return img.resize((24, 24), Image.LANCZOS)
+
+
+def save_reef():
+    save(draw_reef_floor(REEF["sand"], 51), "reef_floor.png")
+    save(draw_reef_floor(REEF["sand_alt"], 52), "reef_floor_alt.png")
+    for side in EDGE_SIDES:
+        save(draw_reef_edge(side), f"reef_border_{side}.png")
+    save(draw_post("reef"), "reef_border_post.png")
+    save(draw_coral_block(), "reef_brick_0.png")
+    save(draw_sandstone_block(), "reef_brick_1.png")
+    save(draw_reef_rock(), "reef_rock_0.png")
+    save(draw_reef_rock_tubes(), "reef_rock_1.png")
+    save(draw_clam_base(), "reef_clam.png")
+    save(draw_clam_pearl(), "reef_pearl.png")
+    save(draw_vent(), "reef_vent.png")
+    save(draw_reef_bubble(), "reef_bubble.png")
+
+
+REEF_VENTS = ((6, 2), (6, 8), (2, 5), (10, 5))
+
+
+def build_reef_preview():
+    """A Reef arena as the game lays it out, with its four vents (W/E on, bubbling)."""
+    cols, rows = 13, 11
+    img = Image.new("RGBA", (cols * CELL, rows * CELL))
+    t = {n: Image.open(OUT / f"{n}.png").convert("RGBA") for n in (
+        "reef_floor", "reef_floor_alt", "reef_brick_0", "reef_brick_1", "reef_rock_0", "reef_rock_1", "reef_clam",
+        "reef_vent", "reef_bubble", *(f"reef_border_{s}" for s in EDGE_SIDES))}
+    pearl = Image.open(OUT / "reef_pearl.png").convert("RGBA").crop((4 * CELL, 0, 5 * CELL, CELL))
+    player = Image.open(OUT / "player_red.png").convert("RGBA").crop((0, 0, CELL, CELL))
+    layout = ["#############",
+              "#...BCR.CB..#",
+              "#.R.C.V.B.R.#",
+              "#.CB.BRC.BC.#",
+              "#.R.B.CT.R..#",
+              "#.V.C.R.B.V.#",
+              "#.A.B.CB.A..#",
+              "#.CB.BRC.BC.#",
+              "#.R.T.V.B.R.#",
+              "#...CB.BC...#",
+              "#############"]
+    tiles = {"B": "reef_brick_0", "C": "reef_brick_1", "R": "reef_rock_0", "A": "reef_rock_1", "T": "reef_clam", "V": "reef_vent"}
+    for y, line in enumerate(layout):
+        for x, ch in enumerate(line):
+            at = (x * CELL, y * CELL)
+            img.alpha_composite(t["reef_floor"] if (x + y) % 2 == 0 else t["reef_floor_alt"], at)
+            if ch == "#":
+                img.alpha_composite(t[f"reef_border_{edge_side(x, y, cols, rows)}"], at)
+            elif ch in tiles:
+                img.alpha_composite(t[tiles[ch]], at)
+                if ch == "T":
+                    img.alpha_composite(pearl, at)
+    for (vx, vy) in ((2, 5), (10, 5)):
+        for k, (dx, dy) in enumerate(((0, 0), (6, -14), (-5, -28), (4, -44), (-3, -60), (3, -76))):
+            b = t["reef_bubble"] if k % 2 == 1 else t["reef_bubble"].resize((16, 16), Image.LANCZOS)
+            img.alpha_composite(b, (vx * CELL + 32 - b.width // 2 + dx, vy * CELL + 28 - b.height // 2 + dy))
+    img.alpha_composite(player, (1 * CELL, 1 * CELL))
+    shown = img.crop((0, CELL // 2, cols * CELL, rows * CELL - CELL // 2))
+    return frame_arena(shown, Image.open(OUT / "reef_border_post.png").convert("RGBA")).convert("RGB")
+
+
 def copy_assets():
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -3465,6 +3919,7 @@ def build_previews():
     build_arena().save(ART / "preview_arena.png")
     build_pirate_preview().save(ART / "preview_pirate.png")
     build_zoo_preview().save(ART / "preview_zoo.png")
+    build_reef_preview().save(ART / "preview_reef.png")
 
 
 def main():
@@ -3526,6 +3981,7 @@ def main():
     save(draw_xmas_tree_fruit(), "xmas_tree_fruit.png")
     save_pirate()
     save_zoo()
+    save_reef()
     save(draw_water("h"), "water_h.png")
     save(draw_water("v"), "water_v.png")
     save(draw_water("c"), "water_corner.png")

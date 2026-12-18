@@ -1,7 +1,7 @@
 class_name MatchRecord
 extends RefCounted
 
-enum Cause { BOMB, MINE, PINEAPPLE, HAMMER, CANNON, WALL, TRAP }
+enum Cause { BOMB, MINE, PINEAPPLE, HAMMER, CANNON, WALL, DROWN, TRAP }
 enum Medal { GOLD_EXCEPTIONAL, SILVER_FEAT, BRONZE_FUNNY }
 
 const MAX_AWARDS := 4
@@ -28,6 +28,7 @@ const AWARDS: Array[Dictionary] = [
 	{"id": "pineapples", "title": "Fruit salad", "text": "%d pineapple kill", "plural": "%d pineapple kills", "medal": Medal.SILVER_FEAT, "min": 1, "per_round": 0.2},
 	{"id": "crushed", "title": "Crushed", "text": "Squashed by a wall %d times", "medal": Medal.BRONZE_FUNNY, "min": 2, "per_round": 0.3},
 	{"id": "plank", "title": "Walk the plank", "text": "Hit by a cannon %d times", "medal": Medal.BRONZE_FUNNY, "min": 2},
+	{"id": "drowned", "title": "Forgot to breathe", "text": "Drowned %d times", "medal": Medal.BRONZE_FUNNY, "min": 2},
 	{"id": "cockroach", "title": "Cockroach", "text": "%d s alive in sudden death", "medal": Medal.SILVER_FEAT, "min": 1, "per_round": 330.0, "scale": 10},
 	{"id": "darts", "title": "Sharpshooter", "text": "%d dart hits", "medal": Medal.SILVER_FEAT, "min": 2, "per_round": 0.3},
 	{"id": "first_out", "title": "First out", "text": "Died first %d times", "medal": Medal.BRONZE_FUNNY, "min": 2, "per_round": 0.6},
@@ -55,6 +56,7 @@ class Line:
 	var wall_wins := 0
 	var wall_deaths := 0
 	var cannon_deaths := 0
+	var drown_deaths := 0
 	var first_outs := 0
 	var bombs := 0
 	var bricks := 0
@@ -126,6 +128,8 @@ func add_death(victim: int, killer: int, cause: Cause, round_time: float, sudden
 		dead.wall_deaths += 1
 	elif cause == Cause.CANNON:
 		dead.cannon_deaths += 1
+	elif cause == Cause.DROWN:
+		dead.drown_deaths += 1
 	if killer == 0:
 		return
 	if killer == victim:
@@ -258,6 +262,8 @@ func value_of(award_id: String, peer_id: int, winner_id: int, ids: Array[int]) -
 			return player.wall_deaths
 		"plank":
 			return player.cannon_deaths
+		"drowned":
+			return player.drown_deaths
 		"cockroach":
 			return floori(player.sudden_death_time * 10.0)
 		"darts":

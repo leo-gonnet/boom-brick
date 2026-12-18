@@ -8,7 +8,7 @@
 - A bomb party game for friends in the same room, one phone each, on the same Wi-Fi.
 - Simple: move and drop a bomb. Every other idea must fit on one button.
 - Short and tense: quick rounds, then the arena closes in. One survivor.
-- Varied: a new map every round. Each map adds one twist, never a new control.
+- Varied: a new map every round. Each map adds one twist, never a new control. A twist that can kill on its own, like Reef's air, stops when the walls close in: the walls decide the end.
 - Readable at a glance on a phone: a player always knows where they are and what can kill them.
 
 ## Fairness

@@ -53,3 +53,19 @@ static func generate(rng: RandomNumberGenerator, brick_ratio := DEFAULT_BRICK_RA
 	for i: int in brick_count:
 		grid.set_cell(candidates[i], ArenaGrid.Cell.BRICK)
 	return grid
+
+
+## Steps from `from` to every cell reached through `open` cells.
+static func walk_steps(from: Vector2i, open: Dictionary[Vector2i, bool]) -> Dictionary[Vector2i, int]:
+	var steps: Dictionary[Vector2i, int] = {from: 0}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size():
+		var cell := queue[head]
+		head += 1
+		for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var next := cell + direction
+			if open.has(next) and not steps.has(next):
+				steps[next] = steps[cell] + 1
+				queue.append(next)
+	return steps

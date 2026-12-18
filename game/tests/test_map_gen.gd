@@ -131,14 +131,15 @@ func _is_gap(grid: ArenaGrid, cell: Vector2i) -> bool:
 
 func test_gaps() -> void:
 	for kind: MapGen.Kind in MapGen.Kind.values():
-		_check_gaps(_maps(kind), Tuning.MAP_GAPS[kind])
+		var kept := MapGen.reef_open_cells() if kind == MapGen.Kind.REEF else ([] as Array[Vector2i])
+		_check_gaps(_maps(kind), Tuning.MAP_GAPS[kind], kept)
 
 
-func _check_gaps(maps: Dictionary[String, ArenaGrid], gaps: Vector2) -> void:
+func _check_gaps(maps: Dictionary[String, ArenaGrid], gaps: Vector2, kept: Array[Vector2i] = []) -> void:
 	for label: String in maps:
 		var grid := maps[label]
 		var dry := MapGen.inner_cells().filter(func(cell: Vector2i) -> bool:
-			return _is_gap(grid, cell) and not ArenaGrid.spawn_safe_cells().has(cell))
+			return _is_gap(grid, cell) and not ArenaGrid.spawn_safe_cells().has(cell) and not kept.has(cell))
 		var total := dry.size() + grid.count(BRICK)
 		var thawed := Tuning.ICE_THAWED_ROCKS if grid.has_ice() else 0
 		check(dry.size() >= floori(gaps.x * total) and dry.size() <= ceili(gaps.y * total) + thawed,
@@ -186,6 +187,8 @@ func test_tree_places() -> void:
 				check(MapGen.RIVER_RECT.grow(-1).has_point(tree), "%s on the island" % tree)
 			if kind == MapGen.Kind.PIRATE:
 				check(not MapGen.pirate_open_cells().has(tree), "%s not in front of a cannon" % tree)
+			if kind == MapGen.Kind.REEF:
+				check(not MapGen.reef_open_cells().has(tree), "%s off the open sand" % tree)
 
 
 func test_river_loop() -> void:
@@ -215,6 +218,26 @@ func test_pirate_sea_and_bridges() -> void:
 		for cell: Vector2i in MapGen.pirate_open_cells():
 			check(not grid.is_indestructible(cell), "%s: %s (bridge or in front of a cannon) open" % [label, cell])
 	check_eq(_maps(MapGen.Kind.ZOO).values()[0].count(ArenaGrid.Cell.SEA), 0, "no sea in the zoo")
+
+
+func test_reef_keeps_the_vents_open() -> void:
+	var maps := _maps(MapGen.Kind.REEF)
+	for label: String in maps:
+		var grid := maps[label]
+		for cell: Vector2i in MapGen.reef_open_cells():
+			check_eq(grid.get_cell(cell), ArenaGrid.Cell.FLOOR, "%s: %s sand" % [label, cell])
+		for cell: Vector2i in MapGen.inner_cells():
+			check(not grid.is_water(cell) and not grid.is_ice(cell), "%s: %s no flow, no ice" % [label, cell])
+		check(grid.count(BRICK) >= MIN_BRICKS, "%s: %d bricks" % [label, grid.count(BRICK)])
+		check(MapGen.gives_first_breath(grid), "%s: a first breath from every start" % label)
+	var far := ArenaHelper.open_arena()
+	for cell: Vector2i in MapGen.inner_cells():
+		if cell.y == 3:
+			far.set_cell(cell, BRICK)
+			far.set_cell(cell + Vector2i.DOWN, BRICK)
+			far.set_cell(cell + Vector2i(0, 2), BRICK)
+	check(not MapGen.gives_first_breath(far), "three rows of bricks between the top starts and the vents")
+	check_eq(maps.values()[0].count(ArenaGrid.Cell.SEA), 0, "no sea on the reef")
 
 
 func test_christmas_ice() -> void:

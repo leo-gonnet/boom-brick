@@ -14,6 +14,7 @@ const ARRIVE := 0.5
 const WATER_SLACK := 0.3 * ArenaGrid.CELL_SIZE
 const DRIFT_HORIZON := 8
 const MIN_UPSTREAM_SPEED := 0.25
+const MIN_PLAN_SPEED := 0.1
 const MINE_ZONE_PENALTY := 1.0
 const CLOSING_HORIZON := BotDanger.CLOSING_HORIZON
 const SHELTER_SLACK := 1.5
@@ -25,7 +26,7 @@ const KEEP_EPSILON := 0.004
 const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
-enum Goal { NONE, ESCAPE, POWER_UP, BRICK, HUNT, WANDER, ITEM, DODGE }
+enum Goal { NONE, ESCAPE, POWER_UP, BRICK, HUNT, WANDER, ITEM, DODGE, AIR }
 enum Level { EASY, NORMAL, HARD }
 
 
@@ -88,6 +89,9 @@ class Snapshot:
 	var sliding := false
 	var closing: Dictionary[Vector2i, float] = {}
 	var hurry := false
+	## Reef: INF when it lasts until sudden death (BotAir.planned_air).
+	var air := INF
+	var vents: Array[BotAir.Vent] = []
 
 	func add_enemy(enemy_id: int, enemy_position: Vector2, enemy_facing: Vector2i,
 			enemy_item := PowerUp.Kind.NONE) -> void:
@@ -113,6 +117,13 @@ class Snapshot:
 		info.id = pineapple_id
 		info.owner_id = owner
 		pineapples.append(info)
+
+	func add_vent(cell: Vector2i, opens_in: float, closes_in: float) -> void:
+		var vent := BotAir.Vent.new()
+		vent.cell = cell
+		vent.opens_in = opens_in
+		vent.closes_in = closes_in
+		vents.append(vent)
 
 	func add_bomb(bomb_id: int, cell: Vector2i, bomb_range: int, time_left: float, owner: int,
 			drift_left := -1.0) -> void:
@@ -228,6 +239,7 @@ var _mine_ranges: Dictionary[Vector2i, int] = {}
 var _enemy_items: Dictionary[int, PowerUp.Kind] = {}
 var _enemy_mines: Dictionary[Vector2i, float] = {}
 var _items := BotItems.new()
+var _air := BotAir.new()
 
 
 func _init(bot_level := Level.NORMAL) -> void:
@@ -253,10 +265,12 @@ func goal() -> Goal:
 
 
 func update(snapshot: Snapshot, delta: float) -> Intent:
-	# The item helper holds the brain only during the update (no reference cycle).
+	# The helpers hold the brain only during the update (no reference cycle).
 	_items.brain = self
+	_air.brain = self
 	var intent := _update(snapshot, delta)
 	_items.brain = null
+	_air.brain = null
 	return intent
 
 
@@ -267,7 +281,7 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_margin = _profile.safety_margin
 	_cell = ArenaGrid.world_to_cell(snapshot.position)
 	_has_ice = snapshot.grid.has_ice()
-	_speed_px = maxf(snapshot.speed, 0.1) * ArenaGrid.CELL_SIZE
+	_speed_px = maxf(snapshot.speed, MIN_PLAN_SPEED) * ArenaGrid.CELL_SIZE
 	_goal_age += delta
 	_age += delta
 	_think_left -= delta
@@ -300,7 +314,8 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_drop_goal()
 		_think_left = 0.0
 
-	if _threatened():
+	var threatened := _threatened()
+	if threatened:
 		_windup_face = Vector2i.ZERO
 		if _snap.can_push and _try_push(intent):
 			return intent
@@ -325,6 +340,8 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_items.try_blowgun(intent)
 	if intent.use_item:
 		return intent
+	if not threatened and _goal != Goal.ESCAPE and _goal != Goal.DODGE:
+		_air.update(delta)
 
 	_follow_path(intent)
 	_hold_for_flames(intent)
@@ -694,7 +711,7 @@ func _threatened() -> bool:
 
 
 func _cross_time(cell: Vector2i, direction: Vector2i) -> float:
-	var speed := maxf(_snap.speed, 0.1)
+	var speed := maxf(_snap.speed, MIN_PLAN_SPEED)
 	var flow := _snap.grid.flow(cell)
 	var upstream := maxf(speed - Conveyor.SPEED, MIN_UPSTREAM_SPEED)
 	if _has_ice and _snap.grid.is_ice(cell):
@@ -717,7 +734,7 @@ func _start_time(cell: Vector2i) -> float:
 	var offset := ArenaGrid.cell_to_world(cell) - _snap.position
 	var cells := (absf(offset.x) + absf(offset.y)) / ArenaGrid.CELL_SIZE
 	if cell == _cell:
-		return cells / maxf(_snap.speed, 0.1)
+		return cells / maxf(_snap.speed, MIN_PLAN_SPEED)
 	return cells * _step_time(_cell, cell - _cell)
 
 
@@ -988,6 +1005,8 @@ func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:
 
 func _think(intent: Intent) -> void:
 	_roll_think()
+	if _air.top_up():
+		return
 	if _snap.can_push and _try_push(intent):
 		return
 	if _snap.item != PowerUp.Kind.NONE and not _items.item_ready():
@@ -1038,12 +1057,12 @@ func _think(intent: Intent) -> void:
 	var best_score := -INF
 	for cell: Vector2i in reachable:
 		if depths[cell] > BRICK_REACH or _bad_spots.has(cell) or _bombs.has(cell) \
-				or _snap.grid.is_water(cell):
+				or _snap.grid.is_water(cell) or _air.is_vent(cell):
 			continue
 		var value := _spot_value(cell)
 		if value <= 0.0:
 			continue
-		var score := value - depths[cell] * 0.7 + _rng.randf_range(0.0, 1.5)
+		var score := value - depths[cell] * 0.7 + _rng.randf_range(0.0, 1.5) + _air.dig_bias(cell)
 		if _mine_zone.has(cell):
 			score -= BRICK_VALUE
 		if score > best_score:
@@ -1154,7 +1173,7 @@ func _wander(reachable: Array[Vector2i], reach: Reach) -> void:
 
 func _on_goal_reached(intent: Intent) -> void:
 	var kind := _goal
-	if kind == Goal.NONE:
+	if kind == Goal.NONE or (kind == Goal.AIR and _air.keeps_breathing()):
 		return
 	_drop_goal()
 	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
@@ -1169,7 +1188,7 @@ func _on_goal_reached(intent: Intent) -> void:
 
 
 func _try_drop(intent: Intent, only_trap := false) -> bool:
-	if _bombs.has(_cell) or not _can_bomb() or _in_danger(_cell):
+	if _bombs.has(_cell) or not _can_bomb() or _in_danger(_cell) or _air.is_vent(_cell):
 		return false
 	var mine := BombInfo.new()
 	mine.cell = _cell
@@ -1196,7 +1215,7 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 		reach = _search(true)
 		best = _best_stay(reach)
 		_margin = _profile.safety_margin
-	var dropped := best != NO_CELL
+	var dropped := best != NO_CELL and _air.allows_bomb(reach)
 	if dropped and only_trap:
 		_bombs[_cell] = mine
 		dropped = _traps_enemy()

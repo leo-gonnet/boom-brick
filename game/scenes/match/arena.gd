@@ -32,76 +32,10 @@ const FALLBACK_TINTS: Dictionary[Tile, Color] = {
 	Tile.TREE: Color(0.5, 1.0, 0.4),
 	Tile.TREE_EMPTY: Color(0.35, 0.55, 0.3),
 }
-const XMAS_TEXTURES: Dictionary[Tile, Texture2D] = {
-	Tile.FLOOR: preload("res://assets/sprites/xmas_floor.png"),
-	Tile.FLOOR_ALT: preload("res://assets/sprites/xmas_floor_alt.png"),
-	Tile.BORDER_TOP: preload("res://assets/sprites/xmas_border_top.png"),
-	Tile.BORDER_BOTTOM: preload("res://assets/sprites/xmas_border_bottom.png"),
-	Tile.BORDER_LEFT: preload("res://assets/sprites/xmas_border_left.png"),
-	Tile.BORDER_RIGHT: preload("res://assets/sprites/xmas_border_right.png"),
-	Tile.BORDER_TOP_LEFT: preload("res://assets/sprites/xmas_border_top_left.png"),
-	Tile.BORDER_TOP_RIGHT: preload("res://assets/sprites/xmas_border_top_right.png"),
-	Tile.BORDER_BOTTOM_LEFT: preload("res://assets/sprites/xmas_border_bottom_left.png"),
-	Tile.BORDER_BOTTOM_RIGHT: preload("res://assets/sprites/xmas_border_bottom_right.png"),
-	Tile.WALL: preload("res://assets/sprites/xmas_border.png"),
-	Tile.BRICK: preload("res://assets/sprites/xmas_brick_0.png"),
-	Tile.BRICK_B: preload("res://assets/sprites/xmas_brick_1.png"),
-	Tile.BRICK_C: preload("res://assets/sprites/xmas_brick_2.png"),
-	Tile.BRICK_D: preload("res://assets/sprites/xmas_brick_3.png"),
-	Tile.ROCK: preload("res://assets/sprites/xmas_rock_0.png"),
-	Tile.ROCK_B: preload("res://assets/sprites/xmas_rock_1.png"),
-	Tile.TREE: preload("res://assets/sprites/xmas_tree_base.png"),
-	Tile.TREE_EMPTY: preload("res://assets/sprites/xmas_tree_base.png"),
-	Tile.STONE: preload("res://assets/sprites/xmas_ice_block.png"),
-	Tile.ICE: preload("res://assets/sprites/xmas_ice.png"),
-	Tile.ICE_ALT: preload("res://assets/sprites/xmas_ice_alt.png"),
-}
-const PIRATE_TEXTURES: Dictionary[Tile, Texture2D] = {
-	Tile.FLOOR: preload("res://assets/sprites/pirate_floor.png"),
-	Tile.FLOOR_ALT: preload("res://assets/sprites/pirate_floor_alt.png"),
-	Tile.BORDER_TOP: preload("res://assets/sprites/pirate_border_top.png"),
-	Tile.BORDER_BOTTOM: preload("res://assets/sprites/pirate_border_bottom.png"),
-	Tile.BORDER_LEFT: preload("res://assets/sprites/pirate_border_left.png"),
-	Tile.BORDER_RIGHT: preload("res://assets/sprites/pirate_border_right.png"),
-	Tile.BORDER_TOP_LEFT: preload("res://assets/sprites/pirate_border_top_left.png"),
-	Tile.BORDER_TOP_RIGHT: preload("res://assets/sprites/pirate_border_top_right.png"),
-	Tile.BORDER_BOTTOM_LEFT: preload("res://assets/sprites/pirate_border_bottom_left.png"),
-	Tile.BORDER_BOTTOM_RIGHT: preload("res://assets/sprites/pirate_border_bottom_right.png"),
-	Tile.WALL: preload("res://assets/sprites/wall.png"),
-	Tile.BRICK: preload("res://assets/sprites/pirate_brick_0.png"),
-	Tile.BRICK_B: preload("res://assets/sprites/pirate_brick_1.png"),
-	Tile.ROCK: preload("res://assets/sprites/pirate_rock_0.png"),
-	Tile.ROCK_B: preload("res://assets/sprites/pirate_rock_1.png"),
-	Tile.TREE: preload("res://assets/sprites/pirate_chest_base.png"),
-	Tile.TREE_EMPTY: preload("res://assets/sprites/pirate_chest_base.png"),
-	Tile.STONE: preload("res://assets/sprites/stone_block.png"),
-}
-const ZOO_TEXTURES: Dictionary[Tile, Texture2D] = {
-	Tile.FLOOR: preload("res://assets/sprites/zoo_floor.png"),
-	Tile.FLOOR_ALT: preload("res://assets/sprites/zoo_floor_alt.png"),
-	Tile.BORDER_TOP: preload("res://assets/sprites/zoo_border_top.png"),
-	Tile.BORDER_BOTTOM: preload("res://assets/sprites/zoo_border_bottom.png"),
-	Tile.BORDER_LEFT: preload("res://assets/sprites/zoo_border_left.png"),
-	Tile.BORDER_RIGHT: preload("res://assets/sprites/zoo_border_right.png"),
-	Tile.BORDER_TOP_LEFT: preload("res://assets/sprites/zoo_border_top_left.png"),
-	Tile.BORDER_TOP_RIGHT: preload("res://assets/sprites/zoo_border_top_right.png"),
-	Tile.BORDER_BOTTOM_LEFT: preload("res://assets/sprites/zoo_border_bottom_left.png"),
-	Tile.BORDER_BOTTOM_RIGHT: preload("res://assets/sprites/zoo_border_bottom_right.png"),
-	Tile.WALL: preload("res://assets/sprites/wall.png"),
-	Tile.BRICK: preload("res://assets/sprites/zoo_brick_0.png"),
-	Tile.BRICK_B: preload("res://assets/sprites/zoo_brick_1.png"),
-	Tile.ROCK: preload("res://assets/sprites/zoo_rock_0.png"),
-	Tile.ROCK_B: preload("res://assets/sprites/rock.png"),
-	Tile.TREE: preload("res://assets/sprites/banana_tree_base.png"),
-	Tile.TREE_EMPTY: preload("res://assets/sprites/banana_tree_base.png"),
-	Tile.STONE: preload("res://assets/sprites/stone_block.png"),
-}
-const PIRATE_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B]
-const PIRATE_ROCKS: Array[Tile] = [Tile.ROCK, Tile.ROCK_B]
+const TWO_LOOK_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B]
+const TWO_LOOK_ROCKS: Array[Tile] = [Tile.ROCK, Tile.ROCK_B]
 const SEA_TEXTURE := preload("res://assets/sprites/pirate_sea.png")
 const BRIDGE_TEXTURE := preload("res://assets/sprites/pirate_bridge.png")
-const PIRATE_FRUIT_TEXTURE := preload("res://assets/sprites/pirate_chest_fruit.png")
-const PIRATE_GOLD_COLOR := Color(1.0, 0.82, 0.25)
 const XMAS_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B, Tile.BRICK_C, Tile.BRICK_D]
 const XMAS_ROCKS: Array[Tile] = [Tile.ROCK, Tile.ROCK_B]
 const CELL_TILES: Dictionary[ArenaGrid.Cell, Tile] = {
@@ -119,14 +53,6 @@ const WATER_PATHS: Array[String] = [
 const WATER_FRAMES := 4
 const WATER_FPS := 6.0
 const WATER_FALLBACK_COLOR := Color(0.25, 0.6, 0.9, 0.8)
-const BRICK_DEBRIS_COLOR := Color(0.78, 0.47, 0.2)
-const BANANA_COLOR := Color(1.0, 0.87, 0.2)
-const ROCK_DEBRIS_COLOR := Color(0.6, 0.6, 0.62)
-const FRUIT_TEXTURE := preload("res://assets/sprites/banana_tree_fruit.png")
-const XMAS_FRUIT_TEXTURE := preload("res://assets/sprites/xmas_tree_fruit.png")
-const XMAS_BRICK_DEBRIS_COLOR := Color(0.9, 0.3, 0.3)
-const XMAS_ROCK_DEBRIS_COLOR := Color(0.9, 0.95, 1.0)
-const XMAS_TREE_COLOR := Color(1.0, 0.8, 0.25)
 const FRUIT_FRAMES := 6
 const FRUIT_BUD := 0
 const FRUIT_RIPE := 4
@@ -249,11 +175,11 @@ func _tile_for(kind: ArenaGrid.Cell, cell: Vector2i) -> Tile:
 		return XMAS_BRICKS[pick % XMAS_BRICKS.size()]
 	if _christmas and tile == Tile.ROCK:
 		return XMAS_ROCKS[pick % XMAS_ROCKS.size()]
-	var two_looks := _kind == MapGen.Kind.PIRATE or _kind == MapGen.Kind.ZOO
+	var two_looks := _kind == MapGen.Kind.PIRATE or _kind == MapGen.Kind.ZOO or _kind == MapGen.Kind.REEF
 	if two_looks and tile == Tile.BRICK:
-		return PIRATE_BRICKS[pick % PIRATE_BRICKS.size()]
+		return TWO_LOOK_BRICKS[pick % TWO_LOOK_BRICKS.size()]
 	if two_looks and tile == Tile.ROCK:
-		return PIRATE_ROCKS[pick % PIRATE_ROCKS.size()]
+		return TWO_LOOK_ROCKS[pick % TWO_LOOK_ROCKS.size()]
 	return tile
 
 
@@ -264,7 +190,7 @@ func set_tree(cell: Vector2i, has_bananas: bool) -> void:
 	grid.set_cell(cell, kind)
 	_blocks.set_cell(cell, CELL_TILES[kind], Vector2i.ZERO)
 	if not has_bananas:
-		_burst(cell, _fruit_color(), 6)
+		_burst(cell, ArenaTheme.fruit_color(_kind), 6)
 	_tree_emptied.erase(cell)
 	if not has_bananas:
 		_tree_emptied[cell] = _water_time
@@ -273,7 +199,7 @@ func set_tree(cell: Vector2i, has_bananas: bool) -> void:
 
 func _add_fruit(cell: Vector2i, ripe: bool) -> void:
 	var fruit := Sprite2D.new()
-	fruit.texture = _fruit_texture()
+	fruit.texture = ArenaTheme.fruit_texture(_kind)
 	fruit.hframes = FRUIT_FRAMES
 	fruit.offset = -FRUIT_CROWN
 	fruit.position = ArenaGrid.cell_to_world(cell) + FRUIT_CROWN
@@ -288,7 +214,7 @@ func _animate_trees() -> void:
 	for cell: Vector2i in _tree_fruit:
 		var fruit := _tree_fruit[cell]
 		if not _tree_emptied.has(cell):
-			var sway := 0.0 if _kind == MapGen.Kind.PIRATE else SWAY_ANGLE
+			var sway := SWAY_ANGLE if ArenaTheme.sways(_kind) else 0.0
 			fruit.rotation = sin(now * SWAY_SPEED + cell.x * 1.7 + cell.y) * sway
 			var shining := fmod(now + cell.x * 0.37 + cell.y * 0.21, SHINE_PERIOD) < SHINE_TIME
 			fruit.frame = FRUIT_SHINE if shining else FRUIT_RIPE
@@ -315,7 +241,7 @@ func destroy_brick(cell: Vector2i) -> void:
 	tween.tween_property(shard, "rotation", randf_range(-0.6, 0.6), 0.3)
 	tween.tween_property(shard, "modulate:a", 0.0, 0.3)
 	tween.chain().tween_callback(shard.queue_free)
-	_burst(cell, XMAS_BRICK_DEBRIS_COLOR if _christmas else BRICK_DEBRIS_COLOR, 10)
+	_burst(cell, ArenaTheme.brick_debris_color(_kind), 10)
 
 
 func clear_block(cell: Vector2i) -> void:
@@ -324,7 +250,7 @@ func clear_block(cell: Vector2i) -> void:
 		return
 	grid.set_cell(cell, ArenaGrid.Cell.FLOOR)
 	_blocks.erase_cell(cell)
-	_burst(cell, XMAS_ROCK_DEBRIS_COLOR if _christmas else ROCK_DEBRIS_COLOR, 12)
+	_burst(cell, ArenaTheme.rock_debris_color(_kind), 12)
 
 
 func close_cell(cell: Vector2i) -> void:
@@ -364,32 +290,8 @@ func is_christmas() -> bool:
 
 
 func _theme_textures() -> Dictionary[Tile, Texture2D]:
-	match _kind:
-		MapGen.Kind.CHRISTMAS:
-			return XMAS_TEXTURES
-		MapGen.Kind.PIRATE:
-			return PIRATE_TEXTURES
-		MapGen.Kind.ZOO:
-			return ZOO_TEXTURES
-	return TEXTURES
-
-
-func _fruit_texture() -> Texture2D:
-	match _kind:
-		MapGen.Kind.CHRISTMAS:
-			return XMAS_FRUIT_TEXTURE
-		MapGen.Kind.PIRATE:
-			return PIRATE_FRUIT_TEXTURE
-	return FRUIT_TEXTURE
-
-
-func _fruit_color() -> Color:
-	match _kind:
-		MapGen.Kind.CHRISTMAS:
-			return XMAS_TREE_COLOR
-		MapGen.Kind.PIRATE:
-			return PIRATE_GOLD_COLOR
-	return BANANA_COLOR
+	var themed := ArenaTheme.textures(_kind)
+	return themed if not themed.is_empty() else TEXTURES
 
 
 func _add_sea(cell: Vector2i, bridge: bool) -> void:
@@ -492,7 +394,6 @@ func _make_water(cell: Vector2i) -> Node2D:
 
 
 static func _make_tile_set(map_kind: MapGen.Kind) -> TileSet:
-	var christmas := map_kind == MapGen.Kind.CHRISTMAS
 	var tile_set := TileSet.new()
 	var cell_size := int(ArenaGrid.CELL_SIZE)
 	tile_set.tile_size = Vector2i(cell_size, cell_size)
@@ -500,12 +401,8 @@ static func _make_tile_set(map_kind: MapGen.Kind) -> TileSet:
 	for tile: Tile in OPTIONAL_PATHS:
 		var path := OPTIONAL_PATHS[tile]
 		textures[tile] = load(path) as Texture2D if ResourceLoader.exists(path) else TEXTURES[Tile.WALL]
-	if christmas:
-		textures = XMAS_TEXTURES.duplicate()
-	elif map_kind == MapGen.Kind.PIRATE:
-		textures = PIRATE_TEXTURES.duplicate()
-	elif map_kind == MapGen.Kind.ZOO:
-		textures = ZOO_TEXTURES.duplicate()
+	if not ArenaTheme.textures(map_kind).is_empty():
+		textures = ArenaTheme.textures(map_kind).duplicate()
 	for tile: Tile in textures:
 		var source := TileSetAtlasSource.new()
 		source.texture = textures[tile]

@@ -42,6 +42,7 @@ const CAUSE_NAMES: Dictionary[MatchRecord.Cause, String] = {
 	MatchRecord.Cause.HAMMER: "hammer",
 	MatchRecord.Cause.CANNON: "cannon",
 	MatchRecord.Cause.WALL: "walls",
+	MatchRecord.Cause.DROWN: "sea",
 	MatchRecord.Cause.TRAP: "trap",
 }
 const CAUSE_ICONS: Dictionary[MatchRecord.Cause, Texture2D] = {
@@ -51,6 +52,7 @@ const CAUSE_ICONS: Dictionary[MatchRecord.Cause, Texture2D] = {
 	MatchRecord.Cause.HAMMER: preload("res://assets/sprites/powerup_hammer.png"),
 	MatchRecord.Cause.CANNON: preload("res://assets/sprites/pirate_cannon.png"),
 	MatchRecord.Cause.WALL: preload("res://assets/sprites/stone_block.png"),
+	MatchRecord.Cause.DROWN: preload("res://assets/sprites/reef_bubble.png"),
 }
 
 var _target_score := 3

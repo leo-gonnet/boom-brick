@@ -523,6 +523,62 @@ def banana_land():
     return thud(380, 140, d, 0.05) * 0.8 + click(d, 131, 1600, 1.6, 0.004) * 0.3
 
 
+def bubble(freq, d=0.07, rise=1.7):
+    """One air bubble: a short sine that slides up as it pops free."""
+    return osc(sweep(freq, freq * rise, d)) * decay(d, d * 0.3, 0.002)
+
+
+def bubble_stream(d, seed, count, lo, hi, start=0.0, density=None):
+    """Random bubbles between start and d; density(at) in 0..1 scales each one."""
+    rng = np.random.default_rng(seed)
+    out = silence(d)
+    for _ in range(count):
+        at = rng.uniform(start, d - 0.1)
+        gain = rng.uniform(0.3, 0.8) * (density(at) if density else 1.0)
+        out = place(out, bubble(rng.uniform(lo, hi), rng.uniform(0.04, 0.09)) * gain, at)
+    return out
+
+
+def vent_start():
+    """A vent turns on: a rising watery whoosh full of bubbles."""
+    d = 0.9
+    whoosh = svf(noise(d, 161), sweep(300, 2200, d), 1.4) * adsr(d, 0.25, 0.25, 0.4) * 0.7
+    return whoosh + bubble_stream(d, 162, 26, 500, 1400, density=lambda at: min(1.0, 0.4 + at / 0.4))
+
+
+def vent_rumble():
+    """Warning before the vents swap: a deep gurgling rumble that swells, about the warning length."""
+    d = 2.4
+    t = times(d)
+    swell = np.clip(t / 2.0, 0.0, 1.0) ** 1.5
+    rumble = svf(noise(d, 171), 140 + 60 * np.sin(2 * np.pi * 3 * t), 1.2, "lp") * (0.3 + 0.7 * swell)
+    hum = osc(55 + 6 * np.sin(2 * np.pi * 0.7 * t)) * (0.2 + 0.5 * swell) * 0.4
+    gurgle = bubble_stream(d, 172, 34, 220, 600, density=lambda at: 0.25 + 0.75 * min(1.0, at / 2.0))
+    return (rumble * 2.0 + hum + gurgle * 0.8) * adsr(d, 0.3, 1.8, 0.3)
+
+
+def gasp():
+    """Air running low: a quick comic inhaled gasp, breath through a rising vowel."""
+    d = 0.42
+    t = times(d)
+    pitch = sweep(260, 520, d)
+    voice = osc(pitch, shape="saw") * adsr(d, 0.03, 0.12, 0.2)
+    vowel = svf(voice, sweep(700, 1300, d), 4.0) + 0.5 * svf(voice, 2400, 5.0)
+    breath = svf(noise(d, 181), sweep(1200, 3000, d), 1.5) * adsr(d, 0.02, 0.15, 0.22) * 0.6
+    return (vowel * 0.8 + breath) * (1 + 0.1 * np.sin(2 * np.pi * 18 * t))
+
+
+def drown():
+    """A monkey runs out of air: three falling glugs, a gulp, then bubbles rising away."""
+    d = 1.2
+    out = silence(d)
+    for i, f in enumerate((520, 400, 300)):
+        out = place(out, bubble(f, 0.12, 0.6) * 0.9, i * 0.13)
+    out = place(out, thud(190, 70, 0.3, 0.08) * 0.8, 0.4)
+    rise = bubble_stream(d, 191, 18, 700, 1500, start=0.5, density=lambda at: max(0.2, 1.1 - at))
+    return out + rise * 0.7
+
+
 SOUNDS = {
     "bomb_place": (bomb_place, "hit", 0.0),
     "explosion_1": (lambda: explosion(1001, 1.0, 1.0), "boom", 0.0),
@@ -560,6 +616,10 @@ SOUNDS = {
     "keeper_angry": (keeper_angry, "fx", 0.0),
     "fall_asleep": (fall_asleep, "fx", 0.0),
     "banana_land": (banana_land, "hit", -3.0),
+    "vent_start": (vent_start, "fx", -1.0),
+    "vent_rumble": (vent_rumble, "soft", 2.0),
+    "gasp": (gasp, "fx", 0.0),
+    "drown": (drown, "hit", -2.0),
     "block_land_1": (lambda: block_land(4001, 1.0), "fx", 0.0),
     "block_land_2": (lambda: block_land(4002, 0.9), "fx", 0.0),
     "block_land_3": (lambda: block_land(4003, 1.1), "fx", 0.0),

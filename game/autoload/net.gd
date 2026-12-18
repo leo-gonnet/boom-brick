@@ -226,7 +226,9 @@ func host_game(player_name: String, as_solo: bool = false) -> Error:
 	_local_name = Settings.clean_name(player_name)
 	var color := posmod(int(DevFlags.get_value("seed", str(randi()))), MAX_PLAYERS)
 	players = {HOST_ID: {"name": _local_name, "color": color, "is_bot": false}}
-	_slot_mode.fill(SLOT_NONE if DevFlags.has("no-bots") else BotBrain.Level.NORMAL)
+	var level := clampi(int(DevFlags.get_value("bot-level", str(BotBrain.Level.NORMAL))), BotBrain.Level.EASY,
+			BotBrain.Level.HARD)
+	_slot_mode.fill(SLOT_NONE if DevFlags.has("no-bots") else level)
 	_reset_match_settings()
 	discoverable = not solo and LanDiscovery.start_responding() == OK
 	_log("hosting on port %d as '%s'%s" % [game_port(), _local_name, " (solo)" if solo else ""])
