@@ -31,6 +31,7 @@ const DASH_SPIN := 0.8
 const DASH_PULSE_HZ := 2.0
 const DASH_ALPHA_MIN := 0.45
 const ARC_POINTS := 40
+const DASH_ARC_POINTS := 6
 
 const BUBBLES := 9
 const RISE_TIME := 1.1
@@ -186,8 +187,8 @@ func _draw_dashes(center: Vector2, vent: int) -> void:
 	for index: int in DASHES:
 		var from := spin + index * step
 		var to := from + step * DASH_SHARE
-		draw_arc(Vector2.ZERO, HALO_RADIUS, from, to, 6, Color(HALO_INK, HALO_INK.a * pulse), HALO_INK_WIDTH, true)
-		draw_arc(Vector2.ZERO, HALO_RADIUS, from, to, 6, Color(HALO_COLOR, pulse), HALO_WIDTH, true)
+		draw_arc(Vector2.ZERO, HALO_RADIUS, from, to, DASH_ARC_POINTS, Color(HALO_INK, HALO_INK.a * pulse), HALO_INK_WIDTH, true)
+		draw_arc(Vector2.ZERO, HALO_RADIUS, from, to, DASH_ARC_POINTS, Color(HALO_COLOR, pulse), HALO_WIDTH, true)
 	draw_set_transform(Vector2.ZERO)
 
 

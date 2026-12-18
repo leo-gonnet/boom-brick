@@ -29,6 +29,7 @@ var _time := 0.0
 var _drawn := false
 
 
+## Over the hud like every other z_index 1 world overlay, so the rings go with the live round, before the scores.
 func _ready() -> void:
 	z_index = 1
 
@@ -47,7 +48,6 @@ func _process(delta: float) -> void:
 	_drawn = showing
 
 
-## Over the hud like every other z_index 1 world overlay, so the rings go with the live round, before the scores.
 func _any_shown() -> bool:
 	if _state == null or not _state.is_live():
 		return false

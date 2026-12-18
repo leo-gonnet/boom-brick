@@ -3,7 +3,7 @@ extends RefCounted
 ## Reef air for BotBrain. A friend of the brain like BotItems: it reads and writes the brain's private state,
 ## bound only during update().
 
-## The host's corrections never quite reach the top of the meter.
+## Close enough to full to stop topping up and get back to play.
 const FULL_SLACK := 0.2
 const STAY_SLACK := 1.0
 ## Out of options, a vent reached this long before drowning still beats none.
