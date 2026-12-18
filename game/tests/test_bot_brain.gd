@@ -63,6 +63,8 @@ class Sim:
 	var mines: Dictionary[Vector2i, bool] = {}
 	var facing := Vector2i.DOWN
 	var frozen := 0.0
+	var slide := Vector2i.ZERO
+	var slid := false
 	var action := PowerUp.Kind.NONE
 	var uses := 0
 	var unsafe_uses := 0
@@ -123,6 +125,7 @@ class Sim:
 		snap.confused = confused
 		snap.speed = Tuning.CONFUSED_SPEED if confused else Tuning.BASE_SPEED
 		snap.frozen_left = frozen
+		snap.sliding = slide != Vector2i.ZERO
 		if reef and time < sudden_death_at:
 			snap.air = BotAir.planned_air(air, sudden_death_at - time)
 			for vent: int in Oxygen.CELLS.size():
@@ -155,6 +158,13 @@ class Sim:
 				_finish_action()
 		elif intent.use_item:
 			_use_item(intent.face)
+		elif slide != Vector2i.ZERO:
+			var distance := Ice.SPEED_PIXELS * delta
+			var before := position
+			position = Movement.move(position, slide, distance, Movement.solid_check(grid, bombs), ignored)
+			if Ice.slide_ended(grid, before, position, distance):
+				slide = Vector2i.ZERO
+			ignored = Movement.still_overlapping(position, ignored)
 		elif intent.direction != Vector2i.ZERO:
 			var distance := minf(snap.speed * ArenaGrid.CELL_SIZE * delta, intent.max_distance)
 			var before := position
@@ -162,6 +172,9 @@ class Sim:
 					Movement.solid_check(grid, bombs), ignored)
 			if position != before:
 				walk = intent.direction
+				if Ice.is_on_ice(grid, position):
+					slide = intent.direction
+					slid = true
 			ignored = Movement.still_overlapping(position, ignored)
 		position = Conveyor.drift(grid, position, delta, Movement.solid_check(grid, bombs), ignored,
 				walk, snap.speed)
@@ -510,17 +523,15 @@ func test_bots_misread_enemy_bombs_by_level() -> void:
 	var limits := {BotBrain.Level.EASY: [-0.2, 0.8], BotBrain.Level.NORMAL: [-0.1, 0.3]}
 	for level: BotBrain.Level in limits:
 		var late := 0
-		var short := 0
 		var blind := 0
 		for bomb: BotBrain.BombInfo in _seen_bombs(level, 99):
 			var error := bomb.time_left - 3.0
 			check(error >= limits[level][0] - 0.001 and error <= limits[level][1] + 0.001,
 					"level %d: fuse error %.2f in range" % [level, error])
 			late += 1 if error > 0.05 else 0
-			short += 1 if bomb.flame_range == 2 else 0
+			check_eq(bomb.flame_range, 4, "level %d: fears the blast 1 cell past its tip" % level)
 			blind += 0 if bomb.chains else 1
 		check(late >= 10, "level %d: often thinks it has more time (%d of 40)" % [level, late])
-		check(short >= 1, "level %d: sometimes reads a shorter range (%d of 40)" % [level, short])
 		check(blind >= 10, "level %d: misses chain reactions (%d of 40)" % [level, blind])
 	for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.HARD, 99):
 		check_near(bomb.time_left, 3.0, "Hard: exact fuse")
@@ -528,14 +539,81 @@ func test_bots_misread_enemy_bombs_by_level() -> void:
 		check(bomb.chains, "Hard: sees chains")
 
 
-func test_range_misread_grows_with_range() -> void:
+func test_one_cell_blast_read_right() -> void:
 	for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.EASY, 99, 1):
-		check_eq(bomb.flame_range, 1, "a 1-cell blast is always read right")
-	var short := [0, 0]
-	for index: int in 2:
-		for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.EASY, 99, [2, 5][index]):
-			short[index] += 1 if bomb.flame_range < [2, 5][index] else 0
-	check(short[1] > short[0], "range 5 misread more often than range 2 (%d vs %d of 40)" % [short[1], short[0]])
+		check_eq(bomb.flame_range, 1, "a 1-cell blast is read right")
+
+
+func _doubt_sim(grid: ArenaGrid, cell: Vector2i, level: BotBrain.Level, seed_value: int) -> Sim:
+	var sim := _sim(grid, cell)
+	sim.brain = BotBrain.new(level)
+	sim.brain.set_seed(seed_value)
+	sim.brain.reaction_min = 0.0
+	sim.brain.reaction_max = 0.0
+	for profile: BotProfile in [sim.brain._profile]:
+		profile.late_chance = 0.0
+		profile.late_max_chance = 0.0
+		profile.fuse_error_min = 0.0
+		profile.fuse_error_max = 0.0
+		profile.chain_blind_chance = 0.0
+		profile.bad_escape_chance = 0.0
+	sim.capacity = 0
+	return sim
+
+
+func test_open_space_keeps_clear_of_doubtful_cells() -> void:
+	for seed_value: int in 4:
+		var sim := _doubt_sim(_open_arena(), Vector2i(5, 5), BotBrain.Level.NORMAL, seed_value)
+		sim.add_bomb(Vector2i(5, 5), 2.0, 99)
+		sim.step(DT)
+		var goal := sim.brain._goal_cell
+		var in_line := goal.x == 5 or goal.y == 5
+		check(not in_line or (goal - Vector2i(5, 5)).length() > 3.0,
+				"seed %d: stands past the feared blast (%s)" % [seed_value, goal])
+		sim.run(3.0)
+		check(sim.alive, "seed %d: alive" % seed_value)
+
+
+func _dead_end() -> ArenaGrid:
+	var cells: Array[Vector2i] = []
+	for x: int in range(1, 5):
+		cells.append(Vector2i(x, 1))
+	return _closed_arena(cells)
+
+
+func test_cornered_bot_guesses_inside_the_doubt() -> void:
+	var outcomes := {true: 0, false: 0}
+	for seed_value: int in 16:
+		var sim := _doubt_sim(_dead_end(), Vector2i(2, 1), BotBrain.Level.NORMAL, seed_value)
+		sim.add_bomb(Vector2i(1, 1), 1.5, 99)
+		sim.step(DT)
+		check(sim.brain._doubt_plan, "seed %d: has to stand in doubt" % seed_value)
+		sim.run(2.5)
+		outcomes[sim.alive] += 1
+	check(outcomes[true] > 0 and outcomes[false] > 0,
+			"sometimes the far end, sometimes the real tip (%d alive, %d dead)" % [outcomes[true], outcomes[false]])
+
+
+func test_hard_bot_reads_the_dead_end_right() -> void:
+	for seed_value: int in 4:
+		var sim := _doubt_sim(_dead_end(), Vector2i(2, 1), BotBrain.Level.HARD, seed_value)
+		sim.add_bomb(Vector2i(1, 1), 1.5, 99)
+		sim.run(2.5)
+		check(sim.alive, "seed %d: Hard goes to the far end" % seed_value)
+
+
+func test_two_bombs_make_the_bot_take_a_risk() -> void:
+	var cells: Array[Vector2i] = []
+	for x: int in range(1, 9):
+		cells.append(Vector2i(x, 1))
+	var deaths := 0
+	for seed_value: int in 16:
+		var sim := _doubt_sim(_closed_arena(cells), Vector2i(4, 1), BotBrain.Level.NORMAL, seed_value)
+		sim.add_bomb(Vector2i(1, 1), 1.5, 99)
+		sim.add_bomb(Vector2i(8, 1), 1.5, 98)
+		sim.run(2.5)
+		deaths += 0 if sim.alive else 1
+	check(deaths > 0 and deaths < 16, "between two feared blasts it sometimes guesses wrong (%d of 16 dead)" % deaths)
 
 
 func test_own_bombs_read_right_except_easy_fuse() -> void:
@@ -762,23 +840,20 @@ func test_plays_a_brick_arena_without_dying() -> void:
 
 func test_mine_holder_keeps_fighting() -> void:
 	# Holding a mine at the start must not make the bot bury it where it walls itself in.
-	# Seeds picked so that some starts leave room to bury the mine (most do not).
-	var fighting := 0
-	for seed_value: int in range(8, 16):
+	for seed_value: int in 3:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed_value
-		var sim := _sim(MapGen.generate(seed_value % 3 as MapGen.Kind, rng), ArenaGrid.spawn_cells()[0])
+		var sim := _sim(MapGen.generate(seed_value as MapGen.Kind, rng), ArenaGrid.spawn_cells()[0])
 		sim.capacity = 2
 		sim.give(PowerUp.Kind.MINE)
 		sim.run(30.0)
 		check(sim.alive, "seed %d survived with its mine" % seed_value)
 		check(not sim.stepped_on_mine, "seed %d never stepped on its mine" % seed_value)
-		if sim.drops > 0:
-			fighting += 1
-	check(fighting >= 2, "some mine holders still bomb (%d of 8)" % fighting)
+		check_eq(sim.item, PowerUp.Kind.NONE, "seed %d buried its mine" % seed_value)
+		check(sim.drops >= 2, "seed %d still bombs (%d bombs)" % [seed_value, sim.drops])
 
 
-func test_walks_around_ice() -> void:
+func _pond_arena() -> ArenaGrid:
 	var grid := _closed_arena([])
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
 		for x: int in range(1, ArenaGrid.WIDTH - 1):
@@ -786,15 +861,25 @@ func test_walks_around_ice() -> void:
 	for y: int in range(4, 7):
 		for x: int in range(5, 8):
 			grid.set_ice(Vector2i(x, y), true)
-	# Straight across the pond is 4 cells; around it, 8 (a Normal bot's power-up reach).
-	var sim := _sim(grid, Vector2i(4, 5))
+	return grid
+
+
+func test_slides_across_ice() -> void:
+	var sim := _sim(_pond_arena(), Vector2i(4, 5))
 	sim.power_ups[Vector2i(8, 5)] = PowerUp.Kind.FLAME
-	var on_ice := false
-	for frame: int in roundi(6.0 / DT):
-		sim.step(DT)
-		on_ice = on_ice or grid.is_ice(ArenaGrid.world_to_cell(sim.position))
+	sim.run(2.5)
+	check(sim.slid, "took the slide")
 	check_eq(sim.picked, 1, "got the power-up past the pond")
-	check(not on_ice, "never stepped on the ice")
+
+
+func test_stops_on_ice_against_a_rock() -> void:
+	var grid := _pond_arena()
+	grid.set_cell(Vector2i(8, 5), ArenaGrid.Cell.ROCK)
+	var sim := _sim(grid, Vector2i(4, 5))
+	sim.power_ups[Vector2i(7, 5)] = PowerUp.Kind.FLAME
+	sim.power_ups[Vector2i(7, 3)] = PowerUp.Kind.FLAME
+	sim.run(4.0)
+	check_eq(sim.picked, 2, "slid to the rock, then walked on from the ice")
 
 
 func test_every_level_constructs() -> void:
@@ -981,16 +1066,17 @@ func test_river_maps_without_dying() -> void:
 func test_steady_steering_on_water() -> void:
 	var moves := 0
 	var turns := 0
-	for seed_value: int in [4, 5, 6, 7]:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = seed_value
-		var sim := _sim(MapGen.generate(MapGen.Kind.RIVER, rng), ArenaGrid.spawn_cells()[seed_value % 4])
-		sim.brain.set_seed(seed_value)
-		sim.capacity = 2
+	for corner: int in 4:
+		var grid := _river_arena()
+		for tree: Vector2i in [Vector2i(6, 4), Vector2i(6, 6)]:
+			grid.set_cell(tree, ArenaGrid.Cell.TREE)
+		var sim := _sim(grid, ArenaGrid.spawn_cells()[corner])
+		sim.brain.set_seed(corner)
 		sim.run(20.0)
+		check_eq(sim.trees_hit, 2, "crossed the river to shake the trees of the island")
 		moves += sim.water_moves
 		turns += sim.water_turns
-	check(moves > 60, "walked on water (%d frames)" % moves)
+	check(moves > 200, "walked on water (%d frames)" % moves)
 	check(turns * 8 < moves, "few turns on water (%d turns in %d frames)" % [turns, moves])
 
 
@@ -1245,6 +1331,28 @@ func test_throws_pineapple_to_break_bricks() -> void:
 	check(sim.alive, "still alive")
 
 
+func test_pineapple_throw_waits_for_the_level_windup() -> void:
+	var windups := {BotBrain.Level.EASY: 0.6, BotBrain.Level.NORMAL: 0.3, BotBrain.Level.HARD: 0.0}
+	for bot_level: BotBrain.Level in windups:
+		var grid := _open_arena()
+		grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
+		grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.BRICK)
+		var sim := _pineapple_sim(grid, Vector2i(1, 1), bot_level)
+		var held := 0.0
+		var held_at := Vector2.INF
+		while sim.uses == 0 and sim.time < 10.0:
+			sim.step(DT)
+			if sim.uses == 0 and sim.brain._windup_face != Vector2i.ZERO:
+				held_at = sim.position if held == 0.0 else held_at
+				check_eq(sim.position, held_at, "level %d: stands still while winding up" % bot_level)
+				held += DT
+			elif sim.uses == 0:
+				held = 0.0
+		check_eq(sim.uses, 1, "level %d: threw the pineapple" % bot_level)
+		check(absf(held - windups[bot_level]) <= DT + 0.001,
+				"level %d: should wind up %.2f s, wound up %.2f s" % [bot_level, windups[bot_level], held])
+
+
 func test_no_pineapple_into_own_blast() -> void:
 	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)]
 	for bot_level: BotBrain.Level in [BotBrain.Level.EASY, BotBrain.Level.NORMAL, BotBrain.Level.HARD]:
@@ -1282,6 +1390,30 @@ func test_runs_from_flying_pineapple() -> void:
 		sim.run(2.5)
 		check_eq(sim.pineapple_blasts, 1, "level %d: the pineapple exploded" % bot_level)
 		check(sim.alive, "level %d: left the landing blast in time" % bot_level)
+
+
+func test_enemy_pineapple_is_noticed_after_the_level_reaction() -> void:
+	var noticed_after := {BotBrain.Level.EASY: INF, BotBrain.Level.NORMAL: 0.2, BotBrain.Level.HARD: 0.0}
+	for bot_level: BotBrain.Level in noticed_after:
+		var brain := BotBrain.new(bot_level)
+		brain.set_seed(7)
+		var snapshot := BotBrain.Snapshot.new()
+		snapshot.grid = _open_arena()
+		snapshot.me_id = ME
+		snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+		snapshot.add_pineapple(Vector2i(5, 5), 2, Tuning.PINEAPPLE_FLIGHT, 4, 9)
+		snapshot.add_pineapple(Vector2i(9, 9), 2, Tuning.PINEAPPLE_FLIGHT, 5, ME)
+		brain.update(snapshot, DT)
+		var seen_at := INF
+		var time := 0.0
+		while time < Tuning.PINEAPPLE_FLIGHT - DT:
+			check(brain._danger.has(Vector2i(9, 9)), "level %d: its own pineapple is seen at once" % bot_level)
+			if seen_at == INF and brain._danger.has(Vector2i(5, 5)):
+				seen_at = time
+			_step(brain, snapshot)
+			time += DT
+		check(absf(seen_at - noticed_after[bot_level]) < DT + 0.001 or seen_at == noticed_after[bot_level],
+				"level %d: enemy pineapple noticed after %.2f s, not %.2f s" % [bot_level, noticed_after[bot_level], seen_at])
 
 
 func test_sudden_death_shelters_in_the_final_area() -> void:
@@ -1459,3 +1591,69 @@ func test_danger_map_rebuilds_for_bombs_on_water_and_drifting() -> void:
 	snapshot.bombs[0].drift_left = 0.5
 	drifting.update(snapshot, DT)
 	check(drifting._shift == 0.0, "a drift off its schedule rebuilds the map")
+
+
+func _burial_snap(enemy_cell: Vector2i, enemy_item: PowerUp.Kind) -> BotBrain.Snapshot:
+	var snap := BotBrain.Snapshot.new()
+	snap.grid = _open_arena()
+	snap.me_id = ME
+	snap.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snap.add_enemy(2, ArenaGrid.cell_to_world(enemy_cell), Vector2i.DOWN, enemy_item)
+	return snap
+
+
+func _burials_seen(level: BotBrain.Level, enemy_cell: Vector2i) -> int:
+	var seen := 0
+	for seed_value: int in 40:
+		var brain := BotBrain.new(level)
+		brain.set_seed(seed_value)
+		brain.update(_burial_snap(enemy_cell, PowerUp.Kind.MINE), DT)
+		brain.update(_burial_snap(enemy_cell, PowerUp.Kind.NONE), DT)
+		if brain._mine_cells.has(enemy_cell):
+			seen += 1
+	return seen
+
+
+func test_bots_notice_enemy_mines_by_level_and_distance() -> void:
+	var near := Vector2i(3, 1)
+	var far := Vector2i(13, 11)
+	check_eq(_burials_seen(BotBrain.Level.EASY, near), 0, "Easy never notices")
+	check(_burials_seen(BotBrain.Level.NORMAL, near) in range(15, 40), "Normal notices near most times")
+	check_eq(_burials_seen(BotBrain.Level.NORMAL, far), 0, "Normal misses far burials")
+	check(_burials_seen(BotBrain.Level.HARD, near) >= 35, "Hard notices near almost always")
+	check(_burials_seen(BotBrain.Level.HARD, far) in range(1, 30), "Hard sometimes notices far burials")
+
+
+func test_bots_forget_enemy_mines() -> void:
+	var cell := Vector2i(3, 1)
+	var brain := BotBrain.new(BotBrain.Level.HARD)
+	brain._profile.mine_notice_chance = 1.0
+	brain.update(_burial_snap(cell, PowerUp.Kind.MINE), DT)
+	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), DT)
+	check(brain._mine_cells.has(cell), "seen go in")
+	var blast := _burial_snap(cell, PowerUp.Kind.NONE)
+	blast.flames[cell] = 0.3
+	brain.update(blast, DT)
+	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), DT)
+	check(not brain._mine_cells.has(cell), "forgotten once it went off")
+	brain.update(_burial_snap(cell, PowerUp.Kind.MINE), DT)
+	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), DT)
+	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), brain._profile.mine_memory_max)
+	check(not brain._mine_cells.has(cell), "forgotten after a while")
+
+
+func test_walks_around_a_seen_enemy_mine() -> void:
+	var cells: Array[Vector2i] = []
+	for x: int in range(1, 8):
+		cells.append(Vector2i(x, 1))
+	var sim := _sim(_closed_arena(cells), Vector2i(1, 1))
+	sim.brain._profile.mine_notice_chance = 1.0
+	sim.add_enemy(Vector2i(4, 1), PowerUp.Kind.MINE)
+	sim.step(DT)
+	sim.enemy_items[0] = PowerUp.Kind.NONE
+	sim.step(DT)
+	sim.enemies[0] = ArenaGrid.cell_to_world(Vector2i(7, 1))
+	sim.power_ups[Vector2i(6, 1)] = PowerUp.Kind.FLAME
+	sim.run(3.0)
+	check_eq(sim.picked, 0, "did not walk over the mine for a power-up")
+	check(ArenaGrid.world_to_cell(sim.position).x < 4, "stayed on its side")

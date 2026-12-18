@@ -68,8 +68,12 @@ func item_ready() -> bool:
 	return brain._item_held >= brain._profile.item_delay
 
 
+func _may_use(sure: bool) -> bool:
+	return brain._item_wait <= 0.0 and item_ready() and (sure or brain._rng.randf() < brain._profile.item_use_chance)
+
+
 func _use(intent: BotBrain.Intent, direction: Vector2i, sure := false) -> bool:
-	if brain._item_wait > 0.0 or not item_ready() or (not sure and brain._rng.randf() >= brain._profile.item_use_chance):
+	if not _may_use(sure):
 		return false
 	intent.use_item = true
 	intent.face = direction
@@ -242,7 +246,7 @@ func _can_bury(cell: Vector2i) -> bool:
 func _leaves_room(cell: Vector2i) -> bool:
 	for direction: Vector2i in BotBrain.DIRECTIONS:
 		var first := cell + direction
-		if brain._walk_blocked(first) or brain._mine_zone.has(first):
+		if brain._is_blocked(first) or brain._mine_zone.has(first):
 			continue
 		var seen: Dictionary[Vector2i, bool] = {cell: true, first: true}
 		var queue: Array[Vector2i] = [first]
@@ -252,7 +256,7 @@ func _leaves_room(cell: Vector2i) -> bool:
 			head += 1
 			for next_direction: Vector2i in BotBrain.DIRECTIONS:
 				var next := current + next_direction
-				if seen.has(next) or brain._walk_blocked(next) or brain._mine_zone.has(next):
+				if seen.has(next) or brain._is_blocked(next) or brain._mine_zone.has(next):
 					continue
 				seen[next] = true
 				queue.append(next)
@@ -338,23 +342,53 @@ func _try_pineapple(intent: BotBrain.Intent, dump := false) -> bool:
 		return false
 	var best := Vector2i.ZERO
 	var best_value := PINEAPPLE_MIN_VALUE - 0.01
-	var safe: Array[Vector2i] = []
 	var enemies := _enemy_cells()
-	for direction: Vector2i in BotBrain.DIRECTIONS:
-		var landing := Items.pineapple_landing(brain._snap.grid, brain._cell, direction)
-		if not _pineapple_safe(landing) or not _pineapple_allowed(landing, enemies):
-			continue
-		safe.append(direction)
-		var value := _pineapple_value(landing, enemies)
+	var safe := _pineapple_directions(enemies)
+	for direction: Vector2i in safe:
+		var value := _pineapple_value(Items.pineapple_landing(brain._snap.grid, brain._cell, direction), enemies)
 		if value > best_value:
 			best_value = value
 			best = direction
 	if best != Vector2i.ZERO:
-		return _use(intent, best, dump)
+		return _wind_up(intent, best, dump)
 	var at_random := dump or brain._rng.randf() < brain._profile.random_throw_chance
 	if safe.is_empty() or not at_random:
 		return false
-	return _use(intent, safe[brain._rng.randi_range(0, safe.size() - 1)], true)
+	return _wind_up(intent, safe[brain._rng.randi_range(0, safe.size() - 1)], true)
+
+
+func _pineapple_directions(enemies: Array[Vector2i]) -> Array[Vector2i]:
+	var safe: Array[Vector2i] = []
+	for direction: Vector2i in BotBrain.DIRECTIONS:
+		var landing := Items.pineapple_landing(brain._snap.grid, brain._cell, direction)
+		if _pineapple_safe(landing) and _pineapple_allowed(landing, enemies):
+			safe.append(direction)
+	return safe
+
+
+func _wind_up(intent: BotBrain.Intent, direction: Vector2i, sure: bool) -> bool:
+	if brain._profile.pineapple_windup <= 0.0:
+		return _use(intent, direction, sure)
+	if not _may_use(sure):
+		return false
+	brain._drop_goal()
+	brain._windup_face = direction
+	brain._windup_left = brain._profile.pineapple_windup
+	intent.face = direction
+	return true
+
+
+## Standing still, facing the throw: throws once the wind-up ends, if still safe.
+func continue_windup(intent: BotBrain.Intent) -> void:
+	var direction := brain._windup_face
+	intent.face = direction
+	brain._windup_left -= brain._delta
+	if brain._windup_left > 0.0:
+		return
+	brain._windup_face = Vector2i.ZERO
+	if brain._snap.item == PowerUp.Kind.PINEAPPLE and _safe_to_freeze() \
+			and _pineapple_directions(_enemy_cells()).has(direction):
+		_use(intent, direction, true)
 
 
 func _pineapple_safe(landing: Vector2i) -> bool:

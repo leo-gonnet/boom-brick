@@ -59,17 +59,31 @@ var hammer_hunt := false
 var quick_items := false
 var mine_reach := 8
 var careful_mines := true
+## Enemy mines, seen go in when the enemy's held mine vanishes: the chance to notice is full
+## up to `near` cells away and falls to 0 at `far`; each is then remembered for a rolled time.
+var mine_notice_chance := 0.7
+var mine_notice_near := 4.0
+var mine_notice_far := 9.0
+var mine_memory_min := 8.0
+var mine_memory_max := 25.0
 var random_throw_chance := 0.0
 var pineapple_hunts := true
+## Seconds before an enemy pineapple in flight is noticed (INF: only its flames are seen).
+var pineapple_reaction := 0.2
+## Seconds standing still, facing the throw, before a pineapple leaves: turning restarts it.
+var pineapple_windup := 0.3
 ## Misjudged bombs, rolled once per bomb (only with BotBrain.mistakes): the fuse error is
 ## added to an enemy bomb's time left (positive: thinks it has more time).
 var fuse_error_min := -0.1
 var fuse_error_max := 0.3
 var own_fuse_error_max := 0.0
-## Chance to think an enemy bomb reaches 1 cell less than it does: per cell of range past
-## the first (a 1-cell blast is always read right), up to the max.
-var short_range_per_cell := 0.04
-var short_range_max := 0.15
+## An enemy blast past 1 cell is never read exactly: the bot is sure of it only up to
+## `doubt_below` cells short of its tip (never under 1 cell) and fears it up to `doubt_above`
+## cells past it. The cells between all look alike: avoided while a sure-safe cell is in reach,
+## else a place to stand there costs 0 to 2 times `doubt_cost` seconds more, rolled per cell.
+var doubt_below := 1
+var doubt_above := 1
+var doubt_cost := 2.0
 var chain_blind_chance := 0.5
 var bad_escape_chance := 0.0
 ## Reef: air_margin is the air left on reaching a vent; without air_foresight a bot only counts on open and
@@ -110,14 +124,17 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.dodge_items = false
 			profile.mine_reach = 3
 			profile.careful_mines = false
+			profile.mine_notice_chance = 0.0
 			profile.random_throw_chance = 0.15
 			profile.hunt_max = 0.15
 			profile.pineapple_hunts = false
+			profile.pineapple_reaction = INF
+			profile.pineapple_windup = 0.6
 			profile.fuse_error_min = -0.2
 			profile.fuse_error_max = 0.8
 			profile.own_fuse_error_max = 0.3
-			profile.short_range_per_cell = 0.1
-			profile.short_range_max = 0.4
+			profile.doubt_below = 2
+			profile.doubt_cost = 1.0
 			profile.chain_blind_chance = 1.0
 			profile.bad_escape_chance = 0.25
 			profile.air_margin = 1.5
@@ -153,11 +170,18 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.hammer_hunt = true
 			profile.quick_items = true
 			profile.mine_reach = 12
+			profile.mine_notice_chance = 0.95
+			profile.mine_notice_near = 8.0
+			profile.mine_notice_far = 16.0
+			profile.mine_memory_min = 40.0
+			profile.mine_memory_max = 120.0
 			profile.fuse_error_min = 0.0
 			profile.fuse_error_max = 0.0
-			profile.short_range_per_cell = 0.0
-			profile.short_range_max = 0.0
+			profile.doubt_below = 0
+			profile.doubt_above = 0
 			profile.chain_blind_chance = 0.0
+			profile.pineapple_reaction = 0.0
+			profile.pineapple_windup = 0.0
 			profile.air_check = 0.15
 			profile.air_top_up = 4.0
 			profile.air_margin = 3.5

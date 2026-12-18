@@ -15,7 +15,6 @@ const SHADOW_SIZE := Vector2(40.0, 16.0)
 const THROW_POSE := 0.35
 const BLOW_KICK := 4.0
 const KICK_TIME := 0.2
-const SLIDE_SPEED := 14.0 * ArenaGrid.CELL_SIZE
 const PEEK_POST := Vector2i(0, ArenaGrid.HEIGHT >> 1)
 
 var _arena: Arena
@@ -24,8 +23,6 @@ var _time := 0.0
 var _visit := -1
 var _mood := Keeper.Mood.FEED
 var _post := Keeper.NO_POST
-var _shot_at := -1.0
-var _last_time := 0.0
 var _cells: Array[Vector2i] = []
 var _landed := true
 var _thrown := -1
@@ -60,8 +57,6 @@ func reset(on: bool) -> void:
 	_time = 0.0
 	_visit = -1
 	_post = Keeper.NO_POST
-	_shot_at = -1.0
-	_last_time = 0.0
 	_cells.clear()
 	_landed = true
 	_thrown = -1
@@ -93,25 +88,11 @@ func show_visit(visit: int, mood: Keeper.Mood, post: Vector2i, cells: Array[Vect
 	_visit = visit
 	_mood = mood
 	_post = post
-	_shot_at = -1.0
 	_cells = cells.duplicate()
 	_landed = mood == Keeper.Mood.MAD
 	_keeper.position = ArenaGrid.cell_to_world(post)
 	_keeper.flip_h = Keeper.direction(post) == Vector2i.LEFT
 	Audio.play("keeper_whistle" if mood == Keeper.Mood.FEED else "keeper_angry", 0.03, _pan())
-
-
-func move_keeper(post: Vector2i) -> void:
-	if post.x != _post.x:
-		_keeper.position = ArenaGrid.cell_to_world(post)
-	_post = post
-	_keeper.flip_h = Keeper.direction(post) == Vector2i.LEFT
-	queue_redraw()
-
-
-func fired(at: float) -> void:
-	_shot_at = at
-	_keeper.position = ArenaGrid.cell_to_world(_post)
 
 
 func bananas_landed() -> void:
@@ -124,10 +105,7 @@ func advance(time: float) -> void:
 	if not visible:
 		return
 	_stop_peek()
-	var step := maxf(time - _last_time, 0.0)
-	_last_time = time
 	_time = time
-	_keeper.position = _keeper.position.move_toward(ArenaGrid.cell_to_world(_post), SLIDE_SPEED * step)
 	if _visit >= 0 and _mood == Keeper.Mood.FEED and _thrown != _visit and time >= Keeper.visit_time(_visit):
 		_thrown = _visit
 		Audio.play("pineapple_throw", 0.06, _pan())
@@ -148,8 +126,8 @@ func _place_keeper() -> void:
 	if _visit < 0:
 		_keeper.hide()
 		return
-	var since := _time - Keeper.plan_time(_visit)
-	var until := Keeper.leave_time(_visit, _mood, _shot_at) - _time
+	var since := _time - Keeper.arrive_time(_visit, _mood)
+	var until := Keeper.leave_time(_visit, _mood) - _time
 	_keeper.visible = since >= 0.0 and until > 0.0
 	if not _keeper.visible:
 		return
@@ -159,9 +137,8 @@ func _place_keeper() -> void:
 		_keeper.frame = KeeperFrame.THROW if acting >= 0.0 and acting < THROW_POSE else KeeperFrame.HAPPY
 		return
 	_keeper.frame = KeeperFrame.BLOW if acting >= 0.0 else KeeperFrame.ANGRY
-	if _shot_at >= 0.0:
-		var kick := 1.0 - clampf((_time - _shot_at) / KICK_TIME, 0.0, 1.0)
-		_keeper.offset.x = -BLOW_KICK * kick
+	if acting >= 0.0:
+		_keeper.offset.x = -BLOW_KICK * (1.0 - clampf(acting / KICK_TIME, 0.0, 1.0))
 
 
 func _set_pop(pop: float) -> void:
@@ -185,11 +162,11 @@ func _draw() -> void:
 
 
 func _planned() -> bool:
-	return _arena != null and _visit >= 0 and _time >= Keeper.plan_time(_visit)
+	return _arena != null and _visit >= 0 and _time >= Keeper.arrive_time(_visit, _mood)
 
 
 func _draw_lane() -> void:
-	if _shot_at >= 0.0 or _time >= Keeper.forced_shot_time(_visit) or fmod(_time * BLINK_HZ, 1.0) >= 0.5:
+	if _time >= Keeper.visit_time(_visit):
 		return
 	var resting: Dictionary[Vector2i, bool] = {}
 	for cell: Vector2i in _bombs:

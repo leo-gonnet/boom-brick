@@ -10,8 +10,9 @@ const SWAP_MARGIN := 3.0
 
 func test_vents_sit_on_the_mirror_axes() -> void:
 	check_eq(Oxygen.CELLS.size(), 4, "four vents")
-	check_eq(MapGen.mirror_cell(Oxygen.CELLS[0]), Oxygen.CELLS[1], "west and east mirror")
-	check_eq(MapGen.mirror_cell(Oxygen.CELLS[2]), Oxygen.CELLS[3], "north and south mirror")
+	var far_corner := Vector2i(ArenaGrid.WIDTH - 1, ArenaGrid.HEIGHT - 1)
+	check_eq(far_corner - Oxygen.CELLS[0], Oxygen.CELLS[1], "west and east mirror")
+	check_eq(far_corner - Oxygen.CELLS[2], Oxygen.CELLS[3], "north and south mirror")
 	check_eq(Oxygen.pair_of(0), Oxygen.pair_of(1), "west and east work together")
 	check_eq(Oxygen.pair_of(2), Oxygen.pair_of(3), "north and south work together")
 	check(Oxygen.pair_of(0) != Oxygen.pair_of(2), "two pairs")

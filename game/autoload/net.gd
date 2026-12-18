@@ -65,6 +65,8 @@ var host_away := false
 var admit_now := false
 var target_score: int = Tuning.DEFAULT_TARGET_SCORE
 var map_kinds: Array[int] = MapGen.all_kinds()
+## Host: the maps played since it hosted or last changed map_kinds, oldest first.
+var played_kinds: Array[int] = []
 
 var _state: State = State.OFFLINE
 var _refusal := ""
@@ -471,6 +473,7 @@ func toggle_map(kind: int) -> void:
 		push_warning("Net.toggle_map: only the host, in the lobby.")
 		return
 	map_kinds = MapGen.toggle_kind(map_kinds, kind)
+	played_kinds.clear()
 	_log("maps: %s" % ", ".join(map_kinds.map(func(k: int) -> String: return MapGen.NAMES[k])))
 	_broadcast_players()
 	players_changed.emit()
@@ -479,6 +482,7 @@ func toggle_map(kind: int) -> void:
 func _reset_match_settings() -> void:
 	target_score = Tuning.DEFAULT_TARGET_SCORE
 	map_kinds = MapGen.all_kinds()
+	played_kinds.clear()
 
 
 func _match_settings() -> Dictionary:

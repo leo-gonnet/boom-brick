@@ -14,6 +14,14 @@ func test_multiplayer_needs_two_humans() -> void:
 	check(NetScript.has_enough_humans(false, 4), "a full lobby can start")
 
 
+func test_new_lobby_forgets_the_played_maps() -> void:
+	var net := NetScript.new()
+	net.played_kinds = [MapGen.Kind.ZOO]
+	net._reset_match_settings()
+	check(net.played_kinds.is_empty(), "every map can come first again")
+	net.free()
+
+
 func test_bot_names_are_valid_and_distinct() -> void:
 	const SettingsScript := preload("res://autoload/settings.gd")
 	check_eq(NetScript.BOT_NAMES.size(), NetScript.MAX_PLAYERS, "one bot name per colour slot")

@@ -34,8 +34,9 @@ class Result:
 	var destroyed_bricks: Array[Vector2i] = []
 	var hit_trees: Array[Vector2i] = []
 	var destroyed_power_ups: Array[Vector2i] = []
-	## With flames only: for each burning cell and destroyed brick, the cell of the closest bomb
-	## whose own flame reached it (kill and brick credit). On a tie, the bomb that went off first.
+	## With flames only: for each burning cell and destroyed brick, the cell of the bomb whose flame
+	## reached it first (kill and brick credit): the earliest wave, then the closest bomb, then the
+	## bomb that went off first.
 	var sources: Dictionary[Vector2i, Vector2i] = {}
 	## For each bomb set off by another, the cell of the bomb whose flame reached it.
 	var set_off_by: Dictionary[Vector2i, Vector2i] = {}
@@ -62,7 +63,8 @@ static func compute(
 	var links := result.links
 	var exploded: Dictionary[Vector2i, bool] = {}
 	var blocks_hit: Dictionary[Vector2i, bool] = {}
-	var reached: Dictionary[Vector2i, int] = {}
+	var reached: Dictionary[Vector2i, Vector2i] = {}
+	var wave_index := 0
 
 	# The chain goes in waves, so that the result does not depend on the order of the
 	# bombs: an arm stops at a bomb that has not gone off yet (it joins the next wave)
@@ -80,7 +82,7 @@ static func compute(
 			if not links.has(origin):
 				links[origin] = 0
 			if with_flames:
-				_credit(result.sources, reached, origin, origin, 0)
+				_credit(result.sources, reached, origin, origin, Vector2i(wave_index, 0))
 			var reach: int = bombs[origin]
 			# Only a Pirate cannon blasts from inside the outer wall: its shot flies over rocks.
 			var over_rocks := grid.get_cell(origin) == ArenaGrid.Cell.WALL
@@ -93,7 +95,7 @@ static func compute(
 					var flown_over := over_rocks and kind == ArenaGrid.Cell.ROCK
 					if not flown_over and not ArenaGrid.lets_flame_through(kind):
 						if with_flames and kind == ArenaGrid.Cell.BRICK:
-							_credit(result.sources, reached, cell, origin, step)
+							_credit(result.sources, reached, cell, origin, Vector2i(wave_index, step))
 						if not blocks_hit.has(cell):
 							blocks_hit[cell] = true
 							if kind == ArenaGrid.Cell.BRICK:
@@ -104,7 +106,7 @@ static func compute(
 					_add_link(links, previous, direction)
 					_add_link(links, cell, -direction)
 					if with_flames:
-						_credit(result.sources, reached, cell, origin, step)
+						_credit(result.sources, reached, cell, origin, Vector2i(wave_index, step))
 					previous = cell
 					if bombs.has(cell) and not exploded.has(cell):
 						if not queued.has(cell):
@@ -115,6 +117,7 @@ static func compute(
 		for cell: Vector2i in next_wave:
 			exploded[cell] = true
 		wave = next_wave
+		wave_index += 1
 
 	if with_flames:
 		for cell: Vector2i in links:
@@ -129,10 +132,11 @@ static func compute(
 	return result
 
 
-static func _credit(sources: Dictionary[Vector2i, Vector2i], reached: Dictionary[Vector2i, int],
-		cell: Vector2i, origin: Vector2i, distance: int) -> void:
-	if not reached.has(cell) or distance < reached[cell]:
-		reached[cell] = distance
+## arrival: (wave, distance), compared wave first.
+static func _credit(sources: Dictionary[Vector2i, Vector2i], reached: Dictionary[Vector2i, Vector2i],
+		cell: Vector2i, origin: Vector2i, arrival: Vector2i) -> void:
+	if not reached.has(cell) or arrival < reached[cell]:
+		reached[cell] = arrival
 		sources[cell] = origin
 
 

@@ -111,7 +111,7 @@ func _bench_map_gen() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = i
 		var start := Time.get_ticks_usec()
-		MapGen.generate(i % 3 as MapGen.Kind, rng)
+		MapGen.generate(i % MapGen.Kind.size() as MapGen.Kind, rng)
 		samples.append(Time.get_ticks_usec() - start)
 	_report("MapGen.generate", samples)
 

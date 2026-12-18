@@ -1,0 +1,64 @@
+extends "res://tests/test_case.gd"
+
+const STEP := 0.5
+const NO_BLOCKS: Dictionary[Vector2i, bool] = {}
+
+
+## A corridor along y = 5 from the left wall to x = 8, rocks above and below.
+func _corridor() -> ArenaGrid:
+	var grid := ArenaGrid.new()
+	for y: int in ArenaGrid.HEIGHT:
+		for x: int in ArenaGrid.WIDTH:
+			if x == 0 or y == 0 or x == ArenaGrid.WIDTH - 1 or y == ArenaGrid.HEIGHT - 1:
+				grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.WALL)
+	for x: int in range(1, 9):
+		grid.set_cell(Vector2i(x, 4), ArenaGrid.Cell.ROCK)
+		grid.set_cell(Vector2i(x, 6), ArenaGrid.Cell.ROCK)
+	return grid
+
+
+func _bomb(cell: Vector2i, flame_range: int, time_left: float) -> BotBrain.BombInfo:
+	var info := BotBrain.BombInfo.new()
+	info.cell = cell
+	info.flame_range = flame_range
+	info.time_left = time_left
+	return info
+
+
+func _danger(grid: ArenaGrid, bombs: Array[BotBrain.BombInfo]) -> Dictionary[Vector2i, PackedVector2Array]:
+	var flames: Dictionary[Vector2i, float] = {}
+	return BotDanger.danger_map(grid, Trap.threats(bombs, [] as Array[BotBrain.BombInfo]), flames)
+
+
+func test_own_bomb_with_a_way_out() -> void:
+	var grid := _corridor()
+	var danger := _danger(grid, [_bomb(Vector2i(1, 5), 2, 4.0)] as Array[BotBrain.BombInfo])
+	check(Trap.can_escape(grid, danger, Vector2i(1, 5), STEP, NO_BLOCKS), "runs out of the corridor")
+
+
+func test_enemy_bomb_seals_the_corridor() -> void:
+	var grid := _corridor()
+	var bombs: Array[BotBrain.BombInfo] = [_bomb(Vector2i(1, 5), 2, 4.0), _bomb(Vector2i(3, 5), 2, 3.0)]
+	var blocked: Dictionary[Vector2i, bool] = {Vector2i(3, 5): true}
+	check(not Trap.can_escape(grid, _danger(grid, bombs), Vector2i(1, 5), STEP, blocked), "the way out is a bomb")
+
+
+func test_too_slow_to_outrun_the_blast() -> void:
+	var grid := _corridor()
+	var danger := _danger(grid, [_bomb(Vector2i(2, 5), 4, 1.0)] as Array[BotBrain.BombInfo])
+	check(Trap.can_escape(grid, danger, Vector2i(1, 5), 0.1, NO_BLOCKS), "fast: out in time")
+	check(not Trap.can_escape(grid, danger, Vector2i(1, 5), 0.5, NO_BLOCKS), "slow: caught in the corridor")
+
+
+func test_a_calm_start_is_safe() -> void:
+	var grid := _corridor()
+	var danger := _danger(grid, [_bomb(Vector2i(8, 5), 1, 1.0)] as Array[BotBrain.BombInfo])
+	check(Trap.can_escape(grid, danger, Vector2i(1, 5), STEP, NO_BLOCKS), "out of reach")
+
+
+func test_threats_keep_the_first_blast_on_a_cell() -> void:
+	var late := _bomb(Vector2i(4, 4), 1, 3.0)
+	var early := _bomb(Vector2i(4, 4), 2, 1.0)
+	var merged := Trap.threats([late] as Array[BotBrain.BombInfo], [early] as Array[BotBrain.BombInfo])
+	check_eq(merged.size(), 1, "one cell")
+	check(merged[Vector2i(4, 4)] == early, "the pineapple landing first")

@@ -21,10 +21,8 @@ var keeper_visit := -1
 var keeper_mood := Keeper.Mood.FEED
 var keeper_post := Keeper.NO_POST
 var keeper_cells: Array[Vector2i] = []
-var keeper_shot_at := -1.0
-var keeper_target := 0
-var keeper_still := 0.0
-var keeper_target_seen := Vector2.INF
+var keeper_mad_visit := -1
+var keeper_fired := true
 var keeper_fed := true
 var has_reef := false
 ## Reef: from the host's air updates, predicted in between.
@@ -61,6 +59,9 @@ var pineapple_origins: Dictionary[int, Vector2i] = {}
 var next_bomb_id := 1
 var record := MatchRecord.new()
 var flame_credits: Dictionary[Vector2i, FlameCredit] = {}
+## victim -> the enemy who last sealed them in, and until when (round time) that counts.
+var sealed_by: Dictionary[int, int] = {}
+var sealed_until: Dictionary[int, float] = {}
 var next_dart_id := 1
 var next_pineapple_id := 1
 
@@ -149,6 +150,8 @@ func clear_round() -> void:
 	power_ups.clear()
 	flames.clear()
 	flame_credits.clear()
+	sealed_by.clear()
+	sealed_until.clear()
 	tree_timers.clear()
 	mines.clear()
 	mine_markers.clear()
@@ -163,10 +166,8 @@ func clear_round() -> void:
 	keeper_visit = -1
 	keeper_post = Keeper.NO_POST
 	keeper_cells.clear()
-	keeper_shot_at = -1.0
-	keeper_target = 0
-	keeper_still = 0.0
-	keeper_target_seen = Vector2.INF
+	keeper_mad_visit = -1
+	keeper_fired = true
 	keeper_fed = true
 	air.clear()
 	closed = 0
@@ -176,6 +177,5 @@ class FlameCredit:
 	extends RefCounted
 	var owner_id := 0
 	var cause := MatchRecord.Cause.BOMB
-	var distance := 0
 	## Owners from the bomb that started the chain to this flame's bomb, repeats merged.
 	var chain := PackedInt32Array()

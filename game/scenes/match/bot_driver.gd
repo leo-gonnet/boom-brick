@@ -47,8 +47,9 @@ func drive(peer_id: int, delta: float) -> void:
 		_match.pilot_controller.drive_straight(peer_id, intent.direction, intent.max_distance, delta)
 	else:
 		_state.pilots[peer_id].push_cooldown -= delta
-	if intent.use_item:
+	if intent.face != Vector2i.ZERO:
 		_match.pilot_controller.turn(peer_id, intent.face)
+	if intent.use_item:
 		_match.pilot_controller.use_item(peer_id)
 	elif intent.drop_bomb and not _state.stats_of(peer_id).has_item():
 		_match.pilot_controller.request_bomb(peer_id)
@@ -89,6 +90,7 @@ func _snapshot(peer_id: int) -> BotBrain.Snapshot:
 	snap.item_uses = stats.item_uses
 	snap.confused = stats.is_confused()
 	snap.frozen_left = _state.pilots[peer_id].busy if _state.pilots.has(peer_id) else 0.0
+	snap.sliding = _state.pilots.has(peer_id) and _state.pilots[peer_id].slide != Vector2i.ZERO
 	for other_id: int in _state.players:
 		var other := _state.players[other_id]
 		if other_id != peer_id and other.alive:
@@ -111,6 +113,12 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 	if _shared != null and _shared_frame == frame:
 		return _shared
 	_shared_frame = frame
+	_shared = build_shared_snapshot()
+	return _shared
+
+
+## Uncached: what everyone sees right now.
+func build_shared_snapshot() -> BotBrain.Snapshot:
 	var snap := BotBrain.Snapshot.new()
 	snap.grid = _state.arena.grid
 	snap.flames = _state.flames  # read-only for the brains, and not touched while they run
@@ -125,23 +133,18 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / Conveyor.SPEED_PIXELS
 		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id, drift_left)
 	for pineapple: Items.Pineapple in _state.pineapples.values():
-		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left)
+		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left, pineapple.id,
+				pineapple.owner_id)
 	if _state.has_cannons:
 		# The next cannon shot is seen like a bomb in the wall with a known fuse.
 		var shot_in := Cannons.fire_time(_state.cannon_shots) - _state.round_time
 		if shot_in <= Tuning.BOMB_FUSE:
 			snap.add_pineapple(Cannons.cell(_state.cannon_shots), Cannons.RANGE, shot_in)
 	if _state.has_keeper and _state.keeper_mood == Keeper.Mood.MAD and _state.keeper_visit >= 0:
-		var visit := _state.keeper_visit
-		var shot_at := _state.keeper_shot_at
-		var aiming := shot_at < 0.0 and _state.round_time >= Keeper.plan_time(visit) \
-				and _state.round_time < Keeper.forced_shot_time(visit)
-		if aiming or (shot_at >= 0.0 and _state.round_time <= shot_at + Keeper.RANGE / Tuning.KEEPER_DART_SPEED):
+		var time_left := Keeper.visit_time(_state.keeper_visit) - _state.round_time
+		if time_left >= -Keeper.RANGE / Tuning.KEEPER_DART_SPEED:
 			snap.keeper_post = _state.keeper_post
-			if aiming:
-				snap.keeper_time_left = maxf(Keeper.visit_time(visit) - _state.round_time, 0.0)
-			else:
-				snap.keeper_time_left = shot_at - _state.round_time
+			snap.keeper_time_left = time_left
 	if _state.has_reef and _state.round_time < _state.sudden_death_at:
 		for vent: int in Oxygen.CELLS.size():
 			var window := Oxygen.window(vent, _state.round_time, _state.sudden_death_at)
@@ -150,7 +153,6 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 		snap.hurry = _state.round_time >= _state.sudden_death_at
 		for index: int in range(_state.closed, _state.closing_order.size()):
 			snap.closing[_state.closing_order[index]] = SuddenDeath.land_time(index, _state.sudden_death_at) - _state.round_time
-	_shared = snap
 	return snap
 
 

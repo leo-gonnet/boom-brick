@@ -41,8 +41,10 @@ func host_try_place(peer_id: int, cell: Vector2i) -> void:
 	var known := ArenaGrid.world_to_cell(player.latest_position)
 	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE:
 		return
+	var before := _match.trap_system.host_threats()
 	_match._rpc_bomb_placed.rpc(_state.next_bomb_id, cell, peer_id, _state.stats[peer_id].flame_range)
 	_state.next_bomb_id += 1
+	_match.trap_system.host_check(peer_id, before)
 	_state.record.line(peer_id).bombs += 1
 
 
@@ -59,8 +61,10 @@ func host_try_push(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 		return
 	var end := BombSlide.end_cell(cell, direction, _slide_blocked)
 	if end != cell:
+		var before := _match.trap_system.host_threats()
 		_match._rpc_bomb_pushed.rpc(bomb.id, cell, direction, end)
 		_state.record.line(peer_id).pushes += 1
+		_match.trap_system.host_check(peer_id, before)
 
 
 ## extra: blasts with no bomb (a pineapple, a cannon shot), owned by `extra_owner` (0: nobody).
@@ -154,14 +158,11 @@ func _host_credit(result: Explosion.Result, extra: Dictionary[Vector2i, int], ex
 			if from.owner_id != 0:
 				_state.record.line(from.owner_id).bricks += 1
 			continue
-		var distance := absi(cell.x - origin.x) + absi(cell.y - origin.y)
-		var old: MatchState.FlameCredit = _state.flame_credits.get(cell)
-		if old != null and _state.flames.has(cell) and old.distance < distance:
+		if _state.flame_credits.has(cell) and _state.flames.has(cell):
 			continue
 		var credit := MatchState.FlameCredit.new()
 		credit.owner_id = from.owner_id
 		credit.cause = from.cause
-		credit.distance = distance
 		credit.chain = from.chain
 		_state.flame_credits[cell] = credit
 

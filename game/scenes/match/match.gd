@@ -23,6 +23,8 @@ var hazard_system: HazardSystem
 var presence_system: PresenceSystem
 var power_up_system: PowerUpSystem
 var oxygen_system: OxygenSystem
+var trap_system: TrapSystem
+var map_maker: MapMaker
 
 var _state := MatchState.new()
 var _map_kind := MapGen.Kind.JUNGLE
@@ -66,6 +68,8 @@ func _init() -> void:
 	presence_system = PresenceSystem.new(self, _state, _clock)
 	power_up_system = PowerUpSystem.new(self, _state)
 	oxygen_system = OxygenSystem.new(self, _state)
+	trap_system = TrapSystem.new(self, _state)
+	map_maker = MapMaker.new(_state)
 	_freeze = EndFreeze.new(_state)
 
 
@@ -107,10 +111,11 @@ func _ready() -> void:
 	print("[Match] ready with %d players" % Net.players.size())
 	if Net.is_host():
 		_state.rng.seed = int(DevFlags.get_value("seed", str(randi())))
-		print("[Match] seed=%d (single player: add --seed=%d to the same flags to replay)" % [_state.rng.seed, _state.rng.seed])
+		print("[Match] seed=%d (single player, first match after the launch: add --seed=%d to the same flags to replay)" % [_state.rng.seed, _state.rng.seed])
 		_target_score = maxi(1, int(DevFlags.get_value("target-score", str(Net.target_score))))
 		_started_with_several = Net.players.size() > 1
 		_ready_peers[Net.HOST_ID] = true
+		map_maker.start()
 		get_tree().create_timer(READY_TIMEOUT).timeout.connect(_host_start_first_round)
 		_host_check_ready()
 	else:
@@ -136,6 +141,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	map_maker.finish()
 	get_tree().paused = false
 	_clock.end_showdown()
 	Net.admit_now = false
@@ -165,7 +171,7 @@ func _tick(delta: float) -> void:
 		_clock.step(delta)
 		_sync_round_clock()
 		hazard_system.advance(delta)
-		keeper_system.advance(delta)
+		keeper_system.advance()
 		oxygen_system.advance(delta)
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
@@ -424,6 +430,9 @@ func _rpc_player_died(peer_id: int, killer_id: int, cause: int, chain: PackedInt
 		Audio.play("player_death", 0.05, _state.pan_at(_state.players[peer_id].position))
 		if peer_id == Net.my_id():
 			Settings.vibrate(Settings.VIBRATION_DEATH_MS)
+		elif killer_id == Net.my_id():
+			Settings.vibrate(Settings.VIBRATION_KILL_MS)
+			Audio.play("kill_confirm", 0.0)
 		var known_cause := clampi(cause, 0, MatchRecord.Cause.size() - 1) as MatchRecord.Cause
 		_hud.add_kill(killer_id, peer_id, known_cause)
 		oxygen_system.on_death(peer_id, known_cause)
@@ -535,7 +544,6 @@ func _rpc_mine_buried(mine_id: int, cell: Vector2i) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_dart_shot(dart_id: int, owner_id: int, from: Vector2, direction: Vector2i, start_time: float) -> void:
 	item_system.apply_dart_shot(dart_id, owner_id, from, direction, start_time)
-	keeper_system.apply_dart_shot(owner_id, start_time)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -577,11 +585,7 @@ func _host_start_first_round() -> void:
 
 
 func _host_start_round() -> void:
-	var kind := MapGen.pick_kind(_state.rng, _map_kind if _state.round_number > 0 else -1, Net.map_kinds)
-	var forced := MapGen.NAMES.find(DevFlags.get_value("map").capitalize())
-	if forced >= 0:
-		kind = forced as MapGen.Kind
-	var grid := MapGen.generate(kind, _state.rng)
+	var grid := map_maker.take()
 	var final_area := SuddenDeath.pick_final_area(grid, _state.rng)
 	var closing := PackedInt32Array([final_area.position.x, final_area.position.y,
 			_state.rng.randi_range(0, SuddenDeath.Corner.size() - 1), _state.rng.randi_range(0, 1)])
@@ -590,8 +594,9 @@ func _host_start_round() -> void:
 		colors.append(Net.get_color_index(peer_id))
 	var corners := Seats.spawn_corners(colors, Net.MAX_PLAYERS, _state.rng)
 	presence_system.end_missed_starts(_ready_peers)
-	_rpc_start_round.rpc(_state.round_number + 1, kind, grid.to_array(), _scores.duplicate(), _target_score,
+	_rpc_start_round.rpc(_state.round_number + 1, map_maker.kind, grid.to_array(), _scores.duplicate(), _target_score,
 			_host_round_seconds(), closing, corners)
+	map_maker.start()
 
 
 func _host_round_seconds() -> float:
@@ -630,12 +635,6 @@ func _rpc_keeper_visit(round_number: int, visit: int, mood: int, post: Vector2i,
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_keeper_moved(round_number: int, visit: int, post: Vector2i) -> void:
-	if round_number == _state.round_number:
-		keeper_system.apply_moved(visit, post)
-
-
-@rpc("authority", "call_local", "reliable")
 func _rpc_keeper_fed(round_number: int, drops: PackedInt32Array) -> void:
 	if round_number == _state.round_number:
 		keeper_system.apply_fed(drops)
@@ -660,7 +659,9 @@ func _host_tick(delta: float) -> void:
 		if _state.flames.has(cell):
 			var credit: MatchState.FlameCredit = _state.flame_credits.get(cell)
 			if credit != null:
-				_rpc_player_died.rpc(peer_id, credit.owner_id, credit.cause, credit.chain)
+				var killer := trap_system.host_killer(peer_id, credit.owner_id)
+				var cause := MatchRecord.Cause.TRAP if killer != credit.owner_id else credit.cause
+				_rpc_player_died.rpc(peer_id, killer, cause, credit.chain)
 			else:
 				_rpc_player_died.rpc(peer_id, 0, MatchRecord.Cause.BOMB, PackedInt32Array())
 			continue

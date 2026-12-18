@@ -44,7 +44,8 @@ class BombInfo:
 class Misread:
 	extends RefCounted
 	var fuse_error := 0.0
-	var short_range := false
+	var range_up := 0
+	var range_down := 0
 	var seen := BombInfo.new()
 
 
@@ -85,6 +86,7 @@ class Snapshot:
 	var keeper_time_left := 0.0
 	var confused := false
 	var frozen_left := 0.0
+	var sliding := false
 	var closing: Dictionary[Vector2i, float] = {}
 	var hurry := false
 	## Reef: INF when it lasts until sudden death (BotAir.planned_air).
@@ -108,8 +110,13 @@ class Snapshot:
 		mine.armed = armed
 		mines.append(mine)
 
-	func add_pineapple(cell: Vector2i, pineapple_range: int, time_left: float) -> void:
-		pineapples.append(BotDanger.pineapple_info(cell, pineapple_range, time_left))
+	## id 0 (a cannon shot, a test): seen at once, like the bot's own throws.
+	func add_pineapple(cell: Vector2i, pineapple_range: int, time_left: float, pineapple_id := 0,
+			owner := 0) -> void:
+		var info := BotDanger.pineapple_info(cell, pineapple_range, time_left)
+		info.id = pineapple_id
+		info.owner_id = owner
+		pineapples.append(info)
 
 	func add_vent(cell: Vector2i, opens_in: float, closes_in: float) -> void:
 		var vent := BotAir.Vent.new()
@@ -170,6 +177,8 @@ var _progress_cell := NO_CELL
 var _progress_best := INF
 var _noticed: Dictionary[int, float] = {}
 var _misread: Dictionary[int, Misread] = {}
+var _pineapple_noticed: Dictionary[int, float] = {}
+var _seen_pineapples: Array[BombInfo] = []
 var _pending_cell := NO_CELL
 var _pending_time := 0.0
 var _pending_range := 0
@@ -183,6 +192,8 @@ var _item_wait := 0.0
 var _item_held := 0.0
 var _held_kind := PowerUp.Kind.NONE
 var _dodge_wait := 0.0
+var _windup_face := Vector2i.ZERO
+var _windup_left := 0.0
 var _goal_follows_enemy := false
 var _holding := false
 var _drop_cell := NO_CELL
@@ -211,12 +222,22 @@ var _kept_flames: Dictionary[Vector2i, float] = {}
 var _kept_closing: Dictionary[Vector2i, float] = {}
 var _kept_mines: Dictionary[Vector2i, int] = {}
 var _kept_darts: Dictionary[Vector2i, float] = {}
+# The danger map with each enemy blast cut to its sure part, built at `_sure_age`, and the
+# cells only the full map burns, with the extra cost of standing there (rolled once per map).
+var _sure_danger: Dictionary[Vector2i, PackedVector2Array] = {}
+var _sure_age := -INF
+var _doubt: Dictionary[Vector2i, float] = {}
+var _doubt_plan := false
+var _sure_in_use := false
 var _cell := Vector2i.ZERO
+var _has_ice := false
 var _speed_px := 1.0
 var _margin := BotProfile.SAFETY_MARGIN
 var _mine_cells: Dictionary[Vector2i, bool] = {}
 var _mine_zone: Dictionary[Vector2i, bool] = {}
 var _mine_ranges: Dictionary[Vector2i, int] = {}
+var _enemy_items: Dictionary[int, PowerUp.Kind] = {}
+var _enemy_mines: Dictionary[Vector2i, float] = {}
 var _items := BotItems.new()
 var _air := BotAir.new()
 
@@ -259,6 +280,7 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_drop_cell = NO_CELL
 	_margin = _profile.safety_margin
 	_cell = ArenaGrid.world_to_cell(snapshot.position)
+	_has_ice = snapshot.grid.has_ice()
 	_speed_px = maxf(snapshot.speed, MIN_PLAN_SPEED) * ArenaGrid.CELL_SIZE
 	_goal_age += delta
 	_age += delta
@@ -275,9 +297,16 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_refresh_danger()
 
 	var intent := Intent.new()
+	if snapshot.frozen_left > 0.0 or snapshot.sliding or snapshot.confused:
+		_windup_face = Vector2i.ZERO
 	if snapshot.frozen_left > 0.0:
 		_stuck_time = 0.0
 		return intent
+	if snapshot.sliding:
+		# Steering is ignored on a slide: only drop the path cells it carries the bot past.
+		_stuck_time = 0.0
+		_follow_path(intent)
+		return Intent.new()
 	_track_progress(delta)
 	if _stuck_time > STUCK_TIME or (_still_time > STILL_TIME and not _path.is_empty()):
 		if _heading != _cell and _solid_bombs.has(_heading) and not _bombs.has(_heading):
@@ -287,10 +316,14 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 
 	var threatened := _threatened()
 	if threatened:
+		_windup_face = Vector2i.ZERO
 		if _snap.can_push and _try_push(intent):
 			return intent
-		if _goal != Goal.ESCAPE or not _path_is_safe(_path, true):
+		if _goal != Goal.ESCAPE or not _escape_still_safe():
 			_plan_escape()
+	elif _windup_face != Vector2i.ZERO:
+		_items.continue_windup(intent)
+		return intent
 	elif not _path.is_empty() and not _path_is_safe(_path, _goal == Goal.ESCAPE):
 		_drop_goal()
 	elif _goal == Goal.POWER_UP and not _snap.power_ups.has(_goal_cell):
@@ -393,6 +426,44 @@ func _perceive(delta: float) -> void:
 		_bombs[_pending_cell] = pending
 		_solid_bombs[_pending_cell] = true
 	_perceive_keeper(delta)
+	_perceive_enemy_mines(delta)
+	_perceive_pineapples(delta)
+
+
+func _perceive_pineapples(delta: float) -> void:
+	_seen_pineapples.clear()
+	var alive_ids: Dictionary[int, bool] = {}
+	for pineapple: BombInfo in _snap.pineapples:
+		if pineapple.id == 0 or pineapple.owner_id == _snap.me_id:
+			_seen_pineapples.append(pineapple)
+			continue
+		alive_ids[pineapple.id] = true
+		if _pineapple_noticed.has(pineapple.id):
+			_pineapple_noticed[pineapple.id] -= delta
+		else:
+			_pineapple_noticed[pineapple.id] = _profile.pineapple_reaction
+		if _pineapple_noticed[pineapple.id] <= 0.0:
+			_seen_pineapples.append(pineapple)
+	for id: int in _pineapple_noticed.keys():
+		if not alive_ids.has(id):
+			_pineapple_noticed.erase(id)
+
+
+func _perceive_enemy_mines(delta: float) -> void:
+	for cell: Vector2i in _enemy_mines.keys():
+		_enemy_mines[cell] -= delta
+		if _enemy_mines[cell] <= 0.0 or _snap.flames.has(cell):
+			_enemy_mines.erase(cell)
+	for enemy: EnemyInfo in _snap.enemy_details:
+		var held: PowerUp.Kind = _enemy_items.get(enemy.id, PowerUp.Kind.NONE)
+		_enemy_items[enemy.id] = enemy.item
+		if held != PowerUp.Kind.MINE or enemy.item == PowerUp.Kind.MINE:
+			continue
+		var cells := _snap.position.distance_to(enemy.position) / ArenaGrid.CELL_SIZE
+		var fade := clampf((_profile.mine_notice_far - cells) / (_profile.mine_notice_far - _profile.mine_notice_near), 0.0, 1.0)
+		if _rng.randf() < _profile.mine_notice_chance * fade:
+			_enemy_mines[ArenaGrid.world_to_cell(enemy.position)] = \
+					_rng.randf_range(_profile.mine_memory_min, _profile.mine_memory_max)
 
 
 func _perceive_keeper(delta: float) -> void:
@@ -407,7 +478,7 @@ func _perceive_keeper(delta: float) -> void:
 	if _keeper_seen == Keeper.NO_POST:
 		return
 	for cell: Vector2i in Keeper.lane(_snap.grid, _keeper_seen, _solid_bombs):
-		var arrival := _snap.keeper_time_left + absi(cell.x - _keeper_seen.x) / Tuning.KEEPER_DART_SPEED
+		var arrival := _snap.keeper_time_left + Keeper.dart_arrival(_keeper_seen, cell)
 		if arrival >= 0.0:
 			_keeper_darts[cell] = arrival
 
@@ -419,10 +490,11 @@ func _roll_misread(bomb: BombInfo) -> void:
 		misread.fuse_error = _rng.randf_range(0.0, _profile.own_fuse_error_max)
 	else:
 		misread.fuse_error = _rng.randf_range(_profile.fuse_error_min, _profile.fuse_error_max)
-		var short_chance := minf(_profile.short_range_per_cell * (bomb.flame_range - 1), _profile.short_range_max)
-		misread.short_range = _rng.randf() < short_chance
+		if bomb.flame_range > 1:
+			misread.range_up = _profile.doubt_above
+			misread.range_down = mini(_profile.doubt_below, bomb.flame_range - 1)
 	misread.seen.chains = _rng.randf() >= _profile.chain_blind_chance
-	if misread.fuse_error != 0.0 or misread.short_range or not misread.seen.chains:
+	if misread.fuse_error != 0.0 or misread.range_up + misread.range_down > 0 or not misread.seen.chains:
 		_misread[bomb.id] = misread
 
 
@@ -433,19 +505,68 @@ func _as_seen(bomb: BombInfo) -> BombInfo:
 	var seen := misread.seen
 	seen.id = bomb.id
 	seen.cell = bomb.cell
-	seen.flame_range = bomb.flame_range - (1 if misread.short_range else 0)
+	seen.flame_range = bomb.flame_range + misread.range_up
 	seen.time_left = maxf(bomb.time_left + misread.fuse_error, 0.0)
 	seen.owner_id = bomb.owner_id
 	seen.drift_left = bomb.drift_left
 	return seen
 
 
+## `_bombs` with each enemy blast cut to the part the bot is sure of.
+func _sure_bombs() -> Dictionary[Vector2i, BombInfo]:
+	var sure := _bombs
+	for cell: Vector2i in _bombs:
+		var bomb := _bombs[cell]
+		var misread: Misread = _misread.get(bomb.id)
+		if misread == null or misread.range_up + misread.range_down == 0:
+			continue
+		if sure == _bombs:
+			sure = _bombs.duplicate()
+		var narrow := BombInfo.new()
+		narrow.id = bomb.id
+		narrow.cell = bomb.cell
+		narrow.flame_range = bomb.flame_range - misread.range_up - misread.range_down
+		narrow.time_left = bomb.time_left
+		narrow.owner_id = bomb.owner_id
+		narrow.drift_left = bomb.drift_left
+		narrow.chains = bomb.chains
+		sure[cell] = narrow
+	return sure
+
+
+## Swaps in the sure danger map; false (and no swap) when no blast is in doubt.
+func _use_sure_danger() -> bool:
+	if _sure_age < _built_age:
+		var sure := _sure_bombs()
+		if sure == _bombs:
+			return false
+		_sure_age = _age
+		_sure_danger = danger_map(_snap.grid, _with_pineapples(sure), _snap.flames, _mine_ranges,
+				_snap.closing, _keeper_darts)
+		_doubt.clear()
+		for cell: Vector2i in _kept_danger:
+			if not _sure_danger.has(cell):
+				_doubt[cell] = _profile.doubt_cost * _rng.randf_range(0.0, 2.0)
+	if _doubt.is_empty():
+		return false
+	_danger = _sure_danger
+	_shift = _age - _sure_age
+	_sure_in_use = true
+	return true
+
+
+func _use_full_danger() -> void:
+	_danger = _kept_danger
+	_shift = _age - _built_age
+	_sure_in_use = false
+
+
 func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 		extra: BombInfo = null) -> Dictionary[Vector2i, BombInfo]:
-	if _snap.pineapples.is_empty() and extra == null:
+	if _seen_pineapples.is_empty() and extra == null:
 		return bombs
 	var result := bombs.duplicate()
-	var flying: Array[BombInfo] = _snap.pineapples.duplicate()
+	var flying: Array[BombInfo] = _seen_pineapples.duplicate()
 	if extra != null:
 		flying.append(extra)
 	for pineapple: BombInfo in flying:
@@ -478,6 +599,7 @@ func _refresh_danger() -> void:
 		return
 	_shift = 0.0
 	_built_age = _age
+	_sure_age = -INF
 	_kept_danger = danger_map(_snap.grid, bombs, _snap.flames, _mine_ranges, _snap.closing, _keeper_darts)
 	_danger = _kept_danger
 	_keep_inputs(bombs)
@@ -592,6 +714,8 @@ func _cross_time(cell: Vector2i, direction: Vector2i) -> float:
 	var speed := maxf(_snap.speed, MIN_PLAN_SPEED)
 	var flow := _snap.grid.flow(cell)
 	var upstream := maxf(speed - Conveyor.SPEED, MIN_UPSTREAM_SPEED)
+	if _has_ice and _snap.grid.is_ice(cell):
+		return 1.0 / Ice.SPEED
 	if flow == Vector2i.ZERO:
 		return 1.0 / speed
 	if flow == direction:
@@ -624,8 +748,14 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 	var arrive := 0.0
 	for index: int in cells.size():
 		var cell := cells[index]
-		if index > 0 and _walk_blocked(cell):
-			return false
+		var sliding := false
+		if index > 0:
+			var came := cell - cells[index - 1]
+			if _is_blocked(cell):
+				return false
+			sliding = not _stops_on(cell, came)
+			if sliding and (index == cells.size() - 1 or cells[index + 1] - cell != came):
+				return false
 		if index == cells.size() - 1:
 			return _can_stay(cell, enter)
 		var direction := cells[index + 1] - cell
@@ -635,7 +765,7 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 		var next_arrive := _start_time(cells[1]) if index == 0 else arrive + step
 		var leave := maxf(next_arrive - 0.5 * step, 0.0)
 		var wait := _entry_wait(cells[index + 1], leave, _cross_time(cells[index + 1], direction))
-		if wait == INF or (wait > 0.0 and not _can_hold(cell)):
+		if wait == INF or (wait > 0.0 and (sliding or not _can_hold(cell))):
 			return false
 		leave += wait
 		next_arrive += wait
@@ -688,10 +818,9 @@ func _is_blocked(cell: Vector2i) -> bool:
 			or _blocked_cells.has(cell)
 
 
-## Christmas: bots walk around the ponds, as a slide would carry them off their plan. A bot
-## already on the ice may walk on it, or it could be stuck there.
-func _walk_blocked(cell: Vector2i) -> bool:
-	return _is_blocked(cell) or (_snap.grid.is_ice(cell) and not _snap.grid.is_ice(_cell))
+## Christmas: a step onto or off the ice slides on until a block or the ice's end.
+func _stops_on(cell: Vector2i, direction: Vector2i) -> bool:
+	return not _has_ice or not _snap.grid.is_ice(cell) or _is_blocked(cell + direction)
 
 
 func _search(escaping: bool) -> Reach:
@@ -713,25 +842,40 @@ func _search(escaping: bool) -> Reach:
 			continue
 		done[current] = true
 		for direction: Vector2i in DIRECTIONS:
+			# A step, or a whole slide: the bot cannot stop or wait mid-slide.
+			var from := current
 			var next := current + direction
-			if done.has(next) or _walk_blocked(next):
+			if done.has(next) and _stops_on(next, direction):
 				continue
-			var step := _step_time(current, direction)
-			var time := _start_time(next) if current == _cell else arrive[current] + step
-			var leave := maxf(time - 0.5 * step, 0.0)
-			var wait := _entry_wait(next, leave, _cross_time(next, direction))
-			if wait == INF or (wait > 0.0 and not _can_hold(current)):
-				continue
-			leave += wait
-			time += wait
-			if arrive.has(next) and arrive[next] <= time:
-				continue
-			if not _cell_ok(current, reach.enters[current], leave, escaping):
+			var enter := reach.enters[current]
+			var time := arrive[current]
+			var cells := 0
+			var ok := true
+			while true:
+				if _is_blocked(next):
+					ok = false
+					break
+				var step := _step_time(from, direction)
+				time = _start_time(next) if cells == 0 and current == _cell else time + step
+				var leave := maxf(time - 0.5 * step, 0.0)
+				var wait := _entry_wait(next, leave, _cross_time(next, direction))
+				if wait == INF or (wait > 0.0 and (from != current or not _can_hold(from))) \
+						or not _cell_ok(from, enter, leave + wait, escaping):
+					ok = false
+					break
+				time += wait
+				enter = leave + wait
+				cells += 1
+				if _stops_on(next, direction):
+					break
+				from = next
+				next += direction
+			if not ok or done.has(next) or (arrive.has(next) and arrive[next] <= time):
 				continue
 			arrive[next] = time
 			reach.parents[next] = current
-			reach.depths[next] = reach.depths[current] + 1
-			reach.enters[next] = leave
+			reach.depths[next] = reach.depths[current] + cells
+			reach.enters[next] = enter
 			open.append(next)
 	return reach
 
@@ -739,11 +883,16 @@ func _search(escaping: bool) -> Reach:
 static func _path_to(parents: Dictionary[Vector2i, Vector2i], target: Vector2i) -> Array[Vector2i]:
 	var path: Array[Vector2i] = [target]
 	while parents[path[0]] != path[0]:
-		path.push_front(parents[path[0]])
+		var parent := parents[path[0]]
+		var step := (path[0] - parent).sign()
+		while path[0] - step != parent:
+			path.push_front(path[0] - step)
+		path.push_front(parent)
 	return path
 
 
 func _drop_goal() -> void:
+	_doubt_plan = false
 	_goal = Goal.NONE
 	_goal_cell = NO_CELL
 	_goal_follows_enemy = false
@@ -755,6 +904,7 @@ func _drop_goal() -> void:
 
 
 func _set_goal(kind: Goal, path: Array[Vector2i]) -> void:
+	_doubt_plan = false
 	_goal = kind
 	_goal_cell = path.back()
 	_goal_age = 0.0
@@ -771,6 +921,13 @@ func _plan_escape() -> void:
 		reach = _search(true)
 		best = _best_stay(reach)
 		_margin = _profile.safety_margin
+	var doubting := false
+	if best == NO_CELL and _use_sure_danger():
+		reach = _search(true)
+		best = _best_stay(reach)
+		doubting = best != NO_CELL
+		if not doubting:
+			_use_full_danger()
 	if best != NO_CELL and mistakes and _rng.randf() < _profile.bad_escape_chance:
 		best = _near_stay(reach, best)
 	var parents := reach.parents
@@ -782,6 +939,20 @@ func _plan_escape() -> void:
 			if best == NO_CELL or start > best_start:
 				best = cell
 	_set_goal(Goal.ESCAPE, _path_to(parents, best))
+	if doubting:
+		_use_full_danger()
+		_doubt_plan = true
+
+
+## A plan that had to stand in doubtful flames is judged by the sure map.
+func _escape_still_safe() -> bool:
+	if _path_is_safe(_path, true):
+		return true
+	if not _doubt_plan or not _use_sure_danger():
+		return false
+	var safe := _path_is_safe(_path, true)
+	_use_full_danger()
+	return safe
 
 
 func _best_stay(reach: Reach) -> Vector2i:
@@ -796,6 +967,8 @@ func _best_stay(reach: Reach) -> Vector2i:
 		if _mine_zone.has(cell):
 			cost += MINE_ZONE_PENALTY
 		cost += maxf(CLOSING_SOON - _closing_time(cell), 0.0)
+		if _sure_in_use:
+			cost += _doubt.get(cell, 0.0)
 		if cost < best_cost:
 			best = cell
 			best_cost = cost
@@ -820,10 +993,13 @@ func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:
 		head += 1
 		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
-			if not parents.has(next) and not _walk_blocked(next) \
-					and not (avoid_flames and _burning_now(next)):
-				parents[next] = current
-				queue.append(next)
+			while not _is_blocked(next) and not (avoid_flames and _burning_now(next)):
+				if _stops_on(next, direction):
+					if not parents.has(next):
+						parents[next] = current
+						queue.append(next)
+					break
+				next += direction
 	return parents
 
 
@@ -1078,7 +1254,7 @@ func _has_escape_from(start: Vector2i) -> bool:
 			return true
 		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
-			if arrive.has(next) or _walk_blocked(next):
+			if arrive.has(next) or _is_blocked(next):
 				continue
 			var step := _step_time(current, direction)
 			var leave := arrive[current] + 0.5 * step
@@ -1151,6 +1327,8 @@ func _enemy_in_line(cell: Vector2i) -> bool:
 func _read_mines() -> void:
 	_mine_cells.clear()
 	_mine_zone.clear()
+	for cell: Vector2i in _enemy_mines:
+		_mine_cells[cell] = true
 	if _snap.mines.is_empty():
 		return
 	var ranges: Dictionary[Vector2i, int] = {}

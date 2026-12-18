@@ -357,6 +357,14 @@ def brass(freq, duration, gain=1.0):
     return svf(tone, 600 + 2600 * env, 0.8, "lp") * env * gain
 
 
+def kill_confirm():
+    d = 0.38
+    out = silence(d)
+    for i, name in enumerate(["C6", "G6"]):
+        out = place(out, marimba(note(name), d - i * 0.07), i * 0.07)
+    return out
+
+
 def round_win():
     d = 1.3
     out = silence(d)
@@ -595,6 +603,7 @@ SOUNDS = {
     "player_death_2": (lambda: player_death(3002, 1.12), "hit", 0.0),
     "countdown_beep": (countdown_beep, "jingle", 0.0),
     "countdown_go": (countdown_go, "jingle", 1.0),
+    "kill_confirm": (kill_confirm, "jingle", -2.0),
     "round_win": (round_win, "jingle", 0.0),
     "round_draw": (round_draw, "jingle", -1.0),
     "match_win": (match_win, "jingle", 1.0),

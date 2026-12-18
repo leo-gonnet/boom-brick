@@ -1,7 +1,7 @@
 class_name MatchRecord
 extends RefCounted
 
-enum Cause { BOMB, MINE, PINEAPPLE, HAMMER, CANNON, WALL, DROWN }
+enum Cause { BOMB, MINE, PINEAPPLE, HAMMER, CANNON, WALL, DROWN, TRAP }
 enum Medal { GOLD_EXCEPTIONAL, SILVER_FEAT, BRONZE_FUNNY }
 
 const MAX_AWARDS := 4
@@ -24,6 +24,7 @@ const AWARDS: Array[Dictionary] = [
 	{"id": "oops", "title": "Forgot to run", "text": "Blew themselves up %d times", "medal": Medal.BRONZE_FUNNY, "min": 2, "per_round": 0.45},
 	{"id": "pacifist", "title": "Pacifist", "text": "Won %d rounds, no kill", "medal": Medal.SILVER_FEAT, "min": 2},
 	{"id": "mines", "title": "Minefield", "text": "%d mine kills", "medal": Medal.SILVER_FEAT, "min": 2, "per_round": 0.3},
+	{"id": "trapper", "title": "Trapper", "text": "%d trap kill", "plural": "%d trap kills", "medal": Medal.SILVER_FEAT, "min": 2, "per_round": 0.25},
 	{"id": "pineapples", "title": "Fruit salad", "text": "%d pineapple kill", "plural": "%d pineapple kills", "medal": Medal.SILVER_FEAT, "min": 1, "per_round": 0.2},
 	{"id": "crushed", "title": "Crushed", "text": "Squashed by a wall %d times", "medal": Medal.BRONZE_FUNNY, "min": 2, "per_round": 0.3},
 	{"id": "plank", "title": "Walk the plank", "text": "Hit by a cannon %d times", "medal": Medal.BRONZE_FUNNY, "min": 2},
@@ -47,6 +48,7 @@ class Line:
 	var hammer_kills := 0
 	var mine_kills := 0
 	var pineapple_kills := 0
+	var trap_kills := 0
 	var revenges := 0
 	var multi_kills := 0
 	var kamikazes := 0
@@ -156,6 +158,8 @@ func add_death(victim: int, killer: int, cause: Cause, round_time: float, sudden
 		hunter.mine_kills += 1
 	elif cause == Cause.PINEAPPLE:
 		hunter.pineapple_kills += 1
+	elif cause == Cause.TRAP:
+		hunter.trap_kills += 1
 	var pair := Vector2i(killer, victim)
 	kills_between[pair] = kills_between.get(pair, 0) + 1
 	if _last_killer_of.get(killer, 0) == victim:
@@ -252,6 +256,8 @@ func value_of(award_id: String, peer_id: int, winner_id: int, ids: Array[int]) -
 			return player.mine_kills
 		"pineapples":
 			return player.pineapple_kills
+		"trapper":
+			return player.trap_kills
 		"crushed":
 			return player.wall_deaths
 		"plank":
