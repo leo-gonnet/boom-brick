@@ -81,7 +81,7 @@ const REEF_TEXTURES: Dictionary[Arena.Tile, Texture2D] = {
 	Arena.Tile.BRICK: preload("res://assets/sprites/reef_brick_0.png"),
 	Arena.Tile.BRICK_B: preload("res://assets/sprites/reef_brick_1.png"),
 	Arena.Tile.ROCK: preload("res://assets/sprites/reef_rock_0.png"),
-	Arena.Tile.ROCK_B: preload("res://assets/sprites/reef_rock_0.png"),
+	Arena.Tile.ROCK_B: preload("res://assets/sprites/reef_rock_1.png"),
 	Arena.Tile.TREE: preload("res://assets/sprites/reef_clam.png"),
 	Arena.Tile.TREE_EMPTY: preload("res://assets/sprites/reef_clam.png"),
 	Arena.Tile.STONE: preload("res://assets/sprites/stone_block.png"),

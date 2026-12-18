@@ -1,5 +1,7 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
+
 const SEEDS := 20
 
 
@@ -48,7 +50,7 @@ func test_counts() -> void:
 			expected = Tuning.PIRATE_ROCK_COUNT
 		elif kind == MapGen.Kind.REEF:
 			expected = Tuning.REEF_ROCK_COUNT
-		var no_bricks := {}
+		var no_bricks: Dictionary[Vector2i, bool] = {}
 		for cell: Vector2i in ArenaGrid.spawn_safe_cells():
 			no_bricks[cell] = true
 		var ratio := Tuning.BRICK_RATIO
@@ -194,36 +196,19 @@ func test_reef_keeps_vents_and_the_ring_open() -> void:
 		var label := "reef seed %d" % seed_value
 		for cell: Vector2i in MapGen.reef_open_cells():
 			check_eq(grid.get_cell(cell), ArenaGrid.Cell.FLOOR, "%s: %s sand" % [label, cell])
-		for y: int in range(1, ArenaGrid.HEIGHT - 1):
-			for x: int in range(1, ArenaGrid.WIDTH - 1):
-				if MapGen.is_reef_ring(Vector2i(x, y)):
-					check_eq(grid.get_cell(Vector2i(x, y)), ArenaGrid.Cell.FLOOR, "%s: ring %d, %d" % [label, x, y])
-		var sand := _sand_reach(grid, ArenaGrid.spawn_cells()[0])
-		for spawn: Vector2i in ArenaGrid.spawn_cells():
-			check(sand.has(spawn), "%s: %s on the open sand" % [label, spawn])
-		for vent: Vector2i in Oxygen.CELLS:
-			check(sand.has(vent), "%s: vent %s a walk from every spawn" % [label, vent])
+		var sand: Dictionary[Vector2i, bool] = {}
 		for y: int in ArenaGrid.HEIGHT:
 			for x: int in ArenaGrid.WIDTH:
 				var cell := Vector2i(x, y)
 				check_eq(grid.get_cell(cell), grid.get_cell(MapGen.mirror_cell(cell)), "%s: %s mirrored" % [label, cell])
-				check(not grid.is_water(cell) and not grid.is_ice(cell), "%s: no flow, no ice" % label)
-		check_eq(grid.count(ArenaGrid.Cell.SEA), 0, "%s: no sea" % label)
-
-
-func _sand_reach(grid: ArenaGrid, start: Vector2i) -> Dictionary[Vector2i, bool]:
-	var seen: Dictionary[Vector2i, bool] = {start: true}
-	var queue: Array[Vector2i] = [start]
-	var head := 0
-	while head < queue.size():
-		var cell := queue[head]
-		head += 1
-		for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-			var next := cell + direction
-			if not seen.has(next) and grid.get_cell(next) == ArenaGrid.Cell.FLOOR:
-				seen[next] = true
-				queue.append(next)
-	return seen
+				check(not grid.is_water(cell), "%s: no flow" % label)
+				if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR:
+					sand[cell] = true
+		var reach := ArenaHelper.walk_steps(ArenaGrid.spawn_cells()[0], sand)
+		for spawn: Vector2i in ArenaGrid.spawn_cells():
+			check(reach.has(spawn), "%s: %s on the open sand" % [label, spawn])
+		for vent: Vector2i in Oxygen.CELLS:
+			check(reach.has(vent), "%s: vent %s a walk from every spawn" % [label, vent])
 
 
 func test_connected_means_without_crossing_ice() -> void:

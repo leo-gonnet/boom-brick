@@ -32,8 +32,8 @@ const FALLBACK_TINTS: Dictionary[Tile, Color] = {
 	Tile.TREE: Color(0.5, 1.0, 0.4),
 	Tile.TREE_EMPTY: Color(0.35, 0.55, 0.3),
 }
-const PIRATE_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B]
-const PIRATE_ROCKS: Array[Tile] = [Tile.ROCK, Tile.ROCK_B]
+const TWO_LOOK_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B]
+const TWO_LOOK_ROCKS: Array[Tile] = [Tile.ROCK, Tile.ROCK_B]
 const SEA_TEXTURE := preload("res://assets/sprites/pirate_sea.png")
 const BRIDGE_TEXTURE := preload("res://assets/sprites/pirate_bridge.png")
 const XMAS_BRICKS: Array[Tile] = [Tile.BRICK, Tile.BRICK_B, Tile.BRICK_C, Tile.BRICK_D]
@@ -177,9 +177,9 @@ func _tile_for(kind: ArenaGrid.Cell, cell: Vector2i) -> Tile:
 		return XMAS_ROCKS[pick % XMAS_ROCKS.size()]
 	var two_looks := _kind == MapGen.Kind.PIRATE or _kind == MapGen.Kind.ZOO or _kind == MapGen.Kind.REEF
 	if two_looks and tile == Tile.BRICK:
-		return PIRATE_BRICKS[pick % PIRATE_BRICKS.size()]
+		return TWO_LOOK_BRICKS[pick % TWO_LOOK_BRICKS.size()]
 	if two_looks and tile == Tile.ROCK:
-		return PIRATE_ROCKS[pick % PIRATE_ROCKS.size()]
+		return TWO_LOOK_ROCKS[pick % TWO_LOOK_ROCKS.size()]
 	return tile
 
 

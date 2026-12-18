@@ -124,7 +124,7 @@ class Sim:
 		snap.speed = Tuning.CONFUSED_SPEED if confused else Tuning.BASE_SPEED
 		snap.frozen_left = frozen
 		if reef and time < sudden_death_at:
-			snap.air = air
+			snap.air = BotAir.planned_air(air, sudden_death_at - time)
 			for vent: int in Oxygen.CELLS.size():
 				var window := Oxygen.window(vent, time, sudden_death_at)
 				snap.add_vent(Oxygen.CELLS[vent], window.x, window.y)
@@ -227,7 +227,8 @@ class Sim:
 				power_ups.erase(flame_cell)
 		_drift_bombs()
 		if reef:
-			air = Oxygen.step(air, delta, Oxygen.refills(cell, time, sudden_death_at, bombs), time, sudden_death_at)
+			var refilling := Oxygen.refills(cell, time, sudden_death_at, bombs.has(cell))
+			air = Oxygen.step(air, delta, refilling, time, sudden_death_at)
 			drowned = Oxygen.has_drowned(air)
 			alive = alive and not drowned
 		if flames.has(cell):

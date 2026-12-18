@@ -23,16 +23,14 @@ const BLINK_HZ := 4.0
 const GASP_BLINK_HZ := 6.0
 const BLINK_ALPHA := 0.35
 const ARC_POINTS := 32
-const SORT_LAST_Y := 100000.0
 
 var _state: MatchState
 var _time := 0.0
+var _drawn := false
 
 
-## The world is y-sorted: sitting far below the arena puts the rings in front of every monkey and block,
-## while a z_index would also lift them over the hud.
 func _ready() -> void:
-	position.y = SORT_LAST_Y
+	z_index = 1
 
 
 func setup(state: MatchState) -> void:
@@ -40,19 +38,35 @@ func setup(state: MatchState) -> void:
 
 
 func _process(delta: float) -> void:
-	if visible:
-		_time += delta
+	if not visible:
+		return
+	_time += delta
+	var showing := _any_shown()
+	if showing or _drawn:
 		queue_redraw()
+	_drawn = showing
+
+
+## Over the hud like every other z_index 1 world overlay, so the rings go with the live round, before the scores.
+func _any_shown() -> bool:
+	if _state == null or not _state.is_live():
+		return false
+	for peer_id: int in _state.players:
+		if _shown(peer_id):
+			return true
+	return false
+
+
+func _shown(peer_id: int) -> bool:
+	return _state.players[peer_id].alive and _state.air_of(peer_id) < Tuning.AIR_MAX
 
 
 func _draw() -> void:
-	if _state == null:
+	if not _any_shown():
 		return
 	for peer_id: int in _state.players:
-		var player := _state.players[peer_id]
-		var air: float = _state.air.get(peer_id, Tuning.AIR_MAX)
-		if player.alive and air < Tuning.AIR_MAX:
-			_draw_meter(to_local(player.global_position), air, peer_id == Net.my_id())
+		if _shown(peer_id):
+			_draw_meter(to_local(_state.players[peer_id].global_position), _state.air_of(peer_id), peer_id == Net.my_id())
 
 
 func _draw_meter(at: Vector2, air: float, own: bool) -> void:

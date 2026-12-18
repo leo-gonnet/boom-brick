@@ -1,5 +1,7 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
+
 const Vent := Oxygen.Vent
 const NEVER := INF
 ## Seconds of air a monkey still has when it reaches the next pair at base speed, at worst.
@@ -41,17 +43,15 @@ func test_a_full_breath_never_waits_out_a_closed_pair() -> void:
 
 
 func test_every_trip_for_air_fits_in_a_breath_on_the_sand_lanes() -> void:
-	var open := {}
+	var open: Dictionary[Vector2i, bool] = {}
 	for cell: Vector2i in MapGen.reef_open_cells():
 		open[cell] = true
 	for vent: int in Oxygen.CELLS.size():
 		var other := 2 if Oxygen.pair_of(vent) == 0 else 0
-		var walk := minf(_walk(open, Oxygen.CELLS[vent], Oxygen.CELLS[other]),
-				_walk(open, Oxygen.CELLS[vent], Oxygen.CELLS[other + 1])) / Tuning.BASE_SPEED
+		var walk := _walk_time(open, Oxygen.CELLS[vent], other)
 		check(walk + SWAP_MARGIN <= Tuning.AIR_MAX, "vent %d to the next pair in %.1f s" % [vent, walk])
 	for spawn: Vector2i in ArenaGrid.spawn_cells():
-		var walk := minf(_walk(open, spawn, Oxygen.CELLS[0]),
-				_walk(open, spawn, Oxygen.CELLS[1])) / Tuning.BASE_SPEED
+		var walk := _walk_time(open, spawn, 0)
 		check(walk <= Tuning.AIR_MAX / 2.0, "%s to the first pair in %.1f s" % [spawn, walk])
 
 
@@ -75,16 +75,17 @@ func test_sudden_death_turns_every_vent_off() -> void:
 	check_eq(Oxygen.vent_state(2, sudden - 0.5, sudden), Vent.SPUTTERING, "sputters before sudden death")
 	var near_swap := 2.0 * interval - 1.0
 	check_eq(Oxygen.vent_state(0, near_swap, 2.0 * interval - 0.5), Vent.OFF, "nothing starts after sudden death")
-	check(not Oxygen.refills(Oxygen.CELLS[2], sudden, sudden, {}), "no air at sudden death")
+	check(not Oxygen.refills(Oxygen.CELLS[2], sudden, sudden, false), "no air at sudden death")
 
 
 func test_only_an_open_unblocked_vent_refills() -> void:
-	check(Oxygen.refills(Oxygen.CELLS[0], 1.0, NEVER, {}), "open vent")
-	check(not Oxygen.refills(Oxygen.CELLS[2], 1.0, NEVER, {}), "closed vent")
-	check(not Oxygen.refills(Oxygen.CELLS[0] + Vector2i.UP, 1.0, NEVER, {}), "next to the vent")
-	check(not Oxygen.refills(Oxygen.CELLS[0], 1.0, NEVER, {Oxygen.CELLS[0]: true}), "a bomb blocks it")
-	check(Oxygen.refills(Oxygen.CELLS[1], Tuning.VENT_INTERVAL - 0.5, NEVER, {}), "a sputtering vent still gives air")
-	check(not Oxygen.refills(Oxygen.CELLS[2], Tuning.VENT_INTERVAL - 0.5, NEVER, {}), "a starting vent not yet")
+	check(Oxygen.refills(Oxygen.CELLS[0], 1.0, NEVER, false), "open vent")
+	check(not Oxygen.refills(Oxygen.CELLS[2], 1.0, NEVER, false), "closed vent")
+	check(not Oxygen.refills(Oxygen.CELLS[0] + Vector2i.UP, 1.0, NEVER, false), "next to the vent")
+	check(not Oxygen.refills(Oxygen.CELLS[0], 1.0, NEVER, true), "a bomb blocks it")
+	check(Oxygen.refills(Oxygen.CELLS[1], Tuning.VENT_INTERVAL - 0.5, NEVER, false),
+			"a sputtering vent still gives air")
+	check(not Oxygen.refills(Oxygen.CELLS[2], Tuning.VENT_INTERVAL - 0.5, NEVER, false), "a starting vent not yet")
 
 
 func test_air_drains_then_gasps_then_drowns() -> void:
@@ -136,19 +137,9 @@ func _to_pair(from: Vector2i, first: int) -> int:
 	return result
 
 
-## Cells walked from `from` to `to` through `open` cells only (a huge number when cut off).
-func _walk(open: Dictionary, from: Vector2i, to: Vector2i) -> float:
-	var steps: Dictionary[Vector2i, int] = {from: 0}
-	var queue: Array[Vector2i] = [from]
-	var head := 0
-	while head < queue.size():
-		var cell := queue[head]
-		head += 1
-		if cell == to:
-			return steps[cell]
-		for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-			var next := cell + direction
-			if open.has(next) and not steps.has(next):
-				steps[next] = steps[cell] + 1
-				queue.append(next)
-	return INF
+## Seconds at base speed from `from` to the nearer vent of the pair starting at vent `first`, through `open`
+## cells only (INF when cut off).
+func _walk_time(open: Dictionary[Vector2i, bool], from: Vector2i, first: int) -> float:
+	var steps := ArenaHelper.walk_steps(from, open)
+	var cells: float = minf(steps.get(Oxygen.CELLS[first], INF), steps.get(Oxygen.CELLS[first + 1], INF))
+	return cells / Tuning.BASE_SPEED

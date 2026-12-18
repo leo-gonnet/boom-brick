@@ -99,3 +99,20 @@ func test_never_bombs_a_vent() -> void:
 	sim.grid.set_cell(WEST + Vector2i.UP, ArenaGrid.Cell.BRICK)
 	sim.run(1.0)
 	check(not sim.bombs.has(WEST), "no bomb on the vent")
+
+
+func test_bombs_on_when_its_air_lasts_until_sudden_death() -> void:
+	var sim := _reef_sim(Vector2i(6, 5), Tuning.AIR_MAX, 57.0)
+	sim.sudden_death_at = 60.0
+	sim.capacity = 1
+	sim.grid.set_cell(Vector2i(7, 5), ArenaGrid.Cell.BRICK)
+	sim.run(1.0)
+	check_eq(sim.own_bombs(), 1, "no vent opens again, but sudden death fills its air: it bombs the brick")
+
+
+func test_plays_on_with_air_to_spare_while_no_vent_shows() -> void:
+	var sim := _reef_sim(Vector2i(6, 7), 9.0, Tuning.VENT_INTERVAL - 3.5, BotBrain.Level.EASY)
+	sim.capacity = 1
+	sim.grid.set_cell(Vector2i(7, 7), ArenaGrid.Cell.BRICK)
+	sim.run(1.0)
+	check_eq(sim.own_bombs(), 1, "the open pair stops too soon and the next one is not showing: it bombs the brick")

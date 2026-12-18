@@ -3291,6 +3291,9 @@ REEF = {
     "kelp_dark": "#23784A",
     "anemone": "#C46BE0",
     "anemone_light": "#E6A8F5",
+    "sponge": "#F5C445",
+    "sponge_light": "#FFE79A",
+    "sponge_dark": "#B9862A",
     "shell": "#EEE8F5",
     "shell_rib": "#B8A9D6",
     "shell_dark": "#8C7DB3",
@@ -3300,12 +3303,10 @@ REEF = {
     "pearl": "#FFF8F4",
     "pearl_shade": "#E8C9D8",
     "grain": "#D9C08A",
-    "vent": "#F3E2B4",
-    "vent_light": "#FFF8E2",
-    "vent_dark": "#CBAE72",
-    "vent_glow": "#3FD8F5",
-    "vent_hole": "#127A9A",
-    "vent_hole_dark": "#0B4A60",
+    "vent": "#5D7480",
+    "vent_light": "#8CA4AE",
+    "vent_dark": "#3E525C",
+    "vent_hole": "#17303A",
     "bubble": "#D8FAFF",
     "bubble_rim": "#4FC6E6",
     "bubble_ink": "#0E3F55",
@@ -3484,6 +3485,47 @@ def draw_reef_rock():
     return down(img)
 
 
+def draw_reef_rock_tubes():
+    """Second reef rock look: a broad flat boulder with yellow tube sponges, same rock and ink as the first."""
+    img = new()
+    shadow, sh = mask((HI, HI))
+    sh.ellipse((6, 100, 122, 126), fill=255)
+    paint(img, soft(shadow, 3), "#000000", 80)
+    rock, rd = mask((HI, HI))
+    rd.ellipse((8, 56, 120, 118), fill=255)
+    rd.ellipse((14, 40, 70, 100), fill=255)
+    rd.ellipse((58, 46, 114, 104), fill=255)
+    rock = rounded(rock, 3)
+    paint(img, dilate(rock, OUTLINE), PAL["ink"])
+    paint(img, rock, REEF["rock"])
+    top_highlight(img, rock, REEF["rock_light"], 20, alpha=230, blur=5)
+    bottom_shade(img, rock, REEF["rock_dark"], 24, alpha=230, blur=5)
+    d = ImageDraw.Draw(img)
+    for (x, y, r) in ((30, 78, 6), (98, 82, 7), (62, 100, 7), (84, 64, 4), (22, 100, 4)):
+        d.ellipse((x - r, y - r * 0.8, x + r, y + r * 0.8), fill=rgba(REEF["rock_deep"]))
+        d.ellipse((x - r + 2, y - r * 0.8 + 3, x + r - 2, y + r * 0.8), fill=rgba(REEF["rock_dark"]))
+    tubes = ((46, 62, 30, 9), (62, 60, 44, 10), (78, 64, 24, 8))
+    sponge, sd = mask((HI, HI))
+    for (x, base, h, r) in tubes:
+        sd.rounded_rectangle((x - r, base - h, x + r, base), radius=r, fill=255)
+    paint(img, dilate(sponge, 3), PAL["ink"])
+    paint(img, sponge, REEF["sponge"])
+    top_highlight(img, sponge, REEF["sponge_light"], 6, alpha=220, blur=1)
+    bottom_shade(img, sponge, REEF["sponge_dark"], 8, alpha=200, blur=1)
+    for (x, base, h, r) in tubes:
+        top = base - h
+        d.ellipse((x - r + 2, top + 1, x + r - 2, top + 9), fill=rgba(REEF["sponge_dark"]))
+        d.ellipse((x - r + 5, top + 4, x + r - 5, top + 9), fill=rgba(shade(REEF["sponge_dark"], 0.55)))
+    kelp, kd = mask((HI, HI))
+    for (x, h, lean) in ((14, 34, -5), (112, 38, 5), (104, 26, -3)):
+        pts = [(x + lean * (t / 6) + 4 * math.sin(t * 1.3), 116 - h * t / 6) for t in range(7)]
+        kd.line(pts, fill=255, width=8, joint="curve")
+    paint(img, dilate(kelp, 3), PAL["ink"])
+    paint(img, kelp, REEF["kelp"])
+    top_highlight(img, kelp, REEF["kelp_light"], 3, alpha=200, blur=1)
+    return down(img)
+
+
 CLAM_MOUTH = (64, 64)
 
 
@@ -3577,30 +3619,35 @@ def draw_clam_pearl():
 
 
 def draw_vent():
-    """Bubble vent, flat on the floor: a pale sand ring round a glowing cyan hole, the air source.
-    Light and smooth where reef rocks are dark and bumpy. No bubbles; code adds them."""
+    """Seabed vent, flat on the floor: a low stone ring round a dark grated hole. No bubbles; code adds them."""
     img = new()
     rim, rd = mask((HI, HI))
-    rd.ellipse((12, 30, 116, 112), fill=255)
-    paint(img, soft(shift(rim, 0, 6), 3), "#000000", 70)
+    rd.ellipse((16, 32, 112, 110), fill=255)
+    stones = ((22, 64, 14), (106, 64, 14), (34, 42, 14), (94, 42, 14), (34, 96, 14), (94, 96, 14),
+              (64, 106, 14), (64, 34, 14))
+    for (x, y, r) in stones:
+        rd.ellipse((x - r, y - r * 0.8, x + r, y + r * 0.8), fill=255)
+    paint(img, soft(shift(rim, 0, 5), 3), "#000000", 60)
     paint(img, dilate(rim, OUTLINE), PAL["ink"])
     paint(img, rim, REEF["vent"])
-    top_highlight(img, rim, REEF["vent_light"], 14, alpha=230, blur=3)
-    bottom_shade(img, rim, REEF["vent_dark"], 12, alpha=200, blur=3)
-    glow, gd = mask((HI, HI))
-    gd.ellipse((26, 42, 102, 102), fill=255)
-    paint(img, soft(glow, 6), REEF["vent_glow"], 150)
+    d = ImageDraw.Draw(img)
+    for (x, y, r) in stones:
+        d.arc((x - r, y - r * 0.8, x + r, y + r * 0.8), 200, 340, fill=rgba(REEF["vent_light"]), width=4)
+        d.arc((x - r, y - r * 0.8, x + r, y + r * 0.8), 20, 160, fill=rgba(REEF["vent_dark"]), width=4)
     hole, hd = mask((HI, HI))
-    hd.ellipse((36, 50, 92, 96), fill=255)
-    paint(img, dilate(hole, 4), PAL["ink"])
+    hd.ellipse((34, 46, 94, 96), fill=255)
+    paint(img, dilate(hole, 3), PAL["ink"])
     paint(img, hole, REEF["vent_hole"])
-    for (inset, color) in ((6, REEF["vent_glow"]), (13, REEF["bubble"]), (19, "#FFFFFF")):
-        core, cd = mask((HI, HI))
-        cd.ellipse((36 + inset, 50 + inset * 0.8, 92 - inset, 96 - inset * 0.8), fill=255)
-        paint(img, soft(core, 3), color)
+    grate, gd = mask((HI, HI))
+    for x in (50, 64, 78):
+        gd.line((x, 40, x, 100), fill=255, width=5)
+    gd.line((30, 71, 98, 71), fill=255, width=5)
+    grate = inter(grate, hole)
+    paint(img, dilate(grate, 1), PAL["ink"])
+    paint(img, grate, REEF["vent_light"])
     lip, ld = mask((HI, HI))
-    ld.ellipse((36, 50, 92, 96), fill=255)
-    paint(img, minus(lip, shift(lip, 0, 6)), REEF["vent_hole_dark"], 200)
+    ld.ellipse((34, 46, 94, 96), fill=255)
+    paint(img, minus(lip, shift(lip, 0, 6)), "#000000", 90)
     return down(img)
 
 
@@ -3625,6 +3672,7 @@ def save_reef():
     save(draw_coral_block(), "reef_brick_0.png")
     save(draw_sandstone_block(), "reef_brick_1.png")
     save(draw_reef_rock(), "reef_rock_0.png")
+    save(draw_reef_rock_tubes(), "reef_rock_1.png")
     save(draw_clam_base(), "reef_clam.png")
     save(draw_clam_pearl(), "reef_pearl.png")
     save(draw_vent(), "reef_vent.png")
@@ -3639,7 +3687,7 @@ def build_reef_preview():
     cols, rows = 13, 11
     img = Image.new("RGBA", (cols * CELL, rows * CELL))
     t = {n: Image.open(OUT / f"{n}.png").convert("RGBA") for n in (
-        "reef_floor", "reef_floor_alt", "reef_brick_0", "reef_brick_1", "reef_rock_0", "reef_clam",
+        "reef_floor", "reef_floor_alt", "reef_brick_0", "reef_brick_1", "reef_rock_0", "reef_rock_1", "reef_clam",
         "reef_vent", "reef_bubble", *(f"reef_border_{s}" for s in EDGE_SIDES))}
     pearl = Image.open(OUT / "reef_pearl.png").convert("RGBA").crop((4 * CELL, 0, 5 * CELL, CELL))
     player = Image.open(OUT / "player_red.png").convert("RGBA").crop((0, 0, CELL, CELL))
@@ -3649,12 +3697,12 @@ def build_reef_preview():
               "#.CB.BRC.BC.#",
               "#.R.B.CT.R..#",
               "#.V.C.R.B.V.#",
-              "#.R.B.CB.R..#",
+              "#.A.B.CB.A..#",
               "#.CB.BRC.BC.#",
               "#.R.T.V.B.R.#",
               "#...CB.BC...#",
               "#############"]
-    tiles = {"B": "reef_brick_0", "C": "reef_brick_1", "R": "reef_rock_0", "T": "reef_clam", "V": "reef_vent"}
+    tiles = {"B": "reef_brick_0", "C": "reef_brick_1", "R": "reef_rock_0", "A": "reef_rock_1", "T": "reef_clam", "V": "reef_vent"}
     for y, line in enumerate(layout):
         for x, ch in enumerate(line):
             at = (x * CELL, y * CELL)

@@ -1,17 +1,20 @@
 class_name VentView
 extends Node2D
-## Reef bubble vents. On: a tall bubble column and a bright halo on the floor. Starting: a dashed ring
-## and a couple of small bubbles, not open yet. Sputtering: the column breaks up and the halo blinks.
-## Off: a dark, closed hole. Blocked by a bomb: nothing.
+## Reef bubble vents. On: a tall bubble column and a bright halo on the floor. Starting: a pulsing glow, a
+## spinning dashed ring and a thin trickle of small bubbles, not open yet. Sputtering: the column breaks up
+## and the halo blinks. Off: a dimmed, quiet grate. Blocked by a bomb: no halo, only bubbles squirting out
+## round the bomb.
 
 const VENT_TEXTURE := preload("res://assets/sprites/reef_vent.png")
 const BUBBLE_TEXTURE := preload("res://assets/sprites/reef_bubble.png")
-const OFF_TINT := Color(0.62, 0.68, 0.74)
+const OFF_TINT := Color(0.8, 0.84, 0.88)
 const HOLE_OFFSET := Vector2(0.0, 4.5)
-const HOLE_RADIUS := 14.0
 const HOLE_SQUASH := 0.82
-const CLOSED_HOLE := Color(0.04, 0.16, 0.22, 0.85)
-const STARTING_COVER := 0.5
+const STARTING_GLOW := Color(0.45, 0.95, 1.0)
+const STARTING_GLOW_RADIUS := 33.0
+const STARTING_CORE_RADIUS := 20.0
+const STARTING_GLOW_MIN := 0.2
+const STARTING_GLOW_MAX := 0.55
 
 const HALO_RADIUS := 30.0
 const HALO_WIDTH := 5.0
@@ -32,11 +35,19 @@ const ARC_POINTS := 40
 const BUBBLES := 9
 const RISE_TIME := 1.1
 const COLUMN_HEIGHT := 1.5 * ArenaGrid.CELL_SIZE
-const STARTING_BUBBLES := 2
-const STARTING_RISE_TIME := 1.8
-const STARTING_HEIGHT := 0.35 * ArenaGrid.CELL_SIZE
-const STARTING_SCALE := 0.5
-const STARTING_ALPHA := 0.8
+const STARTING_BUBBLES := 5
+const STARTING_RISE_TIME := 1.4
+const STARTING_HEIGHT := 0.7 * ArenaGrid.CELL_SIZE
+const STARTING_SCALE := 0.65
+const STARTING_ALPHA := 0.9
+const CHOKED_BUBBLES := 4
+const CHOKED_RISE_TIME := 0.9
+const CHOKED_SPREAD := 34.0
+const CHOKED_HEIGHT := 0.6 * ArenaGrid.CELL_SIZE
+const CHOKED_SCALE := 0.8
+const CHOKED_GAP := 0.35
+const CHOKED_SHRINK := 0.75
+const CHOKED_START := 0.85
 const MIN_SPUTTER := 0.3
 const SPUTTER_GAPS := 4
 const SPUTTER_JITTER := 4.0
@@ -47,8 +58,7 @@ const BUBBLE_SCALE_MAX := 1.2
 const FADE_FROM := 0.7
 const VENT_PHASE := 0.37
 
-var _arena: Arena
-var _bombs: Dictionary[Vector2i, Bomb] = {}
+var _state: MatchState
 var _time := 0.0
 var _sudden_death_at := INF
 var _anim := 0.0
@@ -69,9 +79,8 @@ func _ready() -> void:
 		_columns.append(column)
 
 
-func setup(arena: Arena, bombs: Dictionary[Vector2i, Bomb]) -> void:
-	_arena = arena
-	_bombs = bombs
+func setup(state: MatchState) -> void:
+	_state = state
 
 
 func reset(on: bool) -> void:
@@ -97,7 +106,7 @@ func advance(time: float, sudden_death_at: float) -> void:
 		_states[vent] = state
 		if state == was:
 			continue
-		var pan := Audio.pan_for(float(Oxygen.CELLS[vent].x) / (ArenaGrid.WIDTH - 1))
+		var pan := _state.pan_at(ArenaGrid.cell_to_world(Oxygen.CELLS[vent]))
 		if state == Oxygen.Vent.ON:
 			Audio.play("vent_start", 0.05, pan)
 		elif state == Oxygen.Vent.STARTING:
@@ -121,7 +130,11 @@ func _redraw() -> void:
 
 
 func _shown(vent: int) -> bool:
-	return _arena != null and _arena.grid.get_cell(Oxygen.CELLS[vent]) == ArenaGrid.Cell.FLOOR
+	return _state != null and _state.arena.grid.get_cell(Oxygen.CELLS[vent]) == ArenaGrid.Cell.FLOOR
+
+
+func _blocked(vent: int) -> bool:
+	return _state.bombs.has(Oxygen.CELLS[vent])
 
 
 func _draw() -> void:
@@ -131,16 +144,13 @@ func _draw() -> void:
 		var cell := Oxygen.CELLS[vent]
 		var state := _states[vent]
 		var hole := ArenaGrid.cell_to_world(cell) + HOLE_OFFSET
-		var blocked := _bombs.has(cell)
+		var blocked := _blocked(vent)
 		if not blocked and Oxygen.is_open(state) and _halo_lit(state):
 			_draw_halo(hole)
 		draw_texture(VENT_TEXTURE, Vector2(cell) * ArenaGrid.CELL_SIZE, OFF_TINT if state == Oxygen.Vent.OFF else Color.WHITE)
-		if state == Oxygen.Vent.OFF:
-			_draw_squashed_circle(hole, HOLE_RADIUS, CLOSED_HOLE)
-		elif state == Oxygen.Vent.STARTING:
-			_draw_squashed_circle(hole, HOLE_RADIUS, Color(CLOSED_HOLE, CLOSED_HOLE.a * STARTING_COVER))
-			if not blocked:
-				_draw_dashes(hole, vent)
+		if state == Oxygen.Vent.STARTING and not blocked:
+			_draw_starting_glow(hole, vent)
+			_draw_dashes(hole, vent)
 
 
 func _halo_lit(state: Oxygen.Vent) -> bool:
@@ -156,8 +166,20 @@ func _draw_halo(center: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+func _pulse(vent: int) -> float:
+	return sin(_anim * TAU * DASH_PULSE_HZ + vent) * 0.5 + 0.5
+
+
+func _draw_starting_glow(center: Vector2, vent: int) -> void:
+	var glow := Color(STARTING_GLOW, lerpf(STARTING_GLOW_MIN, STARTING_GLOW_MAX, _pulse(vent)))
+	draw_set_transform(center, 0.0, Vector2(1.0, HOLE_SQUASH))
+	draw_circle(Vector2.ZERO, STARTING_GLOW_RADIUS, glow)
+	draw_circle(Vector2.ZERO, STARTING_CORE_RADIUS, glow)
+	draw_set_transform(Vector2.ZERO)
+
+
 func _draw_dashes(center: Vector2, vent: int) -> void:
-	var pulse := lerpf(DASH_ALPHA_MIN, 1.0, sin(_anim * TAU * DASH_PULSE_HZ + vent) * 0.5 + 0.5)
+	var pulse := lerpf(DASH_ALPHA_MIN, 1.0, _pulse(vent))
 	var step := TAU / DASHES
 	var spin := _anim * DASH_SPIN
 	draw_set_transform(center, 0.0, Vector2(1.0, HOLE_SQUASH))
@@ -169,17 +191,15 @@ func _draw_dashes(center: Vector2, vent: int) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _draw_squashed_circle(center: Vector2, radius: float, color: Color) -> void:
-	draw_set_transform(center, 0.0, Vector2(1.0, HOLE_SQUASH))
-	draw_circle(Vector2.ZERO, radius, color)
-	draw_set_transform(Vector2.ZERO)
-
-
 func _draw_column(column: Node2D, vent: int) -> void:
-	if vent >= _states.size() or not _shown(vent) or _bombs.has(Oxygen.CELLS[vent]):
+	if vent >= _states.size() or not _shown(vent):
 		return
 	var state := _states[vent]
 	if state == Oxygen.Vent.OFF:
+		return
+	if _blocked(vent):
+		if Oxygen.is_open(state):
+			_draw_choked(column, vent)
 		return
 	var count := BUBBLES
 	var height := COLUMN_HEIGHT
@@ -209,5 +229,23 @@ func _draw_column(column: Node2D, vent: int) -> void:
 			sway += sin(_anim * SPUTTER_JITTER_SPEED + index) * SPUTTER_JITTER
 		var bubble := size * lerpf(BUBBLE_SCALE_MIN * scale_max, scale_max, phase)
 		var at := Vector2(sway, -phase * height) - bubble / 2.0
-		var fade := 1.0 - clampf((phase - FADE_FROM) / (1.0 - FADE_FROM), 0.0, 1.0)
-		column.draw_texture_rect(BUBBLE_TEXTURE, Rect2(at, bubble), false, Color(1.0, 1.0, 1.0, alpha * fade))
+		column.draw_texture_rect(BUBBLE_TEXTURE, Rect2(at, bubble), false, Color(1.0, 1.0, 1.0, alpha * _fade(phase)))
+
+
+## Short sideways squirts from under the bomb, in bursts: the air is there but cannot get out.
+func _draw_choked(column: Node2D, vent: int) -> void:
+	var size := BUBBLE_TEXTURE.get_size()
+	for index: int in CHOKED_BUBBLES:
+		var cycle := _anim / CHOKED_RISE_TIME + float(index) / CHOKED_BUBBLES + vent * VENT_PHASE
+		var phase := fmod(cycle, 1.0)
+		if phase > 1.0 - CHOKED_GAP:
+			continue
+		phase /= 1.0 - CHOKED_GAP
+		var side := -1.0 if (floori(cycle) + index) % 2 == 0 else 1.0
+		var bubble := size * lerpf(CHOKED_SCALE, CHOKED_SCALE * CHOKED_SHRINK, phase)
+		var at := Vector2(side * CHOKED_SPREAD * lerpf(CHOKED_START, 1.0, phase), -phase * CHOKED_HEIGHT) - bubble / 2.0
+		column.draw_texture_rect(BUBBLE_TEXTURE, Rect2(at, bubble), false, Color(1.0, 1.0, 1.0, _fade(phase)))
+
+
+func _fade(phase: float) -> float:
+	return 1.0 - clampf((phase - FADE_FROM) / (1.0 - FADE_FROM), 0.0, 1.0)

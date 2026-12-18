@@ -78,7 +78,7 @@ func _snapshot(peer_id: int) -> BotBrain.Snapshot:
 	snap.vents = shared.vents
 	snap.air = INF
 	if not shared.vents.is_empty():
-		snap.air = _state.air.get(peer_id, Tuning.AIR_MAX)
+		snap.air = BotAir.planned_air(_state.air_of(peer_id), _state.sudden_death_at - _state.round_time)
 	snap.me_id = peer_id
 	snap.position = _state.players[peer_id].position
 	snap.speed = stats.speed()

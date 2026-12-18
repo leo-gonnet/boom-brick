@@ -96,7 +96,7 @@ func _ready() -> void:
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
 	var cannons := hazard_system.add_view(_world, _arena, _closing)
 	var zoo := keeper_system.add_view(_world, cannons)
-	oxygen_system.add_views(_world, zoo, _state.player_layer)
+	oxygen_system.add_views(_world, zoo)
 	if DevFlags.has("fast-rounds"):
 		_pace = Tuning.FAST_ROUNDS_PACE
 	_set_arena_visible(false)

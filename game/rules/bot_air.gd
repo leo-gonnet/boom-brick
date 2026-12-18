@@ -1,18 +1,17 @@
 class_name BotAir
 extends RefCounted
-## Reef air for BotBrain: when to swim to a bubble vent, which one, and how long to breathe on it. A friend
-## of the brain like BotItems: it reads and writes the brain's private state, bound only during update().
+## Reef air for BotBrain. A friend of the brain like BotItems: it reads and writes the brain's private state,
+## bound only during update().
 
-## Short of a full breath by this much counts as full: the host's corrections never quite reach the top.
+## The host's corrections never quite reach the top of the meter.
 const FULL_SLACK := 0.2
-## Breathing on an open vent never lasts longer than a full refill and this.
 const STAY_SLACK := 1.0
-## Low on air and out of options, a bot still heads for a vent it reaches this long before it would drown.
+## Out of options, a vent reached this long before drowning still beats none.
 const LAST_GASP := 0.3
 const MAX_STAY := Tuning.AIR_REFILL_TIME + STAY_SLACK
-## Between two things to do, a bot this close to an open vent (in seconds) breathes once it has used this much air.
 const HANDY_TIME := 1.5
 const HANDY_AIR := 3.0
+## Air drains while the bot walks away from the vent: spare time shrinks up to twice as fast as the clock.
 const SPARE_SHRINK := 2.0
 
 
@@ -31,6 +30,11 @@ var _spare := -INF
 var _spare_at := 0.0
 
 
+## Sudden death fills every lung: air that lasts until then (a gasp included) is as good as endless.
+static func planned_air(air: float, time_to_sudden_death: float) -> float:
+	return INF if air + Tuning.GASP_TIME - LAST_GASP > time_to_sudden_death else air
+
+
 func update(delta: float) -> void:
 	_check_left -= delta
 	if brain._snap.air == INF:
@@ -46,8 +50,6 @@ func update(delta: float) -> void:
 	_plan(brain._profile.air_top_up)
 
 
-## Before the bot starts something new: true when it swims for air first, as its air would not last
-## through a bomb and its blast.
 func top_up() -> bool:
 	if brain._snap.air == INF or brain._snap.air >= Tuning.AIR_MAX - FULL_SLACK \
 			or _surely_spare(brain._profile.air_top_up):
@@ -55,18 +57,17 @@ func top_up() -> bool:
 	return _plan(brain._profile.air_top_up)
 
 
-## Spare time shrinks at most twice as fast as the clock (air drains while the bot walks away from the vent),
-## so a search can wait while the last one left more than `spare` seconds to spare.
 func _surely_spare(spare: float) -> bool:
 	return _spare - SPARE_SHRINK * (brain._age - _spare_at) > spare
 
 
-## Heads for the best vent once it has no more than `spare` seconds to spare; with no vent in reach, gets as
-## close to one as is safe. True when the bot is busy with its air.
+## True when the bot is busy with its air.
 func _plan(spare: float) -> bool:
 	var reach := brain._search(true)
 	var best := _best_vent(reach)
 	if best == BotBrain.NO_CELL:
+		if _waits_for_the_next_pair():
+			return false
 		best = _closest_to_air(reach)
 		if best != brain._cell:
 			_go(reach, best)
@@ -84,12 +85,26 @@ func _go(reach: BotBrain.Reach, vent: Vector2i) -> void:
 	_check_left = brain._profile.air_check
 
 
-## `reach`: the escape search with the bomb it is about to drop. True when a vent is still in time after it.
+## `reach`: the escape search with the bomb it is about to drop.
 func allows_bomb(reach: BotBrain.Reach) -> bool:
-	return brain._snap.air == INF or _best_vent(reach) != BotBrain.NO_CELL and _spare > 0.0
+	if brain._snap.air == INF:
+		return true
+	if _best_vent(reach) != BotBrain.NO_CELL:
+		return _spare > 0.0
+	return _waits_for_the_next_pair()
 
 
-## On the vent it swam to: true while it should stand there and breathe.
+## Without foresight, no vent is in time while the next pair is not showing yet: the bot plays on meanwhile, as
+## long as its air would not run low within a bomb's fuse.
+func _waits_for_the_next_pair() -> bool:
+	if Oxygen.is_low(brain._snap.air - Tuning.BOMB_FUSE):
+		return false
+	for vent: Vent in brain._snap.vents:
+		if not _known(vent):
+			return true
+	return false
+
+
 func keeps_breathing() -> bool:
 	var vent := _vent_at(brain._cell)
 	if vent == null or brain._cell != brain._goal_cell or brain._solid_bombs.has(brain._cell) or _stay > MAX_STAY \
@@ -104,8 +119,7 @@ func keeps_breathing() -> bool:
 	return true
 
 
-## The vent with the most time to spare (left in `_spare`) before the bot must leave for it. Low on air and
-## out of options, the one still reached before drowning.
+## Leaves the time to spare in `_spare`.
 func _best_vent(reach: BotBrain.Reach) -> Vector2i:
 	_spare_at = brain._age
 	var best := _best_in_time(reach, brain._profile.air_margin, Tuning.AIR_REFILL_TIME)
@@ -115,7 +129,6 @@ func _best_vent(reach: BotBrain.Reach) -> Vector2i:
 	return best
 
 
-## Reached with `margin` seconds of air left, and in time to breathe there for `refill` seconds.
 func _best_in_time(reach: BotBrain.Reach, margin: float, refill: float) -> Vector2i:
 	var air := brain._snap.air
 	var best := BotBrain.NO_CELL
@@ -135,8 +148,6 @@ func _best_in_time(reach: BotBrain.Reach, margin: float, refill: float) -> Vecto
 	return best
 
 
-## The safe cell in reach from which a vent the bot could still breathe at is soonest reached (walking, bombs
-## aside).
 func _closest_to_air(reach: BotBrain.Reach) -> Vector2i:
 	var steps: Dictionary[Vector2i, int] = {}
 	var queue: Array[Vector2i] = []
@@ -153,7 +164,7 @@ func _closest_to_air(reach: BotBrain.Reach) -> Vector2i:
 			if not steps.has(next) and not brain._snap.grid.is_solid(next):
 				steps[next] = steps[cell] + 1
 				queue.append(next)
-	var speed := maxf(brain._snap.speed, 0.1)
+	var speed := maxf(brain._snap.speed, BotBrain.MIN_PLAN_SPEED)
 	var best := brain._cell
 	var best_time: float = steps.get(best, INF) / speed
 	for cell: Vector2i in reach.parents:
@@ -170,7 +181,6 @@ func _still_usable(cell: Vector2i, blocked_ok := false) -> bool:
 			and vent.opens_in < brain._snap.air + Tuning.GASP_TIME - LAST_GASP
 
 
-## Easy and Normal bots only count on what a vent shows: open, or starting.
 func _known(vent: Vent) -> bool:
 	return brain._profile.air_foresight or vent.opens_in <= Tuning.VENT_WARNING
 
@@ -178,10 +188,9 @@ func _known(vent: Vent) -> bool:
 func _arrival(reach: BotBrain.Reach, cell: Vector2i) -> float:
 	if cell == brain._cell:
 		return brain._start_time(cell)
-	return reach.enters[cell] + 0.5 / maxf(brain._snap.speed, 0.1)
+	return reach.enters[cell] + 0.5 / maxf(brain._snap.speed, BotBrain.MIN_PLAN_SPEED)
 
 
-## Bots never drop a bomb on a vent: it would cut off everyone's air, theirs too.
 func is_vent(cell: Vector2i) -> bool:
 	return _vent_at(cell) != null
 

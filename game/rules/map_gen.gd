@@ -126,12 +126,12 @@ static func reef_open_cells() -> Array[Vector2i]:
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
 		for x: int in range(1, ArenaGrid.WIDTH - 1):
 			var cell := Vector2i(x, y)
-			if is_reef_ring(cell) and not result.has(cell):
+			if _is_reef_ring(cell) and not result.has(cell):
 				result.append(cell)
 	return result
 
 
-static func is_reef_ring(cell: Vector2i) -> bool:
+static func _is_reef_ring(cell: Vector2i) -> bool:
 	return _is_inner(cell) and (cell.x == 1 or cell.y == 1 or cell.x == ArenaGrid.WIDTH - 2
 			or cell.y == ArenaGrid.HEIGHT - 2)
 

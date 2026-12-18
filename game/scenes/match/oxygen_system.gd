@@ -16,16 +16,15 @@ func _init(match_node: Match, state: MatchState) -> void:
 	_state = state
 
 
-## The vents lie on the floor above `above`; the meters go right above the players.
-func add_views(world: Node2D, above: Node, players: Node) -> void:
+## The vents lie on the floor above `above`.
+func add_views(world: Node2D, above: Node) -> void:
 	_vents.name = "Vents"
-	_vents.setup(_state.arena, _state.bombs)
+	_vents.setup(_state)
 	world.add_child(_vents)
 	world.move_child(_vents, above.get_index() + 1)
 	_meters.name = "AirMeters"
 	_meters.setup(_state)
 	world.add_child(_meters)
-	world.move_child(_meters, players.get_index() + 1)
 
 
 func reset_round() -> void:
@@ -37,6 +36,7 @@ func reset_round() -> void:
 
 func stop() -> void:
 	_vents.stop()
+	_end_gasps()
 
 
 func advance(delta: float) -> void:
@@ -44,14 +44,15 @@ func advance(delta: float) -> void:
 		return
 	_vents.advance(_state.round_time, _state.sudden_death_at)
 	if _state.phase != MatchState.Phase.PLAYING:
+		_end_gasps()
 		return
 	for peer_id: int in _state.players:
 		var player := _state.players[peer_id]
 		if player.alive:
-			var refilling := Oxygen.refills(ArenaGrid.world_to_cell(player.latest_position), _state.round_time,
-					_state.sudden_death_at, _state.bombs)
-			_state.air[peer_id] = Oxygen.step(_state.air.get(peer_id, Tuning.AIR_MAX), delta, refilling,
-					_state.round_time, _state.sudden_death_at)
+			var cell := ArenaGrid.world_to_cell(player.latest_position)
+			var refilling := Oxygen.refills(cell, _state.round_time, _state.sudden_death_at, _state.bombs.has(cell))
+			_state.air[peer_id] = Oxygen.step(_state.air_of(peer_id), delta, refilling, _state.round_time,
+					_state.sudden_death_at)
 	_warn_low_air()
 	if Net.is_host():
 		_host_judge(delta)
@@ -80,11 +81,18 @@ func on_death(peer_id: int, cause: MatchRecord.Cause) -> void:
 		Audio.play("drown", 0.05, _state.pan_at(_state.players[peer_id].position))
 
 
+func _end_gasps() -> void:
+	for player_stats: PlayerStats in _state.stats.values():
+		player_stats.gasping = false
+	for peer_id: int in _state.air:
+		_state.air[peer_id] = maxf(_state.air[peer_id], 0.0)
+
+
 func _warn_low_air() -> void:
 	var me: Player = _state.players.get(Net.my_id())
 	if me == null or not me.alive:
 		return
-	var air: float = _state.air.get(Net.my_id(), Tuning.AIR_MAX)
+	var air := _state.air_of(Net.my_id())
 	if _warned and Oxygen.rearms_warning(air):
 		_warned = false
 	elif not _warned and Oxygen.is_low(air):
@@ -95,7 +103,7 @@ func _warn_low_air() -> void:
 
 func _host_judge(delta: float) -> void:
 	for peer_id: int in _state.alive_ids():
-		var air: float = _state.air.get(peer_id, Tuning.AIR_MAX)
+		var air := _state.air_of(peer_id)
 		if Oxygen.has_drowned(air):
 			_match._rpc_player_died.rpc(peer_id, 0, MatchRecord.Cause.DROWN, PackedInt32Array())
 		elif Oxygen.is_gasping(air) != _state.stats_of(peer_id).gasping:
@@ -108,5 +116,5 @@ func _host_judge(delta: float) -> void:
 	var levels := PackedFloat32Array()
 	for peer_id: int in _state.alive_ids():
 		ids.append(peer_id)
-		levels.append(_state.air.get(peer_id, Tuning.AIR_MAX))
+		levels.append(_state.air_of(peer_id))
 	_match._rpc_air.rpc(_state.round_number, ids, levels)

@@ -72,9 +72,8 @@ var short_range_per_cell := 0.04
 var short_range_max := 0.15
 var chain_blind_chance := 0.5
 var bad_escape_chance := 0.0
-## Reef: seconds of air left on reaching a vent, how often air is checked, how many spare seconds of air
-## make it breathe before starting something new, and whether it counts on the vents' rhythm (not only on
-## open and starting vents).
+## Reef: air_margin is the air left on reaching a vent; without air_foresight a bot only counts on open and
+## starting vents.
 var air_margin := AIR_MARGIN
 var air_check := AIR_CHECK
 var air_top_up := AIR_TOP_UP

@@ -14,6 +14,7 @@ const ARRIVE := 0.5
 const WATER_SLACK := 0.3 * ArenaGrid.CELL_SIZE
 const DRIFT_HORIZON := 8
 const MIN_UPSTREAM_SPEED := 0.25
+const MIN_PLAN_SPEED := 0.1
 const MINE_ZONE_PENALTY := 1.0
 const CLOSING_HORIZON := BotDanger.CLOSING_HORIZON
 const SHELTER_SLACK := 1.5
@@ -86,7 +87,7 @@ class Snapshot:
 	var frozen_left := 0.0
 	var closing: Dictionary[Vector2i, float] = {}
 	var hurry := false
-	## Reef: seconds of air left (INF elsewhere and from sudden death on), and the bubble vents.
+	## Reef: INF when it lasts until sudden death (BotAir.planned_air).
 	var air := INF
 	var vents: Array[BotAir.Vent] = []
 
@@ -258,7 +259,7 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_drop_cell = NO_CELL
 	_margin = _profile.safety_margin
 	_cell = ArenaGrid.world_to_cell(snapshot.position)
-	_speed_px = maxf(snapshot.speed, 0.1) * ArenaGrid.CELL_SIZE
+	_speed_px = maxf(snapshot.speed, MIN_PLAN_SPEED) * ArenaGrid.CELL_SIZE
 	_goal_age += delta
 	_age += delta
 	_think_left -= delta
@@ -588,7 +589,7 @@ func _threatened() -> bool:
 
 
 func _cross_time(cell: Vector2i, direction: Vector2i) -> float:
-	var speed := maxf(_snap.speed, 0.1)
+	var speed := maxf(_snap.speed, MIN_PLAN_SPEED)
 	var flow := _snap.grid.flow(cell)
 	var upstream := maxf(speed - Conveyor.SPEED, MIN_UPSTREAM_SPEED)
 	if flow == Vector2i.ZERO:
@@ -609,7 +610,7 @@ func _start_time(cell: Vector2i) -> float:
 	var offset := ArenaGrid.cell_to_world(cell) - _snap.position
 	var cells := (absf(offset.x) + absf(offset.y)) / ArenaGrid.CELL_SIZE
 	if cell == _cell:
-		return cells / maxf(_snap.speed, 0.1)
+		return cells / maxf(_snap.speed, MIN_PLAN_SPEED)
 	return cells * _step_time(_cell, cell - _cell)
 
 

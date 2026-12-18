@@ -36,10 +36,10 @@ static func is_open(state: Vent) -> bool:
 	return state == Vent.ON or state == Vent.SPUTTERING
 
 
-## A bomb (any cell key of `bombs`) sitting on a vent blocks it.
-static func refills(cell: Vector2i, time: float, sudden_death_at: float, bombs: Dictionary) -> bool:
+## `blocked`: a bomb sits on the cell.
+static func refills(cell: Vector2i, time: float, sudden_death_at: float, blocked: bool) -> bool:
 	var vent := CELLS.find(cell)
-	return vent >= 0 and not bombs.has(cell) and is_open(vent_state(vent, time, sudden_death_at))
+	return vent >= 0 and not blocked and is_open(vent_state(vent, time, sudden_death_at))
 
 
 ## `time` is the round time at the end of the step: air only drains from round time 0. Below zero the monkey is

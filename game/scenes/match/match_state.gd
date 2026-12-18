@@ -27,7 +27,7 @@ var keeper_still := 0.0
 var keeper_target_seen := Vector2.INF
 var keeper_fed := true
 var has_reef := false
-## Reef: each player's air (Oxygen.step), from the host's updates and predicted in between.
+## Reef: from the host's air updates, predicted in between.
 var air: Dictionary[int, float] = {}
 var round_player_count := 0
 var rng := RandomNumberGenerator.new()
@@ -118,6 +118,10 @@ func alive_positions(except_id: int) -> Dictionary[int, Vector2]:
 		if peer_id != except_id and players[peer_id].alive:
 			result[peer_id] = players[peer_id].latest_position
 	return result
+
+
+func air_of(peer_id: int) -> float:
+	return air.get(peer_id, Tuning.AIR_MAX)
 
 
 func count_bombs(peer_id: int) -> int:
