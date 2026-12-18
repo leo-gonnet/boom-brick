@@ -43,6 +43,13 @@ func test_enemy_bomb_seals_the_corridor() -> void:
 	check(not Trap.can_escape(grid, _danger(grid, bombs), Vector2i(1, 5), STEP, blocked), "the way out is a bomb")
 
 
+func test_kicking_the_seal_away_opens_the_corridor() -> void:
+	var grid := _corridor()
+	var bombs: Array[BotBrain.BombInfo] = [_bomb(Vector2i(1, 5), 2, 3.0), _bomb(Vector2i(8, 5), 2, 2.0)]
+	var blocked: Dictionary[Vector2i, bool] = {Vector2i(8, 5): true}
+	check(Trap.can_escape(grid, _danger(grid, bombs), Vector2i(1, 5), STEP, blocked), "the seal slid to the far end")
+
+
 func test_too_slow_to_outrun_the_blast() -> void:
 	var grid := _corridor()
 	var danger := _danger(grid, [_bomb(Vector2i(2, 5), 4, 1.0)] as Array[BotBrain.BombInfo])

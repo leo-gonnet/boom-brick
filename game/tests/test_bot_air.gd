@@ -75,6 +75,19 @@ func test_ignores_a_blocked_vent() -> void:
 	check(not sim.drowned, "in time")
 
 
+func test_waits_out_a_bomb_on_the_way_to_air() -> void:
+	var sim := _reef_sim(Vector2i(7, 9), 8.0, 1.0)
+	for y: int in range(1, ArenaGrid.HEIGHT - 1):
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			if not (y == 5 and x >= 6 or x == 7 and y >= 5):
+				sim.grid.set_cell(Vector2i(x, y), ArenaGrid.Cell.WALL)
+	sim.add_bomb(EAST + 2 * Vector2i.LEFT, Tuning.BOMB_FUSE, ENEMY, 1)
+	sim.run(2.0)
+	check(ArenaGrid.world_to_cell(sim.position).y <= 6, "waits by the blast, not back where it started")
+	check(_breathes_at(sim, EAST, Tuning.AIR_MAX), "and breathes once the bomb is gone")
+	check(not sim.drowned, "in time")
+
+
 func test_never_waits_on_a_vent_in_a_blast() -> void:
 	var sim := _reef_sim(WEST, 2.0, 1.0)
 	sim.add_bomb(WEST + Vector2i(2, 0), 1.0, ENEMY, 2)

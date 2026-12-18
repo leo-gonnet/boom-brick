@@ -30,7 +30,7 @@ var _check_left := 0.0
 var _stay := 0.0
 var _spare := -INF
 var _spare_at := 0.0
-## Steps from each cell to the nearest vent through bricks, filled only while no vent is a walk away.
+## Steps from each cell to the nearest vent through bricks, filled only while bricks wall off every vent.
 var _dig_steps: Dictionary[Vector2i, int] = {}
 
 
@@ -69,7 +69,7 @@ func _surely_spare(spare: float) -> bool:
 func _plan(spare: float) -> bool:
 	var reach := brain._search(true)
 	_dig_steps.clear()
-	if not _walks_to_a_vent(reach):
+	if not _walks_to_a_vent(reach) and not _steps_to_air().has(brain._cell):
 		_dig_steps = _steps_to_air(true)
 	if not _dig_steps.is_empty():
 		return false

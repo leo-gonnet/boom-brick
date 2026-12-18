@@ -666,6 +666,7 @@ func _host_tick(delta: float) -> void:
 				_rpc_player_died.rpc(peer_id, 0, MatchRecord.Cause.BOMB, PackedInt32Array())
 			continue
 		power_up_system.host_pick_up(peer_id, cell)
+	trap_system.host_tick()
 
 	if _showdown_wait > 0.0:
 		_showdown_wait = maxf(_showdown_wait - delta, 0.0)

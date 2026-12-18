@@ -641,6 +641,27 @@ func test_bad_escape_still_safe() -> void:
 		check(sim.alive, "seed %d: the worse escape cell is still safe" % seed_value)
 
 
+func test_hopeless_escape_is_not_replanned_every_frame() -> void:
+	for level: BotBrain.Level in [BotBrain.Level.EASY, BotBrain.Level.NORMAL]:
+		var sim := _sim(_corridor(), Vector2i(2, 1))
+		sim.brain = BotBrain.new(level)
+		sim.brain.set_seed(3)
+		sim.brain.reaction_min = 0.0
+		sim.brain.reaction_max = 0.0
+		sim.brain._profile.bad_escape_chance = 1.0
+		sim.capacity = 0
+		sim.add_bomb(Vector2i(1, 1), 1.5, 99, 9)
+		var frames := 0
+		var plans := 0
+		while sim.alive:
+			sim.step(DT)
+			frames += 1
+			if sim.brain._goal_age == 0.0:
+				plans += 1
+			check(sim.brain.goal() != BotBrain.Goal.WANDER, "level %d dodges, never wanders" % level)
+		check(plans * 4 < frames, "level %d: %d plans in %d frames" % [level, plans, frames])
+
+
 func test_danger_map_flames_run_past_exploded_bombs() -> void:
 	var small := BotBrain.BombInfo.new()
 	small.cell = Vector2i(5, 1)
@@ -880,6 +901,14 @@ func test_stops_on_ice_against_a_rock() -> void:
 	sim.power_ups[Vector2i(7, 3)] = PowerUp.Kind.FLAME
 	sim.run(4.0)
 	check_eq(sim.picked, 2, "slid to the rock, then walked on from the ice")
+
+
+func test_no_slide_onto_a_mine() -> void:
+	var sim := _sim(_pond_arena(), Vector2i(4, 5))
+	sim.mines[Vector2i(8, 5)] = true
+	sim.power_ups[Vector2i(7, 5)] = PowerUp.Kind.FLAME
+	sim.run(3.0)
+	check(not sim.stepped_on_mine, "a mine does not stop a slide: the bot keeps off that slide")
 
 
 func test_every_level_constructs() -> void:
@@ -1640,6 +1669,15 @@ func test_bots_forget_enemy_mines() -> void:
 	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), DT)
 	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), brain._profile.mine_memory_max)
 	check(not brain._mine_cells.has(cell), "forgotten after a while")
+
+
+func test_mine_swapped_for_an_item_is_not_buried() -> void:
+	var cell := Vector2i(3, 1)
+	var brain := BotBrain.new(BotBrain.Level.HARD)
+	brain._profile.mine_notice_chance = 1.0
+	brain.update(_burial_snap(cell, PowerUp.Kind.MINE), DT)
+	brain.update(_burial_snap(cell, PowerUp.Kind.BLOWGUN), DT)
+	check(not brain._mine_cells.has(cell), "a pickup replaced the mine: nothing buried")
 
 
 func test_walks_around_a_seen_enemy_mine() -> void:

@@ -42,6 +42,24 @@ func host_check(actor_id: int, before: BotBrain.Snapshot) -> void:
 		print("[Match] player %d sealed in by %d" % [peer_id, actor_id])
 
 
+## A seal ends once the player has a way out again (a kick, a hammer, a power-up) or its time is up.
+func host_tick() -> void:
+	if _state.sealed_by.is_empty():
+		return
+	var snap := _match.bot_driver.build_shared_snapshot()
+	var danger := _danger(snap)
+	for peer_id: int in _state.sealed_by.keys():
+		var player: Player = _state.players.get(peer_id)
+		if player == null or not player.alive or _state.round_time > _state.sealed_until[peer_id]:
+			_unseal(peer_id)
+			continue
+		var cell := ArenaGrid.world_to_cell(player.latest_position)
+		var step := 1.0 / _state.stats_of(peer_id).speed()
+		if Trap.can_escape(_state.arena.grid, danger, cell, step, _blocked(snap, cell)):
+			_unseal(peer_id)
+			print("[Match] player %d no longer sealed in" % peer_id)
+
+
 ## Who gets the kill when `owner_id`'s flame kills `victim`.
 func host_killer(victim: int, owner_id: int) -> int:
 	if owner_id != victim or not _state.sealed_by.has(victim):
@@ -49,6 +67,11 @@ func host_killer(victim: int, owner_id: int) -> int:
 	if _state.round_time > _state.sealed_until[victim]:
 		return owner_id
 	return _state.sealed_by[victim]
+
+
+func _unseal(peer_id: int) -> void:
+	_state.sealed_by.erase(peer_id)
+	_state.sealed_until.erase(peer_id)
 
 
 func _danger(snap: BotBrain.Snapshot) -> Dictionary[Vector2i, PackedVector2Array]:

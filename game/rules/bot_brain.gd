@@ -192,6 +192,9 @@ var _item_wait := 0.0
 var _item_held := 0.0
 var _held_kind := PowerUp.Kind.NONE
 var _dodge_wait := 0.0
+var _escape_margin := 0.0
+var _escape_hopeless := false
+var _escape_hold := 0.0
 var _windup_face := Vector2i.ZERO
 var _windup_left := 0.0
 var _goal_follows_enemy := false
@@ -319,7 +322,7 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_windup_face = Vector2i.ZERO
 		if _snap.can_push and _try_push(intent):
 			return intent
-		if _goal != Goal.ESCAPE or not _escape_still_safe():
+		if not _keeps_escape():
 			_plan_escape()
 	elif _windup_face != Vector2i.ZERO:
 		_items.continue_windup(intent)
@@ -347,8 +350,8 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_hold_for_flames(intent)
 	if _path.is_empty() and intent.direction == Vector2i.ZERO:
 		_on_goal_reached(intent)
-	if _path.is_empty() and _goal == Goal.NONE and _think_left <= 0.0 and not intent.drop_bomb \
-			and not intent.use_item:
+	if not threatened and _path.is_empty() and _goal == Goal.NONE and _think_left <= 0.0 \
+			and not intent.drop_bomb and not intent.use_item:
 		_think(intent)
 		_follow_path(intent)
 		_hold_for_flames(intent)
@@ -385,6 +388,7 @@ func _age_timers(delta: float) -> void:
 		_pending_cell = NO_CELL
 	_item_wait -= delta
 	_dodge_wait -= delta
+	_escape_hold -= delta
 
 
 func _perceive(delta: float) -> void:
@@ -457,7 +461,8 @@ func _perceive_enemy_mines(delta: float) -> void:
 	for enemy: EnemyInfo in _snap.enemy_details:
 		var held: PowerUp.Kind = _enemy_items.get(enemy.id, PowerUp.Kind.NONE)
 		_enemy_items[enemy.id] = enemy.item
-		if held != PowerUp.Kind.MINE or enemy.item == PowerUp.Kind.MINE:
+		# The one use empties the hand; a mine swapped for a picked-up item was not buried.
+		if held != PowerUp.Kind.MINE or enemy.item != PowerUp.Kind.NONE:
 			continue
 		var cells := _snap.position.distance_to(enemy.position) / ArenaGrid.CELL_SIZE
 		var fade := clampf((_profile.mine_notice_far - cells) / (_profile.mine_notice_far - _profile.mine_notice_near), 0.0, 1.0)
@@ -601,6 +606,7 @@ func _refresh_danger() -> void:
 	_built_age = _age
 	_sure_age = -INF
 	_kept_danger = danger_map(_snap.grid, bombs, _snap.flames, _mine_ranges, _snap.closing, _keeper_darts)
+	_escape_hold = 0.0
 	_danger = _kept_danger
 	_keep_inputs(bombs)
 
@@ -818,9 +824,13 @@ func _is_blocked(cell: Vector2i) -> bool:
 			or _blocked_cells.has(cell)
 
 
-## Christmas: a step onto or off the ice slides on until a block or the ice's end.
+## Christmas: a step onto or off the ice slides on until a wall, a bomb or the ice's end.
+## A mine does not stop the slide: the bot slides onto it.
 func _stops_on(cell: Vector2i, direction: Vector2i) -> bool:
-	return not _has_ice or not _snap.grid.is_ice(cell) or _is_blocked(cell + direction)
+	if not _has_ice or not _snap.grid.is_ice(cell):
+		return true
+	var ahead := cell + direction
+	return _snap.grid.is_solid(ahead) or _bombs.has(ahead) or _blocked_cells.has(ahead)
 
 
 func _search(escaping: bool) -> Reach:
@@ -913,6 +923,7 @@ func _set_goal(kind: Goal, path: Array[Vector2i]) -> void:
 
 
 func _plan_escape() -> void:
+	_escape_margin = _margin
 	var reach := _search(true)
 	var best := _best_stay(reach)
 	if best == NO_CELL:
@@ -921,6 +932,7 @@ func _plan_escape() -> void:
 		reach = _search(true)
 		best = _best_stay(reach)
 		_margin = _profile.safety_margin
+		_escape_margin = 0.0
 	var doubting := false
 	if best == NO_CELL and _use_sure_danger():
 		reach = _search(true)
@@ -931,6 +943,8 @@ func _plan_escape() -> void:
 	if best != NO_CELL and mistakes and _rng.randf() < _profile.bad_escape_chance:
 		best = _near_stay(reach, best)
 	var parents := reach.parents
+	_escape_hopeless = best == NO_CELL
+	_escape_hold = _rng.randf_range(_profile.think_min, _profile.think_max)
 	if best == NO_CELL:
 		parents = _search_free(true)
 		for cell: Vector2i in parents:
@@ -944,14 +958,23 @@ func _plan_escape() -> void:
 		_doubt_plan = true
 
 
-## A plan that had to stand in doubtful flames is judged by the sure map.
+## A safe plan is kept while it stays safe; a hopeless one, or the spot it reached, until the
+## next re-plan (sooner when the danger changes).
+func _keeps_escape() -> bool:
+	if _goal == Goal.ESCAPE and not _escape_hopeless:
+		return _escape_still_safe()
+	return _escape_hold > 0.0 and (_goal == Goal.ESCAPE or _goal == Goal.NONE)
+
+
+## A plan is judged with the margin it was made with; one that had to stand in doubtful
+## flames, by the sure map.
 func _escape_still_safe() -> bool:
-	if _path_is_safe(_path, true):
-		return true
-	if not _doubt_plan or not _use_sure_danger():
-		return false
+	_margin = _escape_margin
 	var safe := _path_is_safe(_path, true)
-	_use_full_danger()
+	if not safe and _doubt_plan and _use_sure_danger():
+		safe = _path_is_safe(_path, true)
+		_use_full_danger()
+	_margin = _profile.safety_margin
 	return safe
 
 
@@ -1210,8 +1233,10 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	_solid_bombs[_cell] = true
 	var reach := _search(true)
 	var best := _best_stay(reach)
+	var margin := _margin
 	if best == NO_CELL and _rng.randf() < _profile.risky_bomb_chance:
-		_margin = 0.0
+		margin = 0.0
+		_margin = margin
 		reach = _search(true)
 		best = _best_stay(reach)
 		_margin = _profile.safety_margin
@@ -1232,6 +1257,8 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 	_pending_time = PENDING_BOMB_TIME
 	_bombs[_cell] = mine
 	_set_goal(Goal.ESCAPE, _path_to(reach.parents, best))
+	_escape_margin = margin
+	_escape_hopeless = false
 	return true
 
 

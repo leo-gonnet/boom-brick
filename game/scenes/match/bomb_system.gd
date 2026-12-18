@@ -158,8 +158,6 @@ func _host_credit(result: Explosion.Result, extra: Dictionary[Vector2i, int], ex
 			if from.owner_id != 0:
 				_state.record.line(from.owner_id).bricks += 1
 			continue
-		if _state.flame_credits.has(cell) and _state.flames.has(cell):
-			continue
 		var credit := MatchState.FlameCredit.new()
 		credit.owner_id = from.owner_id
 		credit.cause = from.cause
