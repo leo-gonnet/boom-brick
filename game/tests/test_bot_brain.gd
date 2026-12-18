@@ -1253,6 +1253,28 @@ func test_throws_pineapple_to_break_bricks() -> void:
 	check(sim.alive, "still alive")
 
 
+func test_pineapple_throw_waits_for_the_level_windup() -> void:
+	var windups := {BotBrain.Level.EASY: 0.6, BotBrain.Level.NORMAL: 0.3, BotBrain.Level.HARD: 0.0}
+	for bot_level: BotBrain.Level in windups:
+		var grid := _open_arena()
+		grid.set_cell(Vector2i(3, 1), ArenaGrid.Cell.BRICK)
+		grid.set_cell(Vector2i(5, 1), ArenaGrid.Cell.BRICK)
+		var sim := _pineapple_sim(grid, Vector2i(1, 1), bot_level)
+		var held := 0.0
+		var held_at := Vector2.INF
+		while sim.uses == 0 and sim.time < 10.0:
+			sim.step(DT)
+			if sim.uses == 0 and sim.brain._windup_face != Vector2i.ZERO:
+				held_at = sim.position if held == 0.0 else held_at
+				check_eq(sim.position, held_at, "level %d: stands still while winding up" % bot_level)
+				held += DT
+			elif sim.uses == 0:
+				held = 0.0
+		check_eq(sim.uses, 1, "level %d: threw the pineapple" % bot_level)
+		check(absf(held - windups[bot_level]) <= DT + 0.001,
+				"level %d: should wind up %.2f s, wound up %.2f s" % [bot_level, windups[bot_level], held])
+
+
 func test_no_pineapple_into_own_blast() -> void:
 	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)]
 	for bot_level: BotBrain.Level in [BotBrain.Level.EASY, BotBrain.Level.NORMAL, BotBrain.Level.HARD]:
@@ -1290,6 +1312,30 @@ func test_runs_from_flying_pineapple() -> void:
 		sim.run(2.5)
 		check_eq(sim.pineapple_blasts, 1, "level %d: the pineapple exploded" % bot_level)
 		check(sim.alive, "level %d: left the landing blast in time" % bot_level)
+
+
+func test_enemy_pineapple_is_noticed_after_the_level_reaction() -> void:
+	var noticed_after := {BotBrain.Level.EASY: INF, BotBrain.Level.NORMAL: 0.2, BotBrain.Level.HARD: 0.0}
+	for bot_level: BotBrain.Level in noticed_after:
+		var brain := BotBrain.new(bot_level)
+		brain.set_seed(7)
+		var snapshot := BotBrain.Snapshot.new()
+		snapshot.grid = _open_arena()
+		snapshot.me_id = ME
+		snapshot.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+		snapshot.add_pineapple(Vector2i(5, 5), 2, Tuning.PINEAPPLE_FLIGHT, 4, 9)
+		snapshot.add_pineapple(Vector2i(9, 9), 2, Tuning.PINEAPPLE_FLIGHT, 5, ME)
+		brain.update(snapshot, DT)
+		var seen_at := INF
+		var time := 0.0
+		while time < Tuning.PINEAPPLE_FLIGHT - DT:
+			check(brain._danger.has(Vector2i(9, 9)), "level %d: its own pineapple is seen at once" % bot_level)
+			if seen_at == INF and brain._danger.has(Vector2i(5, 5)):
+				seen_at = time
+			_step(brain, snapshot)
+			time += DT
+		check(absf(seen_at - noticed_after[bot_level]) < DT + 0.001 or seen_at == noticed_after[bot_level],
+				"level %d: enemy pineapple noticed after %.2f s, not %.2f s" % [bot_level, noticed_after[bot_level], seen_at])
 
 
 func test_sudden_death_shelters_in_the_final_area() -> void:

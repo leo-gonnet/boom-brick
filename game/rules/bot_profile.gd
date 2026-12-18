@@ -65,6 +65,10 @@ var mine_memory_min := 8.0
 var mine_memory_max := 25.0
 var random_throw_chance := 0.0
 var pineapple_hunts := true
+## Seconds before an enemy pineapple in flight is noticed (INF: only its flames are seen).
+var pineapple_reaction := 0.2
+## Seconds standing still, facing the throw, before a pineapple leaves: turning restarts it.
+var pineapple_windup := 0.3
 ## Misjudged bombs, rolled once per bomb (only with BotBrain.mistakes): the fuse error is
 ## added to an enemy bomb's time left (positive: thinks it has more time).
 var fuse_error_min := -0.1
@@ -112,6 +116,8 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.random_throw_chance = 0.15
 			profile.hunt_max = 0.15
 			profile.pineapple_hunts = false
+			profile.pineapple_reaction = INF
+			profile.pineapple_windup = 0.6
 			profile.fuse_error_min = -0.2
 			profile.fuse_error_max = 0.8
 			profile.own_fuse_error_max = 0.3
@@ -158,4 +164,6 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.short_range_per_cell = 0.0
 			profile.short_range_max = 0.0
 			profile.chain_blind_chance = 0.0
+			profile.pineapple_reaction = 0.0
+			profile.pineapple_windup = 0.0
 	return profile

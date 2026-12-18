@@ -47,8 +47,9 @@ func drive(peer_id: int, delta: float) -> void:
 		_match.pilot_controller.drive_straight(peer_id, intent.direction, intent.max_distance, delta)
 	else:
 		_state.pilots[peer_id].push_cooldown -= delta
-	if intent.use_item:
+	if intent.face != Vector2i.ZERO:
 		_match.pilot_controller.turn(peer_id, intent.face)
+	if intent.use_item:
 		_match.pilot_controller.use_item(peer_id)
 	elif intent.drop_bomb and not _state.stats_of(peer_id).has_item():
 		_match.pilot_controller.request_bomb(peer_id)
@@ -122,7 +123,8 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / Conveyor.SPEED_PIXELS
 		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id, drift_left)
 	for pineapple: Items.Pineapple in _state.pineapples.values():
-		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left)
+		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left, pineapple.id,
+				pineapple.owner_id)
 	if _state.has_cannons:
 		# The next cannon shot is seen like a bomb in the wall with a known fuse.
 		var shot_in := Cannons.fire_time(_state.cannon_shots) - _state.round_time

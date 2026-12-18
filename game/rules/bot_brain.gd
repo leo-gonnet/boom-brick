@@ -105,8 +105,13 @@ class Snapshot:
 		mine.armed = armed
 		mines.append(mine)
 
-	func add_pineapple(cell: Vector2i, pineapple_range: int, time_left: float) -> void:
-		pineapples.append(BotDanger.pineapple_info(cell, pineapple_range, time_left))
+	## id 0 (a cannon shot, a test): seen at once, like the bot's own throws.
+	func add_pineapple(cell: Vector2i, pineapple_range: int, time_left: float, pineapple_id := 0,
+			owner := 0) -> void:
+		var info := BotDanger.pineapple_info(cell, pineapple_range, time_left)
+		info.id = pineapple_id
+		info.owner_id = owner
+		pineapples.append(info)
 
 	func add_bomb(bomb_id: int, cell: Vector2i, bomb_range: int, time_left: float, owner: int,
 			drift_left := -1.0) -> void:
@@ -160,6 +165,8 @@ var _progress_cell := NO_CELL
 var _progress_best := INF
 var _noticed: Dictionary[int, float] = {}
 var _misread: Dictionary[int, Misread] = {}
+var _pineapple_noticed: Dictionary[int, float] = {}
+var _seen_pineapples: Array[BombInfo] = []
 var _pending_cell := NO_CELL
 var _pending_time := 0.0
 var _pending_range := 0
@@ -173,6 +180,8 @@ var _item_wait := 0.0
 var _item_held := 0.0
 var _held_kind := PowerUp.Kind.NONE
 var _dodge_wait := 0.0
+var _windup_face := Vector2i.ZERO
+var _windup_left := 0.0
 var _goal_follows_enemy := false
 var _holding := false
 var _drop_cell := NO_CELL
@@ -266,6 +275,8 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_refresh_danger()
 
 	var intent := Intent.new()
+	if snapshot.frozen_left > 0.0 or snapshot.sliding or snapshot.confused:
+		_windup_face = Vector2i.ZERO
 	if snapshot.frozen_left > 0.0:
 		_stuck_time = 0.0
 		return intent
@@ -282,10 +293,14 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_think_left = 0.0
 
 	if _threatened():
+		_windup_face = Vector2i.ZERO
 		if _snap.can_push and _try_push(intent):
 			return intent
 		if _goal != Goal.ESCAPE or not _path_is_safe(_path, true):
 			_plan_escape()
+	elif _windup_face != Vector2i.ZERO:
+		_items.continue_windup(intent)
+		return intent
 	elif not _path.is_empty() and not _path_is_safe(_path, _goal == Goal.ESCAPE):
 		_drop_goal()
 	elif _goal == Goal.POWER_UP and not _snap.power_ups.has(_goal_cell):
@@ -387,6 +402,26 @@ func _perceive(delta: float) -> void:
 		_solid_bombs[_pending_cell] = true
 	_perceive_keeper(delta)
 	_perceive_enemy_mines(delta)
+	_perceive_pineapples(delta)
+
+
+func _perceive_pineapples(delta: float) -> void:
+	_seen_pineapples.clear()
+	var alive_ids: Dictionary[int, bool] = {}
+	for pineapple: BombInfo in _snap.pineapples:
+		if pineapple.id == 0 or pineapple.owner_id == _snap.me_id:
+			_seen_pineapples.append(pineapple)
+			continue
+		alive_ids[pineapple.id] = true
+		if _pineapple_noticed.has(pineapple.id):
+			_pineapple_noticed[pineapple.id] -= delta
+		else:
+			_pineapple_noticed[pineapple.id] = _profile.pineapple_reaction
+		if _pineapple_noticed[pineapple.id] <= 0.0:
+			_seen_pineapples.append(pineapple)
+	for id: int in _pineapple_noticed.keys():
+		if not alive_ids.has(id):
+			_pineapple_noticed.erase(id)
 
 
 func _perceive_enemy_mines(delta: float) -> void:
@@ -453,10 +488,10 @@ func _as_seen(bomb: BombInfo) -> BombInfo:
 
 func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
 		extra: BombInfo = null) -> Dictionary[Vector2i, BombInfo]:
-	if _snap.pineapples.is_empty() and extra == null:
+	if _seen_pineapples.is_empty() and extra == null:
 		return bombs
 	var result := bombs.duplicate()
-	var flying: Array[BombInfo] = _snap.pineapples.duplicate()
+	var flying: Array[BombInfo] = _seen_pineapples.duplicate()
 	if extra != null:
 		flying.append(extra)
 	for pineapple: BombInfo in flying:
