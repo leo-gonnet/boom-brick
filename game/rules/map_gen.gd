@@ -3,7 +3,7 @@ extends RefCounted
 ## Fills a random ground with rocks until only corridors are left, then with bricks. Luck decides the rest:
 ## corners are not equal. Only maps with nothing to play are refused: cut in two, too open, or rivals who
 ## meet at once.
-## Christmas ice is random, under rocks and bricks too. Reef keeps its open sand, so rivals there may meet early.
+## Christmas ice is random, under rocks and bricks too.
 
 enum Kind { JUNGLE, RIVER, CHRISTMAS, PIRATE, ZOO, REEF }
 
@@ -25,7 +25,7 @@ static func generate(kind: Kind, rng: RandomNumberGenerator, attempts := Tuning.
 			continue
 		var thawed := _thaw_rocks(grid, rng) if kind == Kind.CHRISTMAS else ([] as Array[Vector2i])
 		_add_bricks(grid, kind, rng, thawed)
-		if kind == Kind.REEF or keeps_rivals_apart(grid):
+		if keeps_rivals_apart(grid) and (kind != Kind.REEF or gives_first_breath(grid)):
 			return grid
 	push_warning("[MapGen] no %s map found" % NAMES[kind])
 	_add_bricks(ground, kind, rng)
@@ -56,6 +56,17 @@ static func has_loops(grid: ArenaGrid) -> bool:
 
 static func keeps_rivals_apart(grid: ArenaGrid) -> bool:
 	return Array(MapQuality.contact_seconds(MapQuality.cells_of(grid))).min() >= Tuning.MAP_MIN_CONTACT
+
+
+## Reef: from every start, a vent of the first pair is near enough to breathe, bricks broken on the way.
+static func gives_first_breath(grid: ArenaGrid) -> bool:
+	var cells := MapQuality.cells_of(grid)
+	return Array(MapQuality.spawn_indexes()).all(func(spawn: int) -> bool:
+		var seconds := MapQuality.travel_seconds(cells, spawn)
+		return range(Oxygen.CELLS.size()).any(func(vent: int) -> bool:
+			var cell := Oxygen.CELLS[vent]
+			return Oxygen.pair_of(vent) == 0 \
+					and seconds[cell.y * ArenaGrid.WIDTH + cell.x] <= Tuning.REEF_FIRST_BREATH))
 
 
 ## Never the map just played, unless it is the only one; among the others, one of the least played.
@@ -116,22 +127,19 @@ static func pirate_open_cells() -> Array[Vector2i]:
 	return result
 
 
-## Reef: vents, the cells around them and the outer ring (every vent touches it) stay bare sand, so every vent
-## is a walk away from every spawn and from the other pair without breaking a brick.
+## Reef: bare sand around each vent and in a cross that links every vent through the centre, so air is always a
+## walk away once out of the start corner.
 static func reef_open_cells() -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
+	var centre := Vector2i(ArenaGrid.WIDTH / 2, ArenaGrid.HEIGHT / 2)
+	var result: Array[Vector2i] = [centre]
 	for vent: Vector2i in Oxygen.CELLS:
-		result.append(vent)
 		for direction: Vector2i in _DIRECTIONS:
 			result.append(vent + direction)
-	for cell: Vector2i in inner_cells():
-		if _is_reef_ring(cell) and not result.has(cell):
+		var cell := vent
+		while cell != centre:
 			result.append(cell)
+			cell += (centre - cell).sign()
 	return result
-
-
-static func _is_reef_ring(cell: Vector2i) -> bool:
-	return cell.x == 1 or cell.y == 1 or cell.x == ArenaGrid.WIDTH - 2 or cell.y == ArenaGrid.HEIGHT - 2
 
 
 static func rock_free_cells() -> Array[Vector2i]:

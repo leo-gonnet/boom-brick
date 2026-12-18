@@ -13,6 +13,8 @@ const HANDY_TIME := 1.5
 const HANDY_AIR := 3.0
 ## Air drains while the bot walks away from the vent: spare time shrinks up to twice as fast as the clock.
 const SPARE_SHRINK := 2.0
+## Boxed in by bricks: score lost per step a brick spot is from a vent, digging through bricks.
+const DIG_PULL := 1.5
 
 
 class Vent:
@@ -28,6 +30,8 @@ var _check_left := 0.0
 var _stay := 0.0
 var _spare := -INF
 var _spare_at := 0.0
+## Steps from each cell to the nearest vent through bricks, filled only while no vent is a walk away.
+var _dig_steps: Dictionary[Vector2i, int] = {}
 
 
 ## Sudden death fills every lung: air that lasts until then (a gasp included) is as good as endless.
@@ -64,6 +68,11 @@ func _surely_spare(spare: float) -> bool:
 ## True when the bot is busy with its air.
 func _plan(spare: float) -> bool:
 	var reach := brain._search(true)
+	_dig_steps.clear()
+	if not _walks_to_a_vent(reach):
+		_dig_steps = _steps_to_air(true)
+	if not _dig_steps.is_empty():
+		return false
 	var best := _best_vent(reach)
 	if best == BotBrain.NO_CELL:
 		if _waits_for_the_next_pair():
@@ -87,7 +96,7 @@ func _go(reach: BotBrain.Reach, vent: Vector2i) -> void:
 
 ## `reach`: the escape search with the bomb it is about to drop.
 func allows_bomb(reach: BotBrain.Reach) -> bool:
-	if brain._snap.air == INF:
+	if brain._snap.air == INF or not _dig_steps.is_empty():
 		return true
 	if _best_vent(reach) != BotBrain.NO_CELL:
 		return _spare > 0.0
@@ -148,7 +157,17 @@ func _best_in_time(reach: BotBrain.Reach, margin: float, refill: float) -> Vecto
 	return best
 
 
-func _closest_to_air(reach: BotBrain.Reach) -> Vector2i:
+## Walled in by bricks, a spot closer to a vent is worth more to bomb.
+func dig_bias(cell: Vector2i) -> float:
+	return -DIG_PULL * _dig_steps.get(cell, 0)
+
+
+func _walks_to_a_vent(reach: BotBrain.Reach) -> bool:
+	return brain._snap.vents.any(func(vent: Vent) -> bool: return _known(vent) and reach.parents.has(vent.cell))
+
+
+## Steps from each cell to the nearest usable vent; `through_bricks` counts a brick as one more step.
+func _steps_to_air(through_bricks := false) -> Dictionary[Vector2i, int]:
 	var steps: Dictionary[Vector2i, int] = {}
 	var queue: Array[Vector2i] = []
 	for vent: Vent in brain._snap.vents:
@@ -161,9 +180,16 @@ func _closest_to_air(reach: BotBrain.Reach) -> Vector2i:
 		head += 1
 		for direction: Vector2i in BotBrain.DIRECTIONS:
 			var next := cell + direction
-			if not steps.has(next) and not brain._snap.grid.is_solid(next):
+			var open := not brain._snap.grid.is_solid(next) \
+					or (through_bricks and brain._snap.grid.get_cell(next) == ArenaGrid.Cell.BRICK)
+			if not steps.has(next) and open:
 				steps[next] = steps[cell] + 1
 				queue.append(next)
+	return steps
+
+
+func _closest_to_air(reach: BotBrain.Reach) -> Vector2i:
+	var steps := _steps_to_air()
 	var speed := maxf(brain._snap.speed, BotBrain.MIN_PLAN_SPEED)
 	var best := brain._cell
 	var best_time: float = steps.get(best, INF) / speed

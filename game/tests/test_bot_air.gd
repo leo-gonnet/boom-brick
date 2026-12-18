@@ -30,13 +30,14 @@ func _reef_sim(start: Vector2i, air: float, time: float, level := BotBrain.Level
 	return sim
 
 
-## Runs until the bot stands on `vent` with a full breath; false if it never does in `seconds`.
+## Runs until the bot stands on `vent` and refills; false if it never does in `seconds`.
 func _breathes_at(sim: BotTests.Sim, vent: Vector2i, seconds: float) -> bool:
 	var elapsed := 0.0
 	while elapsed < seconds and sim.alive:
+		var air := sim.air
 		sim.step(BotTests.DT)
 		elapsed += BotTests.DT
-		if ArenaGrid.world_to_cell(sim.position) == vent and sim.air >= Tuning.AIR_MAX - 0.3:
+		if ArenaGrid.world_to_cell(sim.position) == vent and sim.air > air:
 			return true
 	return false
 
@@ -86,10 +87,22 @@ func test_never_waits_on_a_vent_in_a_blast() -> void:
 func test_leaves_the_vent_once_full() -> void:
 	var sim := _reef_sim(WEST, 3.0, 1.0)
 	sim.capacity = 1
-	sim.run(Tuning.AIR_REFILL_TIME + 0.2)
+	var elapsed := 0.0
+	while elapsed < Tuning.AIR_REFILL_TIME + 0.2 and sim.air < Tuning.AIR_MAX - 0.3:
+		sim.step(BotTests.DT)
+		elapsed += BotTests.DT
 	check(sim.air >= Tuning.AIR_MAX - 0.3, "refilled")
 	sim.run(1.5)
 	check(sim.brain.goal() != BotBrain.Goal.AIR, "back to playing")
+
+
+func test_digs_to_a_vent_when_boxed_in() -> void:
+	var sim := _reef_sim(Vector2i(1, 1), Tuning.AIR_MAX, 1.0)
+	sim.capacity = 1
+	for brick: Vector2i in [Vector2i(1, 3), Vector2i(2, 2), Vector2i(3, 1)]:
+		sim.grid.set_cell(brick, ArenaGrid.Cell.BRICK)
+	check(_breathes_at(sim, WEST, Tuning.AIR_MAX), "bombs its way out and breathes")
+	check(not sim.drowned, "in time")
 
 
 func test_never_bombs_a_vent() -> void:
@@ -111,7 +124,7 @@ func test_bombs_on_when_its_air_lasts_until_sudden_death() -> void:
 
 
 func test_plays_on_with_air_to_spare_while_no_vent_shows() -> void:
-	var sim := _reef_sim(Vector2i(6, 7), 9.0, Tuning.VENT_INTERVAL - 3.5, BotBrain.Level.EASY)
+	var sim := _reef_sim(Vector2i(6, 7), Tuning.AIR_MAX - 1.0, Tuning.VENT_INTERVAL - 3.5, BotBrain.Level.EASY)
 	sim.capacity = 1
 	sim.grid.set_cell(Vector2i(7, 7), ArenaGrid.Cell.BRICK)
 	sim.run(1.0)

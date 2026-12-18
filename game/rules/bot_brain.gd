@@ -1062,7 +1062,7 @@ func _think(intent: Intent) -> void:
 		var value := _spot_value(cell)
 		if value <= 0.0:
 			continue
-		var score := value - depths[cell] * 0.7 + _rng.randf_range(0.0, 1.5)
+		var score := value - depths[cell] * 0.7 + _rng.randf_range(0.0, 1.5) + _air.dig_bias(cell)
 		if _mine_zone.has(cell):
 			score -= BRICK_VALUE
 		if score > best_score:

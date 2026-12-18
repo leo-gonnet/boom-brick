@@ -43,7 +43,7 @@ func test_a_full_breath_never_waits_out_a_closed_pair() -> void:
 	check(Tuning.AIR_MAX + Tuning.GASP_TIME < Tuning.VENT_INTERVAL, "camping one pair drowns: follow the vents")
 
 
-func test_every_trip_for_air_fits_in_a_breath_on_the_sand_lanes() -> void:
+func test_every_trip_for_air_fits_in_a_breath_on_the_sand_cross() -> void:
 	var open: Dictionary[Vector2i, bool] = {}
 	for cell: Vector2i in MapGen.reef_open_cells():
 		open[cell] = true
@@ -51,9 +51,6 @@ func test_every_trip_for_air_fits_in_a_breath_on_the_sand_lanes() -> void:
 		var other := 2 if Oxygen.pair_of(vent) == 0 else 0
 		var walk := _walk_time(open, Oxygen.CELLS[vent], other)
 		check(walk + SWAP_MARGIN <= Tuning.AIR_MAX, "vent %d to the next pair in %.1f s" % [vent, walk])
-	for spawn: Vector2i in ArenaGrid.spawn_cells():
-		var walk := _walk_time(open, spawn, 0)
-		check(walk <= Tuning.AIR_MAX / 2.0, "%s to the first pair in %.1f s" % [spawn, walk])
 
 
 func test_window_matches_the_vent_states() -> void:

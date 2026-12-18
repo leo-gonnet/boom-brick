@@ -59,7 +59,7 @@ func _faults(grid: ArenaGrid, kind: MapGen.Kind) -> Array[String]:
 		"cut cell": MapQuality.chokes(loops) == 0,
 		"too open": MapQuality.open_squares(cells) <= Tuning.MAP_MAX_OPEN_SQUARES[kind] + _thawed_squares(kind),
 		"final area": MapMetrics.final_open(grid) >= Tuning.FINAL_AREA_MIN_OPEN,
-		"meeting too soon": kind == MapGen.Kind.REEF or Array(MapQuality.contact_seconds(cells)).min() >= Tuning.MAP_MIN_CONTACT,
+		"meeting too soon": Array(MapQuality.contact_seconds(cells)).min() >= Tuning.MAP_MIN_CONTACT,
 		"first bomb": MapMetrics.deadly_starts(cells) == 0,
 	}
 	return rules.keys().filter(func(rule: String) -> bool: return not rules[rule])
@@ -220,22 +220,23 @@ func test_pirate_sea_and_bridges() -> void:
 	check_eq(_maps(MapGen.Kind.ZOO).values()[0].count(ArenaGrid.Cell.SEA), 0, "no sea in the zoo")
 
 
-func test_reef_keeps_vents_and_the_ring_open() -> void:
+func test_reef_keeps_the_vents_open() -> void:
 	var maps := _maps(MapGen.Kind.REEF)
 	for label: String in maps:
 		var grid := maps[label]
 		for cell: Vector2i in MapGen.reef_open_cells():
 			check_eq(grid.get_cell(cell), ArenaGrid.Cell.FLOOR, "%s: %s sand" % [label, cell])
-		var sand: Dictionary[Vector2i, bool] = {}
 		for cell: Vector2i in MapGen.inner_cells():
 			check(not grid.is_water(cell) and not grid.is_ice(cell), "%s: %s no flow, no ice" % [label, cell])
-			if grid.get_cell(cell) == ArenaGrid.Cell.FLOOR:
-				sand[cell] = true
-		var reach := ArenaHelper.walk_steps(ArenaGrid.spawn_cells()[0], sand)
-		for spawn: Vector2i in ArenaGrid.spawn_cells():
-			check(reach.has(spawn), "%s: %s on the open sand" % [label, spawn])
-		for vent: Vector2i in Oxygen.CELLS:
-			check(reach.has(vent), "%s: vent %s a walk from every spawn" % [label, vent])
+		check(grid.count(BRICK) >= MIN_BRICKS, "%s: %d bricks" % [label, grid.count(BRICK)])
+		check(MapGen.gives_first_breath(grid), "%s: a first breath from every start" % label)
+	var far := ArenaHelper.open_arena()
+	for cell: Vector2i in MapGen.inner_cells():
+		if cell.y == 3:
+			far.set_cell(cell, BRICK)
+			far.set_cell(cell + Vector2i.DOWN, BRICK)
+			far.set_cell(cell + Vector2i(0, 2), BRICK)
+	check(not MapGen.gives_first_breath(far), "three rows of bricks between the top starts and the vents")
 	check_eq(maps.values()[0].count(ArenaGrid.Cell.SEA), 0, "no sea on the reef")
 
 
