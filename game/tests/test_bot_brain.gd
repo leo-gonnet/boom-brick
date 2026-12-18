@@ -63,6 +63,8 @@ class Sim:
 	var mines: Dictionary[Vector2i, bool] = {}
 	var facing := Vector2i.DOWN
 	var frozen := 0.0
+	var slide := Vector2i.ZERO
+	var slid := false
 	var action := PowerUp.Kind.NONE
 	var uses := 0
 	var unsafe_uses := 0
@@ -120,6 +122,7 @@ class Sim:
 		snap.confused = confused
 		snap.speed = Tuning.CONFUSED_SPEED if confused else Tuning.BASE_SPEED
 		snap.frozen_left = frozen
+		snap.sliding = slide != Vector2i.ZERO
 		for index: int in enemies.size():
 			snap.add_enemy(index + 1, enemies[index], enemy_facings[index], enemy_items[index])
 		for mine_cell: Vector2i in mines:
@@ -147,6 +150,13 @@ class Sim:
 				_finish_action()
 		elif intent.use_item:
 			_use_item(intent.face)
+		elif slide != Vector2i.ZERO:
+			var distance := Ice.SPEED_PIXELS * delta
+			var before := position
+			position = Movement.move(position, slide, distance, Movement.solid_check(grid, bombs), ignored)
+			if Ice.slide_ended(grid, before, position, distance):
+				slide = Vector2i.ZERO
+			ignored = Movement.still_overlapping(position, ignored)
 		elif intent.direction != Vector2i.ZERO:
 			var distance := minf(snap.speed * ArenaGrid.CELL_SIZE * delta, intent.max_distance)
 			var before := position
@@ -154,6 +164,9 @@ class Sim:
 					Movement.solid_check(grid, bombs), ignored)
 			if position != before:
 				walk = intent.direction
+				if Ice.is_on_ice(grid, position):
+					slide = intent.direction
+					slid = true
 			ignored = Movement.still_overlapping(position, ignored)
 		position = Conveyor.drift(grid, position, delta, Movement.solid_check(grid, bombs), ignored,
 				walk, snap.speed)
@@ -762,7 +775,7 @@ func test_mine_holder_keeps_fighting() -> void:
 		check(sim.drops >= 2, "seed %d still bombs (%d bombs)" % [seed_value, sim.drops])
 
 
-func test_walks_around_ice() -> void:
+func _pond_arena() -> ArenaGrid:
 	var grid := _closed_arena([])
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
 		for x: int in range(1, ArenaGrid.WIDTH - 1):
@@ -770,15 +783,25 @@ func test_walks_around_ice() -> void:
 	for y: int in range(4, 7):
 		for x: int in range(5, 8):
 			grid.set_ice(Vector2i(x, y), true)
-	# Straight across the pond is 4 cells; around it, 8 (a Normal bot's power-up reach).
-	var sim := _sim(grid, Vector2i(4, 5))
+	return grid
+
+
+func test_slides_across_ice() -> void:
+	var sim := _sim(_pond_arena(), Vector2i(4, 5))
 	sim.power_ups[Vector2i(8, 5)] = PowerUp.Kind.FLAME
-	var on_ice := false
-	for frame: int in roundi(6.0 / DT):
-		sim.step(DT)
-		on_ice = on_ice or grid.is_ice(ArenaGrid.world_to_cell(sim.position))
+	sim.run(2.5)
+	check(sim.slid, "took the slide")
 	check_eq(sim.picked, 1, "got the power-up past the pond")
-	check(not on_ice, "never stepped on the ice")
+
+
+func test_stops_on_ice_against_a_rock() -> void:
+	var grid := _pond_arena()
+	grid.set_cell(Vector2i(8, 5), ArenaGrid.Cell.ROCK)
+	var sim := _sim(grid, Vector2i(4, 5))
+	sim.power_ups[Vector2i(7, 5)] = PowerUp.Kind.FLAME
+	sim.power_ups[Vector2i(7, 3)] = PowerUp.Kind.FLAME
+	sim.run(4.0)
+	check_eq(sim.picked, 2, "slid to the rock, then walked on from the ice")
 
 
 func test_every_level_constructs() -> void:

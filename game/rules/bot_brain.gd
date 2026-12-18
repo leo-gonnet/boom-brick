@@ -84,6 +84,7 @@ class Snapshot:
 	var keeper_time_left := 0.0
 	var confused := false
 	var frozen_left := 0.0
+	var sliding := false
 	var closing: Dictionary[Vector2i, float] = {}
 	var hurry := false
 
@@ -201,6 +202,7 @@ var _kept_closing: Dictionary[Vector2i, float] = {}
 var _kept_mines: Dictionary[Vector2i, int] = {}
 var _kept_darts: Dictionary[Vector2i, float] = {}
 var _cell := Vector2i.ZERO
+var _has_ice := false
 var _speed_px := 1.0
 var _margin := BotProfile.SAFETY_MARGIN
 var _mine_cells: Dictionary[Vector2i, bool] = {}
@@ -245,6 +247,7 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_drop_cell = NO_CELL
 	_margin = _profile.safety_margin
 	_cell = ArenaGrid.world_to_cell(snapshot.position)
+	_has_ice = snapshot.grid.has_ice()
 	_speed_px = maxf(snapshot.speed, 0.1) * ArenaGrid.CELL_SIZE
 	_goal_age += delta
 	_age += delta
@@ -264,6 +267,11 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	if snapshot.frozen_left > 0.0:
 		_stuck_time = 0.0
 		return intent
+	if snapshot.sliding:
+		# Steering is ignored on a slide: only drop the path cells it carries the bot past.
+		_stuck_time = 0.0
+		_follow_path(intent)
+		return Intent.new()
 	_track_progress(delta)
 	if _stuck_time > STUCK_TIME or (_still_time > STILL_TIME and not _path.is_empty()):
 		if _heading != _cell and _solid_bombs.has(_heading) and not _bombs.has(_heading):
@@ -575,6 +583,8 @@ func _cross_time(cell: Vector2i, direction: Vector2i) -> float:
 	var speed := maxf(_snap.speed, 0.1)
 	var flow := _snap.grid.flow(cell)
 	var upstream := maxf(speed - Conveyor.SPEED, MIN_UPSTREAM_SPEED)
+	if _has_ice and _snap.grid.is_ice(cell):
+		return 1.0 / Ice.SPEED
 	if flow == Vector2i.ZERO:
 		return 1.0 / speed
 	if flow == direction:
@@ -607,8 +617,14 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 	var arrive := 0.0
 	for index: int in cells.size():
 		var cell := cells[index]
-		if index > 0 and _walk_blocked(cell):
-			return false
+		var sliding := false
+		if index > 0:
+			var came := cell - cells[index - 1]
+			if _is_blocked(cell):
+				return false
+			sliding = not _stops_on(cell, came)
+			if sliding and (index == cells.size() - 1 or cells[index + 1] - cell != came):
+				return false
 		if index == cells.size() - 1:
 			return _can_stay(cell, enter)
 		var direction := cells[index + 1] - cell
@@ -618,7 +634,7 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 		var next_arrive := _start_time(cells[1]) if index == 0 else arrive + step
 		var leave := maxf(next_arrive - 0.5 * step, 0.0)
 		var wait := _entry_wait(cells[index + 1], leave, _cross_time(cells[index + 1], direction))
-		if wait == INF or (wait > 0.0 and not _can_hold(cell)):
+		if wait == INF or (wait > 0.0 and (sliding or not _can_hold(cell))):
 			return false
 		leave += wait
 		next_arrive += wait
@@ -671,10 +687,9 @@ func _is_blocked(cell: Vector2i) -> bool:
 			or _blocked_cells.has(cell)
 
 
-## Christmas: bots walk around the ice, as a slide would carry them off their plan. A bot
-## already on the ice may walk on it, or it could be stuck there.
-func _walk_blocked(cell: Vector2i) -> bool:
-	return _is_blocked(cell) or (_snap.grid.is_ice(cell) and not _snap.grid.is_ice(_cell))
+## Christmas: a step onto or off the ice slides on until a block or the ice's end.
+func _stops_on(cell: Vector2i, direction: Vector2i) -> bool:
+	return not _has_ice or not _snap.grid.is_ice(cell) or _is_blocked(cell + direction)
 
 
 func _search(escaping: bool) -> Reach:
@@ -696,25 +711,40 @@ func _search(escaping: bool) -> Reach:
 			continue
 		done[current] = true
 		for direction: Vector2i in DIRECTIONS:
+			# A step, or a whole slide: the bot cannot stop or wait mid-slide.
+			var from := current
 			var next := current + direction
-			if done.has(next) or _walk_blocked(next):
+			if done.has(next) and _stops_on(next, direction):
 				continue
-			var step := _step_time(current, direction)
-			var time := _start_time(next) if current == _cell else arrive[current] + step
-			var leave := maxf(time - 0.5 * step, 0.0)
-			var wait := _entry_wait(next, leave, _cross_time(next, direction))
-			if wait == INF or (wait > 0.0 and not _can_hold(current)):
-				continue
-			leave += wait
-			time += wait
-			if arrive.has(next) and arrive[next] <= time:
-				continue
-			if not _cell_ok(current, reach.enters[current], leave, escaping):
+			var enter := reach.enters[current]
+			var time := arrive[current]
+			var cells := 0
+			var ok := true
+			while true:
+				if _is_blocked(next):
+					ok = false
+					break
+				var step := _step_time(from, direction)
+				time = _start_time(next) if cells == 0 and current == _cell else time + step
+				var leave := maxf(time - 0.5 * step, 0.0)
+				var wait := _entry_wait(next, leave, _cross_time(next, direction))
+				if wait == INF or (wait > 0.0 and (from != current or not _can_hold(from))) \
+						or not _cell_ok(from, enter, leave + wait, escaping):
+					ok = false
+					break
+				time += wait
+				enter = leave + wait
+				cells += 1
+				if _stops_on(next, direction):
+					break
+				from = next
+				next += direction
+			if not ok or done.has(next) or (arrive.has(next) and arrive[next] <= time):
 				continue
 			arrive[next] = time
 			reach.parents[next] = current
-			reach.depths[next] = reach.depths[current] + 1
-			reach.enters[next] = leave
+			reach.depths[next] = reach.depths[current] + cells
+			reach.enters[next] = enter
 			open.append(next)
 	return reach
 
@@ -722,7 +752,11 @@ func _search(escaping: bool) -> Reach:
 static func _path_to(parents: Dictionary[Vector2i, Vector2i], target: Vector2i) -> Array[Vector2i]:
 	var path: Array[Vector2i] = [target]
 	while parents[path[0]] != path[0]:
-		path.push_front(parents[path[0]])
+		var parent := parents[path[0]]
+		var step := (path[0] - parent).sign()
+		while path[0] - step != parent:
+			path.push_front(path[0] - step)
+		path.push_front(parent)
 	return path
 
 
@@ -803,10 +837,13 @@ func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:
 		head += 1
 		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
-			if not parents.has(next) and not _walk_blocked(next) \
-					and not (avoid_flames and _burning_now(next)):
-				parents[next] = current
-				queue.append(next)
+			while not _is_blocked(next) and not (avoid_flames and _burning_now(next)):
+				if _stops_on(next, direction):
+					if not parents.has(next):
+						parents[next] = current
+						queue.append(next)
+					break
+				next += direction
 	return parents
 
 
@@ -1059,7 +1096,7 @@ func _has_escape_from(start: Vector2i) -> bool:
 			return true
 		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
-			if arrive.has(next) or _walk_blocked(next):
+			if arrive.has(next) or _is_blocked(next):
 				continue
 			var step := _step_time(current, direction)
 			var leave := arrive[current] + 0.5 * step

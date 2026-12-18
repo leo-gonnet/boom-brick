@@ -85,6 +85,7 @@ func _snapshot(peer_id: int) -> BotBrain.Snapshot:
 	snap.item_uses = stats.item_uses
 	snap.confused = stats.is_confused()
 	snap.frozen_left = _state.pilots[peer_id].busy if _state.pilots.has(peer_id) else 0.0
+	snap.sliding = _state.pilots.has(peer_id) and _state.pilots[peer_id].slide != Vector2i.ZERO
 	for other_id: int in _state.players:
 		var other := _state.players[other_id]
 		if other_id != peer_id and other.alive:
