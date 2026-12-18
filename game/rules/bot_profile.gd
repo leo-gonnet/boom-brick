@@ -74,10 +74,13 @@ var pineapple_windup := 0.3
 var fuse_error_min := -0.1
 var fuse_error_max := 0.3
 var own_fuse_error_max := 0.0
-## Chance to think an enemy bomb reaches 1 cell less than it does: per cell of range past
-## the first (a 1-cell blast is always read right), up to the max.
-var short_range_per_cell := 0.04
-var short_range_max := 0.15
+## An enemy blast past 1 cell is never read exactly: the bot is sure of it only up to
+## `doubt_below` cells short of its tip (never under 1 cell) and fears it up to `doubt_above`
+## cells past it. The cells between all look alike: avoided while a sure-safe cell is in reach,
+## else a place to stand there costs 0 to 2 times `doubt_cost` seconds more, rolled per cell.
+var doubt_below := 1
+var doubt_above := 1
+var doubt_cost := 2.0
 var chain_blind_chance := 0.5
 var bad_escape_chance := 0.0
 
@@ -121,8 +124,8 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.fuse_error_min = -0.2
 			profile.fuse_error_max = 0.8
 			profile.own_fuse_error_max = 0.3
-			profile.short_range_per_cell = 0.1
-			profile.short_range_max = 0.4
+			profile.doubt_below = 2
+			profile.doubt_cost = 1.0
 			profile.chain_blind_chance = 1.0
 			profile.bad_escape_chance = 0.25
 		BotBrain.Level.HARD:
@@ -161,8 +164,8 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.mine_memory_max = 120.0
 			profile.fuse_error_min = 0.0
 			profile.fuse_error_max = 0.0
-			profile.short_range_per_cell = 0.0
-			profile.short_range_max = 0.0
+			profile.doubt_below = 0
+			profile.doubt_above = 0
 			profile.chain_blind_chance = 0.0
 			profile.pineapple_reaction = 0.0
 			profile.pineapple_windup = 0.0

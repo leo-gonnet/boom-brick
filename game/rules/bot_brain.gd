@@ -43,7 +43,8 @@ class BombInfo:
 class Misread:
 	extends RefCounted
 	var fuse_error := 0.0
-	var short_range := false
+	var range_up := 0
+	var range_down := 0
 	var seen := BombInfo.new()
 
 
@@ -210,6 +211,13 @@ var _kept_flames: Dictionary[Vector2i, float] = {}
 var _kept_closing: Dictionary[Vector2i, float] = {}
 var _kept_mines: Dictionary[Vector2i, int] = {}
 var _kept_darts: Dictionary[Vector2i, float] = {}
+# The danger map with each enemy blast cut to its sure part, built at `_sure_age`, and the
+# cells only the full map burns, with the extra cost of standing there (rolled once per map).
+var _sure_danger: Dictionary[Vector2i, PackedVector2Array] = {}
+var _sure_age := -INF
+var _doubt: Dictionary[Vector2i, float] = {}
+var _doubt_plan := false
+var _sure_in_use := false
 var _cell := Vector2i.ZERO
 var _has_ice := false
 var _speed_px := 1.0
@@ -296,7 +304,7 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_windup_face = Vector2i.ZERO
 		if _snap.can_push and _try_push(intent):
 			return intent
-		if _goal != Goal.ESCAPE or not _path_is_safe(_path, true):
+		if _goal != Goal.ESCAPE or not _escape_still_safe():
 			_plan_escape()
 	elif _windup_face != Vector2i.ZERO:
 		_items.continue_windup(intent)
@@ -465,10 +473,11 @@ func _roll_misread(bomb: BombInfo) -> void:
 		misread.fuse_error = _rng.randf_range(0.0, _profile.own_fuse_error_max)
 	else:
 		misread.fuse_error = _rng.randf_range(_profile.fuse_error_min, _profile.fuse_error_max)
-		var short_chance := minf(_profile.short_range_per_cell * (bomb.flame_range - 1), _profile.short_range_max)
-		misread.short_range = _rng.randf() < short_chance
+		if bomb.flame_range > 1:
+			misread.range_up = _profile.doubt_above
+			misread.range_down = mini(_profile.doubt_below, bomb.flame_range - 1)
 	misread.seen.chains = _rng.randf() >= _profile.chain_blind_chance
-	if misread.fuse_error != 0.0 or misread.short_range or not misread.seen.chains:
+	if misread.fuse_error != 0.0 or misread.range_up + misread.range_down > 0 or not misread.seen.chains:
 		_misread[bomb.id] = misread
 
 
@@ -479,11 +488,60 @@ func _as_seen(bomb: BombInfo) -> BombInfo:
 	var seen := misread.seen
 	seen.id = bomb.id
 	seen.cell = bomb.cell
-	seen.flame_range = bomb.flame_range - (1 if misread.short_range else 0)
+	seen.flame_range = bomb.flame_range + misread.range_up
 	seen.time_left = maxf(bomb.time_left + misread.fuse_error, 0.0)
 	seen.owner_id = bomb.owner_id
 	seen.drift_left = bomb.drift_left
 	return seen
+
+
+## `_bombs` with each enemy blast cut to the part the bot is sure of.
+func _sure_bombs() -> Dictionary[Vector2i, BombInfo]:
+	var sure := _bombs
+	for cell: Vector2i in _bombs:
+		var bomb := _bombs[cell]
+		var misread: Misread = _misread.get(bomb.id)
+		if misread == null or misread.range_up + misread.range_down == 0:
+			continue
+		if sure == _bombs:
+			sure = _bombs.duplicate()
+		var narrow := BombInfo.new()
+		narrow.id = bomb.id
+		narrow.cell = bomb.cell
+		narrow.flame_range = bomb.flame_range - misread.range_up - misread.range_down
+		narrow.time_left = bomb.time_left
+		narrow.owner_id = bomb.owner_id
+		narrow.drift_left = bomb.drift_left
+		narrow.chains = bomb.chains
+		sure[cell] = narrow
+	return sure
+
+
+## Swaps in the sure danger map; false (and no swap) when no blast is in doubt.
+func _use_sure_danger() -> bool:
+	if _sure_age < _built_age:
+		var sure := _sure_bombs()
+		if sure == _bombs:
+			return false
+		_sure_age = _age
+		_sure_danger = danger_map(_snap.grid, _with_pineapples(sure), _snap.flames, _mine_ranges,
+				_snap.closing, _keeper_darts)
+		_doubt.clear()
+		for cell: Vector2i in _kept_danger:
+			if not _sure_danger.has(cell):
+				_doubt[cell] = _profile.doubt_cost * _rng.randf_range(0.0, 2.0)
+	if _doubt.is_empty():
+		return false
+	_danger = _sure_danger
+	_shift = _age - _sure_age
+	_sure_in_use = true
+	return true
+
+
+func _use_full_danger() -> void:
+	_danger = _kept_danger
+	_shift = _age - _built_age
+	_sure_in_use = false
 
 
 func _with_pineapples(bombs: Dictionary[Vector2i, BombInfo],
@@ -524,6 +582,7 @@ func _refresh_danger() -> void:
 		return
 	_shift = 0.0
 	_built_age = _age
+	_sure_age = -INF
 	_kept_danger = danger_map(_snap.grid, bombs, _snap.flames, _mine_ranges, _snap.closing, _keeper_darts)
 	_danger = _kept_danger
 	_keep_inputs(bombs)
@@ -816,6 +875,7 @@ static func _path_to(parents: Dictionary[Vector2i, Vector2i], target: Vector2i) 
 
 
 func _drop_goal() -> void:
+	_doubt_plan = false
 	_goal = Goal.NONE
 	_goal_cell = NO_CELL
 	_goal_follows_enemy = false
@@ -827,6 +887,7 @@ func _drop_goal() -> void:
 
 
 func _set_goal(kind: Goal, path: Array[Vector2i]) -> void:
+	_doubt_plan = false
 	_goal = kind
 	_goal_cell = path.back()
 	_goal_age = 0.0
@@ -843,6 +904,13 @@ func _plan_escape() -> void:
 		reach = _search(true)
 		best = _best_stay(reach)
 		_margin = _profile.safety_margin
+	var doubting := false
+	if best == NO_CELL and _use_sure_danger():
+		reach = _search(true)
+		best = _best_stay(reach)
+		doubting = best != NO_CELL
+		if not doubting:
+			_use_full_danger()
 	if best != NO_CELL and mistakes and _rng.randf() < _profile.bad_escape_chance:
 		best = _near_stay(reach, best)
 	var parents := reach.parents
@@ -854,6 +922,20 @@ func _plan_escape() -> void:
 			if best == NO_CELL or start > best_start:
 				best = cell
 	_set_goal(Goal.ESCAPE, _path_to(parents, best))
+	if doubting:
+		_use_full_danger()
+		_doubt_plan = true
+
+
+## A plan that had to stand in doubtful flames is judged by the sure map.
+func _escape_still_safe() -> bool:
+	if _path_is_safe(_path, true):
+		return true
+	if not _doubt_plan or not _use_sure_danger():
+		return false
+	var safe := _path_is_safe(_path, true)
+	_use_full_danger()
+	return safe
 
 
 func _best_stay(reach: Reach) -> Vector2i:
@@ -868,6 +950,8 @@ func _best_stay(reach: Reach) -> Vector2i:
 		if _mine_zone.has(cell):
 			cost += MINE_ZONE_PENALTY
 		cost += maxf(CLOSING_SOON - _closing_time(cell), 0.0)
+		if _sure_in_use:
+			cost += _doubt.get(cell, 0.0)
 		if cost < best_cost:
 			best = cell
 			best_cost = cost

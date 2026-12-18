@@ -510,17 +510,15 @@ func test_bots_misread_enemy_bombs_by_level() -> void:
 	var limits := {BotBrain.Level.EASY: [-0.2, 0.8], BotBrain.Level.NORMAL: [-0.1, 0.3]}
 	for level: BotBrain.Level in limits:
 		var late := 0
-		var short := 0
 		var blind := 0
 		for bomb: BotBrain.BombInfo in _seen_bombs(level, 99):
 			var error := bomb.time_left - 3.0
 			check(error >= limits[level][0] - 0.001 and error <= limits[level][1] + 0.001,
 					"level %d: fuse error %.2f in range" % [level, error])
 			late += 1 if error > 0.05 else 0
-			short += 1 if bomb.flame_range == 2 else 0
+			check_eq(bomb.flame_range, 4, "level %d: fears the blast 1 cell past its tip" % level)
 			blind += 0 if bomb.chains else 1
 		check(late >= 10, "level %d: often thinks it has more time (%d of 40)" % [level, late])
-		check(short >= 1, "level %d: sometimes reads a shorter range (%d of 40)" % [level, short])
 		check(blind >= 10, "level %d: misses chain reactions (%d of 40)" % [level, blind])
 	for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.HARD, 99):
 		check_near(bomb.time_left, 3.0, "Hard: exact fuse")
@@ -528,14 +526,81 @@ func test_bots_misread_enemy_bombs_by_level() -> void:
 		check(bomb.chains, "Hard: sees chains")
 
 
-func test_range_misread_grows_with_range() -> void:
+func test_one_cell_blast_read_right() -> void:
 	for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.EASY, 99, 1):
-		check_eq(bomb.flame_range, 1, "a 1-cell blast is always read right")
-	var short := [0, 0]
-	for index: int in 2:
-		for bomb: BotBrain.BombInfo in _seen_bombs(BotBrain.Level.EASY, 99, [2, 5][index]):
-			short[index] += 1 if bomb.flame_range < [2, 5][index] else 0
-	check(short[1] > short[0], "range 5 misread more often than range 2 (%d vs %d of 40)" % [short[1], short[0]])
+		check_eq(bomb.flame_range, 1, "a 1-cell blast is read right")
+
+
+func _doubt_sim(grid: ArenaGrid, cell: Vector2i, level: BotBrain.Level, seed_value: int) -> Sim:
+	var sim := _sim(grid, cell)
+	sim.brain = BotBrain.new(level)
+	sim.brain.set_seed(seed_value)
+	sim.brain.reaction_min = 0.0
+	sim.brain.reaction_max = 0.0
+	for profile: BotProfile in [sim.brain._profile]:
+		profile.late_chance = 0.0
+		profile.late_max_chance = 0.0
+		profile.fuse_error_min = 0.0
+		profile.fuse_error_max = 0.0
+		profile.chain_blind_chance = 0.0
+		profile.bad_escape_chance = 0.0
+	sim.capacity = 0
+	return sim
+
+
+func test_open_space_keeps_clear_of_doubtful_cells() -> void:
+	for seed_value: int in 4:
+		var sim := _doubt_sim(_open_arena(), Vector2i(5, 5), BotBrain.Level.NORMAL, seed_value)
+		sim.add_bomb(Vector2i(5, 5), 2.0, 99)
+		sim.step(DT)
+		var goal := sim.brain._goal_cell
+		var in_line := goal.x == 5 or goal.y == 5
+		check(not in_line or (goal - Vector2i(5, 5)).length() > 3.0,
+				"seed %d: stands past the feared blast (%s)" % [seed_value, goal])
+		sim.run(3.0)
+		check(sim.alive, "seed %d: alive" % seed_value)
+
+
+func _dead_end() -> ArenaGrid:
+	var cells: Array[Vector2i] = []
+	for x: int in range(1, 5):
+		cells.append(Vector2i(x, 1))
+	return _closed_arena(cells)
+
+
+func test_cornered_bot_guesses_inside_the_doubt() -> void:
+	var outcomes := {true: 0, false: 0}
+	for seed_value: int in 16:
+		var sim := _doubt_sim(_dead_end(), Vector2i(2, 1), BotBrain.Level.NORMAL, seed_value)
+		sim.add_bomb(Vector2i(1, 1), 1.5, 99)
+		sim.step(DT)
+		check(sim.brain._doubt_plan, "seed %d: has to stand in doubt" % seed_value)
+		sim.run(2.5)
+		outcomes[sim.alive] += 1
+	check(outcomes[true] > 0 and outcomes[false] > 0,
+			"sometimes the far end, sometimes the real tip (%d alive, %d dead)" % [outcomes[true], outcomes[false]])
+
+
+func test_hard_bot_reads_the_dead_end_right() -> void:
+	for seed_value: int in 4:
+		var sim := _doubt_sim(_dead_end(), Vector2i(2, 1), BotBrain.Level.HARD, seed_value)
+		sim.add_bomb(Vector2i(1, 1), 1.5, 99)
+		sim.run(2.5)
+		check(sim.alive, "seed %d: Hard goes to the far end" % seed_value)
+
+
+func test_two_bombs_make_the_bot_take_a_risk() -> void:
+	var cells: Array[Vector2i] = []
+	for x: int in range(1, 9):
+		cells.append(Vector2i(x, 1))
+	var deaths := 0
+	for seed_value: int in 16:
+		var sim := _doubt_sim(_closed_arena(cells), Vector2i(4, 1), BotBrain.Level.NORMAL, seed_value)
+		sim.add_bomb(Vector2i(1, 1), 1.5, 99)
+		sim.add_bomb(Vector2i(8, 1), 1.5, 98)
+		sim.run(2.5)
+		deaths += 0 if sim.alive else 1
+	check(deaths > 0 and deaths < 16, "between two feared blasts it sometimes guesses wrong (%d of 16 dead)" % deaths)
 
 
 func test_own_bombs_read_right_except_easy_fuse() -> void:
