@@ -14,6 +14,7 @@ const DEFAULT_SFX_VOLUME := 85
 const DEFAULT_VIBRATION := true
 const VIBRATION_BOMB_MS := 30
 const VIBRATION_DEATH_MS := 250
+const VIBRATION_KILL_MS := 60
 const VIBRATION_WIN_MS := 120
 
 var player_name: String = DEFAULT_NAME

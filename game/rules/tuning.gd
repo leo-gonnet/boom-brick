@@ -10,6 +10,7 @@ const BASE_BOMB_CAPACITY := 1
 const BASE_FLAME_RANGE := 1
 const BOMB_FUSE := 4.0
 const FLAME_LIFETIME := 0.5
+const TRAP_CREDIT_TIME := BOMB_FUSE + FLAME_LIFETIME  # how long a seal-in keeps the sealer's kill credit
 const BOMB_SLIDE_SPEED := 7.0
 
 const CONVEYOR_SPEED := 1.0

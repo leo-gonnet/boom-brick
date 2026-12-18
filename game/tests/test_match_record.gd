@@ -16,6 +16,17 @@ func test_chain_story_merges_repeats() -> void:
 	check_eq(MatchRecord.chain_story([] as Array[int]), [] as Array[int], "empty")
 
 
+func test_trap_kill_is_a_kill_not_an_own_goal() -> void:
+	var record := MatchRecord.new()
+	record.start_round(IDS)
+	record.add_death(2, 1, Cause.TRAP, 10.0, 90.0)
+	_round(record, [1] as Array[int], {1: 1} as Dictionary[int, int])
+	check_eq(record.line(1).kills, 1, "the sealer's kill")
+	check_eq(record.line(1).trap_kills, 1, "a trap kill")
+	check_eq(record.line(2).own_goals, 0, "no own goal")
+	check_eq(record.value_of("trapper", 1, 1, IDS), 1, "counts for Trapper")
+
+
 func test_kills_own_goals_and_revenge() -> void:
 	var record := MatchRecord.new()
 	record.start_round(IDS)

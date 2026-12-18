@@ -43,10 +43,12 @@ func host_try_use(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 		print("[Match] mine buried owner=%d" % peer_id)
 	else:
 		if kind == PowerUp.Kind.PINEAPPLE:
+			var before := _match.trap_system.host_threats()
 			_match._rpc_pineapple_thrown.rpc(_state.next_pineapple_id, peer_id, cell,
 					Items.pineapple_landing(_state.arena.grid, cell, direction), stats.flame_range,
 					_state.round_time)
 			_state.next_pineapple_id += 1
+			_match.trap_system.host_check(peer_id, before)
 		elif kind == PowerUp.Kind.BLOWGUN:
 			var shooter := player.latest_position if known == cell else ArenaGrid.cell_to_world(cell)
 			_match._rpc_dart_shot.rpc(_state.next_dart_id, peer_id, Items.dart_start(shooter, direction),

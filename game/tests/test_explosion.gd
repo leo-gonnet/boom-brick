@@ -240,7 +240,7 @@ func test_sprite_of_every_mask() -> void:
 		check_eq(Explosion.sprite_of(links), expected[links], "mask %d" % links)
 
 
-func test_each_cell_belongs_to_the_closest_bomb() -> void:
+func test_each_cell_belongs_to_the_first_flame_to_reach_it() -> void:
 	# A (5,5) range 3 sets off B (7,5) range 1: B's flame is B's, even though A set it off.
 	var bombs: Dictionary[Vector2i, int] = {Vector2i(5, 5): 3, Vector2i(7, 5): 1}
 	var grid := _border_only()
@@ -248,12 +248,29 @@ func test_each_cell_belongs_to_the_closest_bomb() -> void:
 	grid.set_cell(Vector2i(5, 2), ArenaGrid.Cell.BRICK)
 	var result := Explosion.compute(grid, bombs, _cells([Vector2i(5, 5)]))
 	check_eq(result.sources.get(Vector2i(6, 5)), Vector2i(5, 5), "between them, A is as close and went off first")
-	check_eq(result.sources.get(Vector2i(7, 5)), Vector2i(7, 5), "B's own cell is B's")
-	check_eq(result.sources.get(Vector2i(8, 5)), Vector2i(7, 5), "past B: A reaches it too, B is closer")
+	check_eq(result.sources.get(Vector2i(7, 5)), Vector2i(5, 5), "B's own cell: A's flame got there first")
+	check_eq(result.sources.get(Vector2i(8, 5)), Vector2i(7, 5), "past B: only B's flame")
 	check_eq(result.sources.get(Vector2i(7, 4)), Vector2i(7, 4) + Vector2i.DOWN, "B's own arm")
 	check_eq(result.sources.get(Vector2i(4, 5)), Vector2i(5, 5), "A's own arm")
 	check_eq(result.sources.get(Vector2i(5, 2)), Vector2i(5, 5), "A's brick")
 	check(not result.sources.has(Vector2i(7, 3)), "a brick out of reach is no one's")
+
+
+func test_bomb_under_a_player_loses_to_the_flame_that_set_it_off() -> void:
+	# A (3,5) range 2 sets off B (5,5): someone standing on B burns in A's flame.
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(3, 5): 2, Vector2i(5, 5): 2}
+	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(3, 5)]))
+	check_eq(result.sources.get(Vector2i(5, 5)), Vector2i(3, 5), "B's cell is A's")
+	check_eq(result.sources.get(Vector2i(5, 6)), Vector2i(5, 5), "B's arm is B's")
+
+
+func test_same_wave_closest_bomb_wins() -> void:
+	# A (3,5) range 3 and B (7,5) range 3 go off together: (6,5) is closer to B.
+	var bombs: Dictionary[Vector2i, int] = {Vector2i(3, 5): 3, Vector2i(7, 5): 3}
+	var result := Explosion.compute(_border_only(), bombs, _cells([Vector2i(3, 5), Vector2i(7, 5)]))
+	check_eq(result.sources.get(Vector2i(6, 5)), Vector2i(7, 5), "B is closer")
+	check_eq(result.sources.get(Vector2i(4, 5)), Vector2i(3, 5), "A is closer")
+	check_eq(result.sources.get(Vector2i(5, 5)), Vector2i(3, 5), "a tie goes to the bomb that went off first")
 
 
 func test_bots_skip_sources() -> void:

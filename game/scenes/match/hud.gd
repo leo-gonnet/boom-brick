@@ -32,6 +32,7 @@ const FEED_FADE := 0.4
 const FEED_FONT_SIZE := 18
 const FEED_ICON_SIZE := 24.0
 const FEED_BACK := Color(0.05, 0.12, 0.07, 0.75)
+const FEED_MINE_BORDER := 2
 const DEATH_FONT_SIZE := 20
 const CHAIN_MAX_OWNERS := 4
 const CAUSE_NAMES: Dictionary[MatchRecord.Cause, String] = {
@@ -41,6 +42,7 @@ const CAUSE_NAMES: Dictionary[MatchRecord.Cause, String] = {
 	MatchRecord.Cause.HAMMER: "hammer",
 	MatchRecord.Cause.CANNON: "cannon",
 	MatchRecord.Cause.WALL: "walls",
+	MatchRecord.Cause.TRAP: "trap",
 }
 const CAUSE_ICONS: Dictionary[MatchRecord.Cause, Texture2D] = {
 	MatchRecord.Cause.BOMB: preload("res://assets/sprites/bomb.png"),
@@ -336,6 +338,9 @@ func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = FEED_BACK
 	style.set_corner_radius_all(8)
+	if killer_id == Net.my_id() and victim_id != killer_id:
+		style.border_color = Net.get_color(killer_id)
+		style.set_border_width_all(FEED_MINE_BORDER)
 	style.content_margin_left = 6.0
 	style.content_margin_right = 6.0
 	line.add_theme_stylebox_override("panel", style)
@@ -403,6 +408,8 @@ func show_death_cause(killer_id: int, victim_id: int, cause: MatchRecord.Cause, 
 		text = "Your own %s got you" % thing
 	elif killer_id != 0 and Net.players.has(killer_id):
 		text = "%s's %s got you" % [_death_name(killer_id, victim_id), thing]
+		if cause == MatchRecord.Cause.TRAP:
+			text = "%s trapped you: no way out" % _death_name(killer_id, victim_id)
 	if chain.size() >= 2 and chain[chain.size() - 1] == killer_id:
 		text = _chain_story(chain, victim_id, thing)
 	_death_text.text = "[center]%s[/center]" % text

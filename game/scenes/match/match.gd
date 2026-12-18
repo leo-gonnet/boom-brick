@@ -22,6 +22,7 @@ var keeper_system: KeeperSystem
 var hazard_system: HazardSystem
 var presence_system: PresenceSystem
 var power_up_system: PowerUpSystem
+var trap_system: TrapSystem
 var map_maker: MapMaker
 
 var _state := MatchState.new()
@@ -65,6 +66,7 @@ func _init() -> void:
 	hazard_system = HazardSystem.new(self, _state)
 	presence_system = PresenceSystem.new(self, _state, _clock)
 	power_up_system = PowerUpSystem.new(self, _state)
+	trap_system = TrapSystem.new(self, _state)
 	map_maker = MapMaker.new(_state)
 	_freeze = EndFreeze.new(_state)
 
@@ -422,6 +424,9 @@ func _rpc_player_died(peer_id: int, killer_id: int, cause: int, chain: PackedInt
 		Audio.play("player_death", 0.05, _state.pan_at(_state.players[peer_id].position))
 		if peer_id == Net.my_id():
 			Settings.vibrate(Settings.VIBRATION_DEATH_MS)
+		elif killer_id == Net.my_id():
+			Settings.vibrate(Settings.VIBRATION_KILL_MS)
+			Audio.play("kill_confirm", 0.0)
 		var known_cause := clampi(cause, 0, MatchRecord.Cause.size() - 1) as MatchRecord.Cause
 		_hud.add_kill(killer_id, peer_id, known_cause)
 		if peer_id == Net.my_id():
@@ -634,7 +639,9 @@ func _host_tick(delta: float) -> void:
 		if _state.flames.has(cell):
 			var credit: MatchState.FlameCredit = _state.flame_credits.get(cell)
 			if credit != null:
-				_rpc_player_died.rpc(peer_id, credit.owner_id, credit.cause, credit.chain)
+				var killer := trap_system.host_killer(peer_id, credit.owner_id)
+				var cause := MatchRecord.Cause.TRAP if killer != credit.owner_id else credit.cause
+				_rpc_player_died.rpc(peer_id, killer, cause, credit.chain)
 			else:
 				_rpc_player_died.rpc(peer_id, 0, MatchRecord.Cause.BOMB, PackedInt32Array())
 			continue

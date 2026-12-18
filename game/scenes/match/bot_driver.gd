@@ -109,6 +109,12 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 	if _shared != null and _shared_frame == frame:
 		return _shared
 	_shared_frame = frame
+	_shared = build_shared_snapshot()
+	return _shared
+
+
+## Uncached: what everyone sees right now.
+func build_shared_snapshot() -> BotBrain.Snapshot:
 	var snap := BotBrain.Snapshot.new()
 	snap.grid = _state.arena.grid
 	snap.flames = _state.flames  # read-only for the brains, and not touched while they run
@@ -139,7 +145,6 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 		snap.hurry = _state.round_time >= _state.sudden_death_at
 		for index: int in range(_state.closed, _state.closing_order.size()):
 			snap.closing[_state.closing_order[index]] = SuddenDeath.land_time(index, _state.sudden_death_at) - _state.round_time
-	_shared = snap
 	return snap
 
 

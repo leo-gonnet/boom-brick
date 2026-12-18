@@ -16,7 +16,7 @@
 - No corner or colour is better: start corners are drawn each round.
 - Bots see only what a player sees. Levels differ in judgement, never in cheating.
 - Going away never helps: an away seat plays on as an Easy bot and keeps its score.
-- Kill credit goes to the bomb whose flame reached you, not to who set off the chain. The chain only tells the story in your death line.
+- Kill credit attempts to identify the real causes of deaths (like bomb traps)
 
 ## Feel
 - Monkeys stay on lane centres: no sideways nudge in corridors. Corner assist and a turn buffer forgive steering. The hammer hits players in front of the monkey's body, off-grid; blocks break by cell.

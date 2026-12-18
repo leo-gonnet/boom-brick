@@ -56,6 +56,9 @@ var pineapple_origins: Dictionary[int, Vector2i] = {}
 var next_bomb_id := 1
 var record := MatchRecord.new()
 var flame_credits: Dictionary[Vector2i, FlameCredit] = {}
+## victim -> the enemy who last sealed them in, and until when (round time) that counts.
+var sealed_by: Dictionary[int, int] = {}
+var sealed_until: Dictionary[int, float] = {}
 var next_dart_id := 1
 var next_pineapple_id := 1
 
@@ -140,6 +143,8 @@ func clear_round() -> void:
 	power_ups.clear()
 	flames.clear()
 	flame_credits.clear()
+	sealed_by.clear()
+	sealed_until.clear()
 	tree_timers.clear()
 	mines.clear()
 	mine_markers.clear()
@@ -164,6 +169,5 @@ class FlameCredit:
 	extends RefCounted
 	var owner_id := 0
 	var cause := MatchRecord.Cause.BOMB
-	var distance := 0
 	## Owners from the bomb that started the chain to this flame's bomb, repeats merged.
 	var chain := PackedInt32Array()
