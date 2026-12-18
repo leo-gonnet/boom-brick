@@ -44,7 +44,7 @@ tools/build.sh Linux                     # or Windows, or: tools/build.sh Androi
 ```
 Release: push a tag like `v0.3.0`. CI builds and publishes it. Versions come from git only.
 
-Contributors and agents: read [`AGENTS.md`](AGENTS.md) and [`docs/design-v1.md`](docs/design-v1.md).
+Contributors and agents: read [`AGENTS.md`](AGENTS.md) and [`docs/design.md`](docs/design.md).
 
 <details>
 <summary>Android signing key (once)</summary>

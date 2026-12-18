@@ -103,13 +103,13 @@ func allows_bomb(reach: BotBrain.Reach) -> bool:
 	return _waits_for_the_next_pair()
 
 
-## Without foresight, no vent is in time while the next pair is not showing yet: the bot plays on meanwhile, as
-## long as its air would not run low within a bomb's fuse.
+## Bots see a vent only from its warning on, like players. While the next pair is not showing yet, the bot plays on,
+## as long as its air would not run low within a bomb's fuse.
 func _waits_for_the_next_pair() -> bool:
 	if Oxygen.is_low(brain._snap.air - Tuning.BOMB_FUSE):
 		return false
 	for vent: Vent in brain._snap.vents:
-		if not _known(vent):
+		if not _shown(vent):
 			return true
 	return false
 
@@ -143,7 +143,7 @@ func _best_in_time(reach: BotBrain.Reach, margin: float, refill: float) -> Vecto
 	var best := BotBrain.NO_CELL
 	_spare = -INF
 	for vent: Vent in brain._snap.vents:
-		if not _known(vent) or not reach.parents.has(vent.cell) or brain._solid_bombs.has(vent.cell) \
+		if not _shown(vent) or not reach.parents.has(vent.cell) or brain._solid_bombs.has(vent.cell) \
 				or not brain._can_stay(vent.cell, reach.enters[vent.cell]):
 			continue
 		var deadline := minf(air - margin, vent.closes_in - refill)
@@ -163,7 +163,7 @@ func dig_bias(cell: Vector2i) -> float:
 
 
 func _walks_to_a_vent(reach: BotBrain.Reach) -> bool:
-	return brain._snap.vents.any(func(vent: Vent) -> bool: return _known(vent) and reach.parents.has(vent.cell))
+	return brain._snap.vents.any(func(vent: Vent) -> bool: return _shown(vent) and reach.parents.has(vent.cell))
 
 
 ## Steps from each cell to the nearest usable vent; `through_bricks` counts a brick as one more step.
@@ -171,7 +171,7 @@ func _steps_to_air(through_bricks := false) -> Dictionary[Vector2i, int]:
 	var steps: Dictionary[Vector2i, int] = {}
 	var queue: Array[Vector2i] = []
 	for vent: Vent in brain._snap.vents:
-		if _known(vent) and _still_usable(vent.cell, true):
+		if _shown(vent) and _still_usable(vent.cell, true):
 			steps[vent.cell] = 0
 			queue.append(vent.cell)
 	var head := 0
@@ -207,8 +207,8 @@ func _still_usable(cell: Vector2i, blocked_ok := false) -> bool:
 			and vent.opens_in < brain._snap.air + Tuning.GASP_TIME - LAST_GASP
 
 
-func _known(vent: Vent) -> bool:
-	return brain._profile.air_foresight or vent.opens_in <= Tuning.VENT_WARNING
+func _shown(vent: Vent) -> bool:
+	return vent.opens_in <= Tuning.VENT_WARNING
 
 
 func _arrival(reach: BotBrain.Reach, cell: Vector2i) -> float:

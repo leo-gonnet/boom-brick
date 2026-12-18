@@ -86,12 +86,10 @@ var doubt_above := 1
 var doubt_cost := 2.0
 var chain_blind_chance := 0.5
 var bad_escape_chance := 0.0
-## Reef: air_margin is the air left on reaching a vent; without air_foresight a bot only counts on open and
-## starting vents.
+## Reef: air_margin is the air left on reaching a vent.
 var air_margin := AIR_MARGIN
 var air_check := AIR_CHECK
 var air_top_up := AIR_TOP_UP
-var air_foresight := true
 
 
 static func for_level(level: BotBrain.Level) -> BotProfile:
@@ -140,7 +138,6 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.air_margin = 1.5
 			profile.air_check = 0.6
 			profile.air_top_up = 2.5
-			profile.air_foresight = false
 		BotBrain.Level.HARD:
 			profile.safety_margin = 0.25
 			profile.reaction_min = 0.05
