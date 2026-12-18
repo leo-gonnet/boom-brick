@@ -1,25 +1,38 @@
 class_name AirMeters
 extends Node2D
-## Reef: an air ring beside each monkey that is not full. Your own is clear and blinks when low;
-## the others are faint until they run low.
+## Reef: an air ring above each monkey that is not full. Your own is big and blinks when low; the others
+## are smaller and fainter until they run low. Gasping: the whole ring blinks red.
 
-const OWN_OFFSET := Vector2(-27.0, -20.0)
-const OTHER_OFFSET := Vector2(-24.0, -18.0)
-const OWN_RADIUS := 10.0
-const OTHER_RADIUS := 7.0
-const OWN_WIDTH := 4.0
-const OTHER_WIDTH := 3.0
-const AIR_COLOR := Color(0.55, 0.92, 1.0)
-const LOW_COLOR := Color(1.0, 0.4, 0.25)
-const BACK_COLOR := Color(0.03, 0.1, 0.2, 0.7)
-const OTHER_ALPHA := 0.45
+const OWN_OFFSET := Vector2(0.0, -52.0)
+const OTHER_OFFSET := Vector2(0.0, -46.0)
+const OWN_RADIUS := 14.0
+const OTHER_RADIUS := 9.0
+const OWN_WIDTH := 5.0
+const OTHER_WIDTH := 4.0
+const INK_MARGIN := 2.5
+const AIR_COLOR := Color(0.6, 0.95, 1.0)
+const LOW_COLOR := Color(1.0, 0.5, 0.2)
+const GASP_COLOR := Color(1.0, 0.15, 0.15)
+const GASP_FLASH := Color(1.0, 0.92, 0.88)
+const INK := Color(0.03, 0.08, 0.14)
+const TRACK := Color(0.14, 0.24, 0.32)
+const LOW_TRACK := Color(0.5, 0.2, 0.08)
+const CORE := Color(0.03, 0.1, 0.18, 0.55)
+const OTHER_ALPHA := 0.8
 const BLINK_HZ := 4.0
-const GASP_BLINK_HZ := 8.0
-const BLINK_ALPHA := 0.3
-const ARC_POINTS := 24
+const GASP_BLINK_HZ := 6.0
+const BLINK_ALPHA := 0.35
+const ARC_POINTS := 32
+const SORT_LAST_Y := 100000.0
 
 var _state: MatchState
 var _time := 0.0
+
+
+## The world is y-sorted: sitting far below the arena puts the rings in front of every monkey and block,
+## while a z_index would also lift them over the hud.
+func _ready() -> void:
+	position.y = SORT_LAST_Y
 
 
 func setup(state: MatchState) -> void:
@@ -44,19 +57,19 @@ func _draw() -> void:
 
 func _draw_meter(at: Vector2, air: float, own: bool) -> void:
 	var low := Oxygen.is_low(air)
-	var alpha := 1.0 if own or low else OTHER_ALPHA
-	if own and low and fmod(_time * (GASP_BLINK_HZ if Oxygen.is_gasping(air) else BLINK_HZ), 1.0) >= 0.5:
-		alpha *= BLINK_ALPHA
+	var gasping := Oxygen.is_gasping(air)
 	var radius := OWN_RADIUS if own else OTHER_RADIUS
 	var width := OWN_WIDTH if own else OTHER_WIDTH
 	var center := at + (OWN_OFFSET if own else OTHER_OFFSET)
-	var back := BACK_COLOR
-	back.a *= alpha
-	draw_circle(center, radius + width / 2.0 + 1.0, back)
+	var alpha := 1.0 if own or low else OTHER_ALPHA
+	var blink_off := (gasping or own and low) and fmod(_time * (GASP_BLINK_HZ if gasping else BLINK_HZ), 1.0) >= 0.5
+	draw_circle(center, radius - width / 2.0, Color(CORE, CORE.a * alpha))
+	draw_arc(center, radius, 0.0, TAU, ARC_POINTS, Color(INK, alpha), width + INK_MARGIN * 2.0, true)
+	draw_arc(center, radius, 0.0, TAU, ARC_POINTS, Color(LOW_TRACK if low else TRACK, alpha), width, true)
+	if gasping:
+		draw_arc(center, radius, 0.0, TAU, ARC_POINTS, GASP_FLASH if blink_off else GASP_COLOR, width + INK_MARGIN, true)
+		return
 	var color := LOW_COLOR if low else AIR_COLOR
-	color.a = alpha
-	var share := Oxygen.share(air)
-	if share > 0.0:
-		draw_arc(center, radius, -PI / 2.0, -PI / 2.0 + TAU * share, ARC_POINTS, color, width, true)
-	else:
-		draw_circle(center, radius / 2.0, color)
+	color.a = alpha * (BLINK_ALPHA if blink_off else 1.0)
+	var start := -PI / 2.0
+	draw_arc(center, radius, start, start + TAU * Oxygen.share(air), ARC_POINTS, color, width, true)

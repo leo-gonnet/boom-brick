@@ -42,13 +42,14 @@ static func refills(cell: Vector2i, time: float, sudden_death_at: float, bombs: 
 	return vent >= 0 and not bombs.has(cell) and is_open(vent_state(vent, time, sudden_death_at))
 
 
-## Below zero the monkey is gasping; at -GASP_TIME it drowns. From sudden death on, air is always full.
+## `time` is the round time at the end of the step: air only drains from round time 0. Below zero the monkey is
+## gasping; at -GASP_TIME it drowns. From sudden death on, air is always full.
 static func step(air: float, delta: float, refilling: bool, time: float, sudden_death_at: float) -> float:
 	if time >= sudden_death_at:
 		return Tuning.AIR_MAX
 	if refilling:
 		return minf(maxf(air, 0.0) + REFILL_RATE * delta, Tuning.AIR_MAX)
-	return maxf(air - delta, -Tuning.GASP_TIME)
+	return maxf(air - clampf(time, 0.0, delta), -Tuning.GASP_TIME)
 
 
 static func is_gasping(air: float) -> bool:
@@ -70,3 +71,16 @@ static func rearms_warning(air: float) -> bool:
 
 static func share(air: float) -> float:
 	return clampf(air / Tuning.AIR_MAX, 0.0, 1.0)
+
+
+## Seconds from `time` until `vent` next gives air (0 while it does) and until it stops; INF for both when
+## it gives no more air before sudden death.
+static func window(vent: int, time: float, sudden_death_at: float) -> Vector2:
+	if time >= sudden_death_at:
+		return Vector2(INF, INF)
+	var swap := next_swap(time)
+	if pair_of(vent) == active_pair(time):
+		return Vector2(0.0, minf(swap, sudden_death_at) - time)
+	if swap >= sudden_death_at:
+		return Vector2(INF, INF)
+	return Vector2(swap - time, minf(swap + Tuning.VENT_INTERVAL, sudden_death_at) - time)

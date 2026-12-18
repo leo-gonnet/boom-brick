@@ -51,7 +51,9 @@ func test_counts() -> void:
 		var no_bricks := {}
 		for cell: Vector2i in ArenaGrid.spawn_safe_cells():
 			no_bricks[cell] = true
+		var ratio := Tuning.BRICK_RATIO
 		if kind == MapGen.Kind.REEF:
+			ratio = Tuning.REEF_BRICK_RATIO
 			for cell: Vector2i in MapGen.reef_open_cells():
 				no_bricks[cell] = true
 		var rocks := 0
@@ -73,7 +75,7 @@ func test_counts() -> void:
 							and not no_bricks.has(cell):
 						free += 1
 			var bricks := grid.count(ArenaGrid.Cell.BRICK)
-			check_near(float(bricks) / (free + bricks), Tuning.BRICK_RATIO, "%s: brick ratio" % label, 0.04)
+			check_near(float(bricks) / (free + bricks), ratio, "%s: brick ratio" % label, 0.04)
 		check(rocks >= (expected - 2) * SEEDS, "%s: about %d rocks per map (%d)" % [MapGen.NAMES[kind], expected, rocks])
 		check(trees > 0 and trees < Tuning.MAX_BANANA_TREES * SEEDS,
 				"%s: some maps with trees, not all full" % MapGen.NAMES[kind])
@@ -186,24 +188,42 @@ func test_christmas_ponds() -> void:
 		check(not _shared_map(kind, 0).has_ice(), "%s: no ice" % MapGen.NAMES[kind])
 
 
-func test_reef_keeps_vents_and_side_lanes_open() -> void:
+func test_reef_keeps_vents_and_the_ring_open() -> void:
 	for seed_value: int in SEEDS:
 		var grid := _shared_map(MapGen.Kind.REEF, seed_value)
 		var label := "reef seed %d" % seed_value
 		for cell: Vector2i in MapGen.reef_open_cells():
 			check_eq(grid.get_cell(cell), ArenaGrid.Cell.FLOOR, "%s: %s sand" % [label, cell])
-		for vent: Vector2i in Oxygen.CELLS:
-			for direction: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-				check_eq(grid.get_cell(vent + direction), ArenaGrid.Cell.FLOOR, "%s: around vent %s" % [label, vent])
 		for y: int in range(1, ArenaGrid.HEIGHT - 1):
-			for x: int in [1, ArenaGrid.WIDTH - 2]:
-				check_eq(grid.get_cell(Vector2i(x, y)), ArenaGrid.Cell.FLOOR, "%s: side lane %d, %d" % [label, x, y])
+			for x: int in range(1, ArenaGrid.WIDTH - 1):
+				if MapGen.is_reef_ring(Vector2i(x, y)):
+					check_eq(grid.get_cell(Vector2i(x, y)), ArenaGrid.Cell.FLOOR, "%s: ring %d, %d" % [label, x, y])
+		var sand := _sand_reach(grid, ArenaGrid.spawn_cells()[0])
+		for spawn: Vector2i in ArenaGrid.spawn_cells():
+			check(sand.has(spawn), "%s: %s on the open sand" % [label, spawn])
+		for vent: Vector2i in Oxygen.CELLS:
+			check(sand.has(vent), "%s: vent %s a walk from every spawn" % [label, vent])
 		for y: int in ArenaGrid.HEIGHT:
 			for x: int in ArenaGrid.WIDTH:
 				var cell := Vector2i(x, y)
 				check_eq(grid.get_cell(cell), grid.get_cell(MapGen.mirror_cell(cell)), "%s: %s mirrored" % [label, cell])
 				check(not grid.is_water(cell) and not grid.is_ice(cell), "%s: no flow, no ice" % label)
 		check_eq(grid.count(ArenaGrid.Cell.SEA), 0, "%s: no sea" % label)
+
+
+func _sand_reach(grid: ArenaGrid, start: Vector2i) -> Dictionary[Vector2i, bool]:
+	var seen: Dictionary[Vector2i, bool] = {start: true}
+	var queue: Array[Vector2i] = [start]
+	var head := 0
+	while head < queue.size():
+		var cell := queue[head]
+		head += 1
+		for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var next := cell + direction
+			if not seen.has(next) and grid.get_cell(next) == ArenaGrid.Cell.FLOOR:
+				seen[next] = true
+				queue.append(next)
+	return seen
 
 
 func test_connected_means_without_crossing_ice() -> void:

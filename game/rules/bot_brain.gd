@@ -25,7 +25,7 @@ const KEEP_EPSILON := 0.004
 const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
-enum Goal { NONE, ESCAPE, POWER_UP, BRICK, HUNT, WANDER, ITEM, DODGE }
+enum Goal { NONE, ESCAPE, POWER_UP, BRICK, HUNT, WANDER, ITEM, DODGE, AIR }
 enum Level { EASY, NORMAL, HARD }
 
 
@@ -86,6 +86,9 @@ class Snapshot:
 	var frozen_left := 0.0
 	var closing: Dictionary[Vector2i, float] = {}
 	var hurry := false
+	## Reef: seconds of air left (INF elsewhere and from sudden death on), and the bubble vents.
+	var air := INF
+	var vents: Array[BotAir.Vent] = []
 
 	func add_enemy(enemy_id: int, enemy_position: Vector2, enemy_facing: Vector2i,
 			enemy_item := PowerUp.Kind.NONE) -> void:
@@ -106,6 +109,13 @@ class Snapshot:
 
 	func add_pineapple(cell: Vector2i, pineapple_range: int, time_left: float) -> void:
 		pineapples.append(BotDanger.pineapple_info(cell, pineapple_range, time_left))
+
+	func add_vent(cell: Vector2i, opens_in: float, closes_in: float) -> void:
+		var vent := BotAir.Vent.new()
+		vent.cell = cell
+		vent.opens_in = opens_in
+		vent.closes_in = closes_in
+		vents.append(vent)
 
 	func add_bomb(bomb_id: int, cell: Vector2i, bomb_range: int, time_left: float, owner: int,
 			drift_left := -1.0) -> void:
@@ -207,6 +217,7 @@ var _mine_cells: Dictionary[Vector2i, bool] = {}
 var _mine_zone: Dictionary[Vector2i, bool] = {}
 var _mine_ranges: Dictionary[Vector2i, int] = {}
 var _items := BotItems.new()
+var _air := BotAir.new()
 
 
 func _init(bot_level := Level.NORMAL) -> void:
@@ -232,10 +243,12 @@ func goal() -> Goal:
 
 
 func update(snapshot: Snapshot, delta: float) -> Intent:
-	# The item helper holds the brain only during the update (no reference cycle).
+	# The helpers hold the brain only during the update (no reference cycle).
 	_items.brain = self
+	_air.brain = self
 	var intent := _update(snapshot, delta)
 	_items.brain = null
+	_air.brain = null
 	return intent
 
 
@@ -271,7 +284,8 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_drop_goal()
 		_think_left = 0.0
 
-	if _threatened():
+	var threatened := _threatened()
+	if threatened:
 		if _snap.can_push and _try_push(intent):
 			return intent
 		if _goal != Goal.ESCAPE or not _path_is_safe(_path, true):
@@ -292,6 +306,8 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_items.try_blowgun(intent)
 	if intent.use_item:
 		return intent
+	if not threatened and _goal != Goal.ESCAPE and _goal != Goal.DODGE:
+		_air.update(delta)
 
 	_follow_path(intent)
 	_hold_for_flames(intent)
@@ -812,6 +828,8 @@ func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:
 
 func _think(intent: Intent) -> void:
 	_roll_think()
+	if _air.top_up():
+		return
 	if _snap.can_push and _try_push(intent):
 		return
 	if _snap.item != PowerUp.Kind.NONE and not _items.item_ready():
@@ -862,7 +880,7 @@ func _think(intent: Intent) -> void:
 	var best_score := -INF
 	for cell: Vector2i in reachable:
 		if depths[cell] > BRICK_REACH or _bad_spots.has(cell) or _bombs.has(cell) \
-				or _snap.grid.is_water(cell):
+				or _snap.grid.is_water(cell) or _air.is_vent(cell):
 			continue
 		var value := _spot_value(cell)
 		if value <= 0.0:
@@ -978,7 +996,7 @@ func _wander(reachable: Array[Vector2i], reach: Reach) -> void:
 
 func _on_goal_reached(intent: Intent) -> void:
 	var kind := _goal
-	if kind == Goal.NONE:
+	if kind == Goal.NONE or (kind == Goal.AIR and _air.keeps_breathing()):
 		return
 	_drop_goal()
 	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
@@ -993,7 +1011,7 @@ func _on_goal_reached(intent: Intent) -> void:
 
 
 func _try_drop(intent: Intent, only_trap := false) -> bool:
-	if _bombs.has(_cell) or not _can_bomb() or _in_danger(_cell):
+	if _bombs.has(_cell) or not _can_bomb() or _in_danger(_cell) or _air.is_vent(_cell):
 		return false
 	var mine := BombInfo.new()
 	mine.cell = _cell
@@ -1020,7 +1038,7 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 		reach = _search(true)
 		best = _best_stay(reach)
 		_margin = _profile.safety_margin
-	var dropped := best != NO_CELL
+	var dropped := best != NO_CELL and _air.allows_bomb(reach)
 	if dropped and only_trap:
 		_bombs[_cell] = mine
 		dropped = _traps_enemy()

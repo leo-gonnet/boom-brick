@@ -52,7 +52,7 @@ static func generate(kind: Kind, rng: RandomNumberGenerator) -> ArenaGrid:
 		_add_blocks(grid, rng, ArenaGrid.Cell.ROCK, rocks, mirror, lanes, kept_open)
 		_add_blocks(grid, rng, ArenaGrid.Cell.TREE, rng.randi_range(0, Tuning.MAX_BANANA_TREES), mirror, lanes,
 				kept_open)
-	_add_bricks(grid, rng, mirror, brick_free)
+	_add_bricks(grid, rng, mirror, brick_free, Tuning.REEF_BRICK_RATIO if kind == Kind.REEF else Tuning.BRICK_RATIO)
 	return grid
 
 
@@ -115,20 +115,25 @@ static func pirate_open_cells() -> Array[Vector2i]:
 	return result
 
 
-## Reef: vents and the cells around them stay sand, and so do the side lanes from every corner to the
-## west and east vents, so no monkey starts sealed away from air.
+## Reef: vents, the cells around them and the outer ring (every vent touches it) stay bare sand, so every vent
+## is a walk away from every spawn and from the other pair without breaking a brick.
 static func reef_open_cells() -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	for vent: Vector2i in Oxygen.CELLS:
 		result.append(vent)
 		for direction: Vector2i in _DIRECTIONS:
-			if _is_inner(vent + direction) and not result.has(vent + direction):
-				result.append(vent + direction)
+			result.append(vent + direction)
 	for y: int in range(1, ArenaGrid.HEIGHT - 1):
-		for x: int in [1, ArenaGrid.WIDTH - 2]:
-			if not result.has(Vector2i(x, y)):
-				result.append(Vector2i(x, y))
+		for x: int in range(1, ArenaGrid.WIDTH - 1):
+			var cell := Vector2i(x, y)
+			if is_reef_ring(cell) and not result.has(cell):
+				result.append(cell)
 	return result
+
+
+static func is_reef_ring(cell: Vector2i) -> bool:
+	return _is_inner(cell) and (cell.x == 1 or cell.y == 1 or cell.x == ArenaGrid.WIDTH - 2
+			or cell.y == ArenaGrid.HEIGHT - 2)
 
 
 static func rock_free_cells() -> Array[Vector2i]:
@@ -288,7 +293,8 @@ static func _add_blocks(grid: ArenaGrid, rng: RandomNumberGenerator, kind: Arena
 				grid.set_cell(each, ArenaGrid.Cell.FLOOR)
 
 
-static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator, mirror: bool, brick_free: Array[Vector2i]) -> void:
+static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator, mirror: bool, brick_free: Array[Vector2i],
+		ratio: float) -> void:
 	var safe := {}
 	for cell: Vector2i in ArenaGrid.spawn_safe_cells() + brick_free:
 		safe[cell] = true
@@ -306,12 +312,12 @@ static func _add_bricks(grid: ArenaGrid, rng: RandomNumberGenerator, mirror: boo
 			if cell.y * ArenaGrid.WIDTH + cell.x <= twin.y * ArenaGrid.WIDTH + twin.x:
 				half.append(cell)
 		_shuffle(half, rng)
-		for index: int in roundi(Tuning.BRICK_RATIO * half.size()):
+		for index: int in roundi(ratio * half.size()):
 			grid.set_cell(half[index], ArenaGrid.Cell.BRICK)
 			grid.set_cell(mirror_cell(half[index]), ArenaGrid.Cell.BRICK)
 		return
 	_shuffle(candidates, rng)
-	for index: int in roundi(Tuning.BRICK_RATIO * candidates.size()):
+	for index: int in roundi(ratio * candidates.size()):
 		grid.set_cell(candidates[index], ArenaGrid.Cell.BRICK)
 
 

@@ -2,6 +2,8 @@ extends "res://tests/test_case.gd"
 
 const Vent := Oxygen.Vent
 const NEVER := INF
+## Seconds of air a monkey still has when it reaches the next pair at base speed, at worst.
+const SWAP_MARGIN := 3.0
 
 
 func test_vents_sit_on_the_mirror_axes() -> void:
@@ -32,7 +34,38 @@ func test_pairs_swap_on_the_round_clock_with_a_warning() -> void:
 	check_near(Oxygen.next_swap(0.0), interval, "first swap")
 	check_near(Oxygen.next_swap(interval + 1.0), 2.0 * interval, "second swap")
 	check_eq(Oxygen.active_pair(-1.0), 0, "the countdown shows the first pair")
-	check(Tuning.VENT_INTERVAL < Tuning.AIR_MAX, "a full breath lasts longer than a pair stays open")
+
+
+func test_a_full_breath_never_waits_out_a_closed_pair() -> void:
+	check(Tuning.AIR_MAX + Tuning.GASP_TIME < Tuning.VENT_INTERVAL, "camping one pair drowns: follow the vents")
+
+
+func test_every_trip_for_air_fits_in_a_breath_on_the_sand_lanes() -> void:
+	var open := {}
+	for cell: Vector2i in MapGen.reef_open_cells():
+		open[cell] = true
+	for vent: int in Oxygen.CELLS.size():
+		var other := 2 if Oxygen.pair_of(vent) == 0 else 0
+		var walk := minf(_walk(open, Oxygen.CELLS[vent], Oxygen.CELLS[other]),
+				_walk(open, Oxygen.CELLS[vent], Oxygen.CELLS[other + 1])) / Tuning.BASE_SPEED
+		check(walk + SWAP_MARGIN <= Tuning.AIR_MAX, "vent %d to the next pair in %.1f s" % [vent, walk])
+	for spawn: Vector2i in ArenaGrid.spawn_cells():
+		var walk := minf(_walk(open, spawn, Oxygen.CELLS[0]),
+				_walk(open, spawn, Oxygen.CELLS[1])) / Tuning.BASE_SPEED
+		check(walk <= Tuning.AIR_MAX / 2.0, "%s to the first pair in %.1f s" % [spawn, walk])
+
+
+func test_window_matches_the_vent_states() -> void:
+	var interval := Tuning.VENT_INTERVAL
+	check_eq(Oxygen.window(0, 1.0, NEVER), Vector2(0.0, interval - 1.0), "west gives air until the swap")
+	check_eq(Oxygen.window(2, 1.0, NEVER), Vector2(interval - 1.0, 2.0 * interval - 1.0), "north after it")
+	check_eq(Oxygen.window(0, 1.0, interval - 2.0), Vector2(0.0, interval - 3.0), "west stops at sudden death")
+	check_eq(Oxygen.window(2, 1.0, interval), Vector2(INF, INF), "north never opens before sudden death")
+	check_eq(Oxygen.window(0, interval, interval), Vector2(INF, INF), "nothing after sudden death")
+	for time: float in [0.5, interval - 1.0, interval + 2.0]:
+		for vent: int in Oxygen.CELLS.size():
+			var open := Oxygen.is_open(Oxygen.vent_state(vent, time, NEVER))
+			check_eq(Oxygen.window(vent, time, NEVER).x == 0.0, open, "vent %d at %.1f s" % [vent, time])
 
 
 func test_sudden_death_turns_every_vent_off() -> void:
@@ -63,10 +96,16 @@ func test_air_drains_then_gasps_then_drowns() -> void:
 	check(Oxygen.is_low(air), "low")
 	air = Oxygen.step(0.1, 0.2, false, 1.0, NEVER)
 	check(Oxygen.is_gasping(air) and not Oxygen.has_drowned(air), "gasping")
-	air = Oxygen.step(air, Tuning.GASP_TIME, false, 1.0, NEVER)
+	air = Oxygen.step(air, Tuning.GASP_TIME, false, 10.0, NEVER)
 	check(Oxygen.has_drowned(air), "drowned after the gasp")
 	check_near(air, -Tuning.GASP_TIME, "never below the drowning mark")
 	check(Tuning.GASP_TIME >= 2.0, "a gasp long enough that phone lag never decides a death")
+
+
+func test_air_drains_only_from_round_time_zero() -> void:
+	check_near(Oxygen.step(Tuning.AIR_MAX, 0.1, false, -0.5, NEVER), Tuning.AIR_MAX, "full through the countdown")
+	check_near(Oxygen.step(Tuning.AIR_MAX, 0.1, false, 0.04, NEVER), Tuning.AIR_MAX - 0.04, "only the time after go")
+	check_near(Oxygen.step(Tuning.AIR_MAX, 0.1, false, 3.0, NEVER), Tuning.AIR_MAX - 0.1, "then the whole step")
 
 
 func test_a_vent_refills_fast_even_while_gasping() -> void:
@@ -95,3 +134,21 @@ func _to_pair(from: Vector2i, first: int) -> int:
 	for vent: Vector2i in [Oxygen.CELLS[first], Oxygen.CELLS[first + 1]]:
 		result = mini(result, absi(from.x - vent.x) + absi(from.y - vent.y))
 	return result
+
+
+## Cells walked from `from` to `to` through `open` cells only (a huge number when cut off).
+func _walk(open: Dictionary, from: Vector2i, to: Vector2i) -> float:
+	var steps: Dictionary[Vector2i, int] = {from: 0}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size():
+		var cell := queue[head]
+		head += 1
+		if cell == to:
+			return steps[cell]
+		for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var next := cell + direction
+			if open.has(next) and not steps.has(next):
+				steps[next] = steps[cell] + 1
+				queue.append(next)
+	return INF

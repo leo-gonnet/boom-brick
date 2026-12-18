@@ -79,6 +79,9 @@ class Sim:
 	var enemy_hits := 0
 	var refill := false
 	var sudden_death_at := INF
+	var reef := false
+	var air := Tuning.AIR_MAX
+	var drowned := false
 	var time := 0.0
 	var closed := 0
 	var crushed_at := -1
@@ -120,6 +123,11 @@ class Sim:
 		snap.confused = confused
 		snap.speed = Tuning.CONFUSED_SPEED if confused else Tuning.BASE_SPEED
 		snap.frozen_left = frozen
+		if reef and time < sudden_death_at:
+			snap.air = air
+			for vent: int in Oxygen.CELLS.size():
+				var window := Oxygen.window(vent, time, sudden_death_at)
+				snap.add_vent(Oxygen.CELLS[vent], window.x, window.y)
 		for index: int in enemies.size():
 			snap.add_enemy(index + 1, enemies[index], enemy_facings[index], enemy_items[index])
 		for mine_cell: Vector2i in mines:
@@ -218,6 +226,10 @@ class Sim:
 				flames[flame_cell] = Tuning.FLAME_LIFETIME
 				power_ups.erase(flame_cell)
 		_drift_bombs()
+		if reef:
+			air = Oxygen.step(air, delta, Oxygen.refills(cell, time, sudden_death_at, bombs), time, sudden_death_at)
+			drowned = Oxygen.has_drowned(air)
+			alive = alive and not drowned
 		if flames.has(cell):
 			alive = false
 			if not burnt_visits.has(cell):

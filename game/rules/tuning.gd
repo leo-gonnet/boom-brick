@@ -23,8 +23,9 @@ const JUNGLE_ROCK_COUNT := ROCK_COUNT + 4
 const JUNGLE_MIN_OPEN_LANES := 1
 const PIRATE_ROCK_COUNT := ROCK_COUNT - 4
 const PIRATE_SECOND_CHEST_CHANCE := 0.2
-const REEF_ROCK_COUNT := ROCK_COUNT - 6
+const REEF_ROCK_COUNT := ROCK_COUNT - 10
 const BRICK_RATIO := 0.75
+const REEF_BRICK_RATIO := 0.95
 const MAX_BANANA_TREES := 2
 const TREE_REGROW_TIME := 6.0
 
@@ -48,13 +49,13 @@ const KEEPER_FEED_LINGER := 0.4
 const KEEPER_DART_MUZZLE := 0.3
 const SLEEP_TIME := 2.0
 
-const AIR_MAX := 18.0
+const AIR_MAX := 10.0
 const AIR_REFILL_TIME := 1.0
-const AIR_LOW := 5.0
-const AIR_LOW_REARM := 8.0
-const GASP_TIME := 2.5
+const AIR_LOW := 4.0
+const AIR_LOW_REARM := 6.0
+const GASP_TIME := 3.0
 const GASP_SPEED_FACTOR := 0.75
-const VENT_INTERVAL := 12.0
+const VENT_INTERVAL := 15.0
 const VENT_WARNING := 3.0
 const AIR_SEND_RATE := 8.0
 

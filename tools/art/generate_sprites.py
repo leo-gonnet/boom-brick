@@ -3300,12 +3300,15 @@ REEF = {
     "pearl": "#FFF8F4",
     "pearl_shade": "#E8C9D8",
     "grain": "#D9C08A",
-    "vent": "#5D7480",
-    "vent_light": "#8CA4AE",
-    "vent_dark": "#3E525C",
-    "vent_hole": "#17303A",
-    "bubble": "#C9F6FF",
-    "bubble_rim": "#2C8FAE",
+    "vent": "#F3E2B4",
+    "vent_light": "#FFF8E2",
+    "vent_dark": "#CBAE72",
+    "vent_glow": "#3FD8F5",
+    "vent_hole": "#127A9A",
+    "vent_hole_dark": "#0B4A60",
+    "bubble": "#D8FAFF",
+    "bubble_rim": "#4FC6E6",
+    "bubble_ink": "#0E3F55",
 }
 EDGE_THEMES["reef"] = {"cap": rgba("#6FB0A8"), "face": rgba("#3E7C84"),
                        "seam": rgba("#25515E"), "shine": rgba("#5B9CA0"),
@@ -3574,48 +3577,43 @@ def draw_clam_pearl():
 
 
 def draw_vent():
-    """Seabed vent, flat on the floor: a low stone ring round a dark grated hole. No bubbles; code adds them."""
+    """Bubble vent, flat on the floor: a pale sand ring round a glowing cyan hole, the air source.
+    Light and smooth where reef rocks are dark and bumpy. No bubbles; code adds them."""
     img = new()
     rim, rd = mask((HI, HI))
-    rd.ellipse((16, 32, 112, 110), fill=255)
-    stones = ((22, 64, 14), (106, 64, 14), (34, 42, 14), (94, 42, 14), (34, 96, 14), (94, 96, 14),
-              (64, 106, 14), (64, 34, 14))
-    for (x, y, r) in stones:
-        rd.ellipse((x - r, y - r * 0.8, x + r, y + r * 0.8), fill=255)
-    paint(img, soft(shift(rim, 0, 5), 3), "#000000", 60)
+    rd.ellipse((12, 30, 116, 112), fill=255)
+    paint(img, soft(shift(rim, 0, 6), 3), "#000000", 70)
     paint(img, dilate(rim, OUTLINE), PAL["ink"])
     paint(img, rim, REEF["vent"])
-    d = ImageDraw.Draw(img)
-    for (x, y, r) in stones:
-        d.arc((x - r, y - r * 0.8, x + r, y + r * 0.8), 200, 340, fill=rgba(REEF["vent_light"]), width=4)
-        d.arc((x - r, y - r * 0.8, x + r, y + r * 0.8), 20, 160, fill=rgba(REEF["vent_dark"]), width=4)
+    top_highlight(img, rim, REEF["vent_light"], 14, alpha=230, blur=3)
+    bottom_shade(img, rim, REEF["vent_dark"], 12, alpha=200, blur=3)
+    glow, gd = mask((HI, HI))
+    gd.ellipse((26, 42, 102, 102), fill=255)
+    paint(img, soft(glow, 6), REEF["vent_glow"], 150)
     hole, hd = mask((HI, HI))
-    hd.ellipse((34, 46, 94, 96), fill=255)
-    paint(img, dilate(hole, 3), PAL["ink"])
+    hd.ellipse((36, 50, 92, 96), fill=255)
+    paint(img, dilate(hole, 4), PAL["ink"])
     paint(img, hole, REEF["vent_hole"])
-    grate, gd = mask((HI, HI))
-    for x in (50, 64, 78):
-        gd.line((x, 40, x, 100), fill=255, width=5)
-    gd.line((30, 71, 98, 71), fill=255, width=5)
-    grate = inter(grate, hole)
-    paint(img, dilate(grate, 1), PAL["ink"])
-    paint(img, grate, REEF["vent_light"])
+    for (inset, color) in ((6, REEF["vent_glow"]), (13, REEF["bubble"]), (19, "#FFFFFF")):
+        core, cd = mask((HI, HI))
+        cd.ellipse((36 + inset, 50 + inset * 0.8, 92 - inset, 96 - inset * 0.8), fill=255)
+        paint(img, soft(core, 3), color)
     lip, ld = mask((HI, HI))
-    ld.ellipse((34, 46, 94, 96), fill=255)
-    paint(img, minus(lip, shift(lip, 0, 6)), "#000000", 90)
+    ld.ellipse((36, 50, 92, 96), fill=255)
+    paint(img, minus(lip, shift(lip, 0, 6)), REEF["vent_hole_dark"], 200)
     return down(img)
 
 
 def draw_reef_bubble():
-    """One air bubble, 16 px: pale fill, teal rim and a white glint."""
-    size = 64
+    """One air bubble, 24 px: a dark teal rim that reads on sand, monkeys and blocks, a pale fill and a glint."""
+    size = 96
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse((3, 3, 61, 61), fill=rgba(REEF["bubble_rim"]))
-    d.ellipse((9, 9, 55, 55), fill=rgba("#FFFFFF"))
-    d.ellipse((14, 14, 50, 50), fill=rgba(REEF["bubble"], 150))
-    d.ellipse((17, 15, 31, 27), fill=rgba("#FFFFFF"))
-    return img.resize((16, 16), Image.LANCZOS)
+    d.ellipse((2, 2, 93, 93), fill=rgba(REEF["bubble_ink"]))
+    d.ellipse((15, 15, 80, 80), fill=rgba(REEF["bubble_rim"]))
+    d.ellipse((23, 23, 72, 72), fill=rgba(REEF["bubble"]))
+    d.ellipse((27, 25, 50, 44), fill=rgba("#FFFFFF"))
+    return img.resize((24, 24), Image.LANCZOS)
 
 
 def save_reef():
@@ -3668,9 +3666,9 @@ def build_reef_preview():
                 if ch == "T":
                     img.alpha_composite(pearl, at)
     for (vx, vy) in ((2, 5), (10, 5)):
-        for k, (dx, dy) in enumerate(((0, 0), (8, -14), (-6, -28), (4, -42), (-4, -54))):
-            b = t["reef_bubble"] if k % 2 == 0 else t["reef_bubble"].resize((12, 12), Image.LANCZOS)
-            img.alpha_composite(b, (vx * CELL + 26 + dx, vy * CELL + 20 + dy))
+        for k, (dx, dy) in enumerate(((0, 0), (6, -14), (-5, -28), (4, -44), (-3, -60), (3, -76))):
+            b = t["reef_bubble"] if k % 2 == 1 else t["reef_bubble"].resize((16, 16), Image.LANCZOS)
+            img.alpha_composite(b, (vx * CELL + 32 - b.width // 2 + dx, vy * CELL + 28 - b.height // 2 + dy))
     img.alpha_composite(player, (1 * CELL, 1 * CELL))
     shown = img.crop((0, CELL // 2, cols * CELL, rows * CELL - CELL // 2))
     return frame_arena(shown, Image.open(OUT / "reef_border_post.png").convert("RGBA")).convert("RGB")

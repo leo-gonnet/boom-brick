@@ -22,6 +22,9 @@ const HUNT_REACH := 8
 const HUNT_CHANCE := 0.3
 const HUNT_CHANCE_GROWTH := 0.01
 const HUNT_CHANCE_MAX := 0.8
+const AIR_MARGIN := 3.0
+const AIR_CHECK := 0.3
+const AIR_TOP_UP := 3.5
 
 var safety_margin := SAFETY_MARGIN
 var reaction_min := REACTION_MIN
@@ -69,6 +72,13 @@ var short_range_per_cell := 0.04
 var short_range_max := 0.15
 var chain_blind_chance := 0.5
 var bad_escape_chance := 0.0
+## Reef: seconds of air left on reaching a vent, how often air is checked, how many spare seconds of air
+## make it breathe before starting something new, and whether it counts on the vents' rhythm (not only on
+## open and starting vents).
+var air_margin := AIR_MARGIN
+var air_check := AIR_CHECK
+var air_top_up := AIR_TOP_UP
+var air_foresight := true
 
 
 static func for_level(level: BotBrain.Level) -> BotProfile:
@@ -111,6 +121,10 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.short_range_max = 0.4
 			profile.chain_blind_chance = 1.0
 			profile.bad_escape_chance = 0.25
+			profile.air_margin = 1.5
+			profile.air_check = 0.6
+			profile.air_top_up = 2.5
+			profile.air_foresight = false
 		BotBrain.Level.HARD:
 			profile.safety_margin = 0.25
 			profile.reaction_min = 0.05
@@ -145,4 +159,7 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.short_range_per_cell = 0.0
 			profile.short_range_max = 0.0
 			profile.chain_blind_chance = 0.0
+			profile.air_check = 0.15
+			profile.air_top_up = 4.0
+			profile.air_margin = 3.5
 	return profile

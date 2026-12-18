@@ -75,6 +75,10 @@ func _snapshot(peer_id: int) -> BotBrain.Snapshot:
 	snap.keeper_post = shared.keeper_post
 	snap.keeper_time_left = shared.keeper_time_left
 	snap.hurry = shared.hurry
+	snap.vents = shared.vents
+	snap.air = INF
+	if not shared.vents.is_empty():
+		snap.air = _state.air.get(peer_id, Tuning.AIR_MAX)
 	snap.me_id = peer_id
 	snap.position = _state.players[peer_id].position
 	snap.speed = stats.speed()
@@ -138,6 +142,10 @@ func _shared_snapshot() -> BotBrain.Snapshot:
 				snap.keeper_time_left = maxf(Keeper.visit_time(visit) - _state.round_time, 0.0)
 			else:
 				snap.keeper_time_left = shot_at - _state.round_time
+	if _state.has_reef and _state.round_time < _state.sudden_death_at:
+		for vent: int in Oxygen.CELLS.size():
+			var window := Oxygen.window(vent, _state.round_time, _state.sudden_death_at)
+			snap.add_vent(Oxygen.CELLS[vent], window.x, window.y)
 	if _state.round_time >= _state.sudden_death_at - BotBrain.CLOSING_HORIZON:
 		snap.hurry = _state.round_time >= _state.sudden_death_at
 		for index: int in range(_state.closed, _state.closing_order.size()):
