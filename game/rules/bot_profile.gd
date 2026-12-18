@@ -56,6 +56,13 @@ var hammer_hunt := false
 var quick_items := false
 var mine_reach := 8
 var careful_mines := true
+## Enemy mines, seen go in when the enemy's held mine vanishes: the chance to notice is full
+## up to `near` cells away and falls to 0 at `far`; each is then remembered for a rolled time.
+var mine_notice_chance := 0.7
+var mine_notice_near := 4.0
+var mine_notice_far := 9.0
+var mine_memory_min := 8.0
+var mine_memory_max := 25.0
 var random_throw_chance := 0.0
 var pineapple_hunts := true
 ## Misjudged bombs, rolled once per bomb (only with BotBrain.mistakes): the fuse error is
@@ -101,6 +108,7 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.dodge_items = false
 			profile.mine_reach = 3
 			profile.careful_mines = false
+			profile.mine_notice_chance = 0.0
 			profile.random_throw_chance = 0.15
 			profile.hunt_max = 0.15
 			profile.pineapple_hunts = false
@@ -140,6 +148,11 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.hammer_hunt = true
 			profile.quick_items = true
 			profile.mine_reach = 12
+			profile.mine_notice_chance = 0.95
+			profile.mine_notice_near = 8.0
+			profile.mine_notice_far = 16.0
+			profile.mine_memory_min = 40.0
+			profile.mine_memory_max = 120.0
 			profile.fuse_error_min = 0.0
 			profile.fuse_error_max = 0.0
 			profile.short_range_per_cell = 0.0

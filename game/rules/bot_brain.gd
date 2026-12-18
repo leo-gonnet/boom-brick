@@ -208,6 +208,8 @@ var _margin := BotProfile.SAFETY_MARGIN
 var _mine_cells: Dictionary[Vector2i, bool] = {}
 var _mine_zone: Dictionary[Vector2i, bool] = {}
 var _mine_ranges: Dictionary[Vector2i, int] = {}
+var _enemy_items: Dictionary[int, PowerUp.Kind] = {}
+var _enemy_mines: Dictionary[Vector2i, float] = {}
 var _items := BotItems.new()
 
 
@@ -384,6 +386,24 @@ func _perceive(delta: float) -> void:
 		_bombs[_pending_cell] = pending
 		_solid_bombs[_pending_cell] = true
 	_perceive_keeper(delta)
+	_perceive_enemy_mines(delta)
+
+
+func _perceive_enemy_mines(delta: float) -> void:
+	for cell: Vector2i in _enemy_mines.keys():
+		_enemy_mines[cell] -= delta
+		if _enemy_mines[cell] <= 0.0 or _snap.flames.has(cell):
+			_enemy_mines.erase(cell)
+	for enemy: EnemyInfo in _snap.enemy_details:
+		var held: PowerUp.Kind = _enemy_items.get(enemy.id, PowerUp.Kind.NONE)
+		_enemy_items[enemy.id] = enemy.item
+		if held != PowerUp.Kind.MINE or enemy.item == PowerUp.Kind.MINE:
+			continue
+		var cells := _snap.position.distance_to(enemy.position) / ArenaGrid.CELL_SIZE
+		var fade := clampf((_profile.mine_notice_far - cells) / (_profile.mine_notice_far - _profile.mine_notice_near), 0.0, 1.0)
+		if _rng.randf() < _profile.mine_notice_chance * fade:
+			_enemy_mines[ArenaGrid.world_to_cell(enemy.position)] = \
+					_rng.randf_range(_profile.mine_memory_min, _profile.mine_memory_max)
 
 
 func _perceive_keeper(delta: float) -> void:
@@ -1169,6 +1189,8 @@ func _enemy_in_line(cell: Vector2i) -> bool:
 func _read_mines() -> void:
 	_mine_cells.clear()
 	_mine_zone.clear()
+	for cell: Vector2i in _enemy_mines:
+		_mine_cells[cell] = true
 	if _snap.mines.is_empty():
 		return
 	var ranges: Dictionary[Vector2i, int] = {}

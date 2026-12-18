@@ -1467,3 +1467,69 @@ func test_danger_map_rebuilds_for_bombs_on_water_and_drifting() -> void:
 	snapshot.bombs[0].drift_left = 0.5
 	drifting.update(snapshot, DT)
 	check(drifting._shift == 0.0, "a drift off its schedule rebuilds the map")
+
+
+func _burial_snap(enemy_cell: Vector2i, enemy_item: PowerUp.Kind) -> BotBrain.Snapshot:
+	var snap := BotBrain.Snapshot.new()
+	snap.grid = _open_arena()
+	snap.me_id = ME
+	snap.position = ArenaGrid.cell_to_world(Vector2i(1, 1))
+	snap.add_enemy(2, ArenaGrid.cell_to_world(enemy_cell), Vector2i.DOWN, enemy_item)
+	return snap
+
+
+func _burials_seen(level: BotBrain.Level, enemy_cell: Vector2i) -> int:
+	var seen := 0
+	for seed_value: int in 40:
+		var brain := BotBrain.new(level)
+		brain.set_seed(seed_value)
+		brain.update(_burial_snap(enemy_cell, PowerUp.Kind.MINE), DT)
+		brain.update(_burial_snap(enemy_cell, PowerUp.Kind.NONE), DT)
+		if brain._mine_cells.has(enemy_cell):
+			seen += 1
+	return seen
+
+
+func test_bots_notice_enemy_mines_by_level_and_distance() -> void:
+	var near := Vector2i(3, 1)
+	var far := Vector2i(13, 11)
+	check_eq(_burials_seen(BotBrain.Level.EASY, near), 0, "Easy never notices")
+	check(_burials_seen(BotBrain.Level.NORMAL, near) in range(15, 40), "Normal notices near most times")
+	check_eq(_burials_seen(BotBrain.Level.NORMAL, far), 0, "Normal misses far burials")
+	check(_burials_seen(BotBrain.Level.HARD, near) >= 35, "Hard notices near almost always")
+	check(_burials_seen(BotBrain.Level.HARD, far) in range(1, 30), "Hard sometimes notices far burials")
+
+
+func test_bots_forget_enemy_mines() -> void:
+	var cell := Vector2i(3, 1)
+	var brain := BotBrain.new(BotBrain.Level.HARD)
+	brain._profile.mine_notice_chance = 1.0
+	brain.update(_burial_snap(cell, PowerUp.Kind.MINE), DT)
+	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), DT)
+	check(brain._mine_cells.has(cell), "seen go in")
+	var blast := _burial_snap(cell, PowerUp.Kind.NONE)
+	blast.flames[cell] = 0.3
+	brain.update(blast, DT)
+	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), DT)
+	check(not brain._mine_cells.has(cell), "forgotten once it went off")
+	brain.update(_burial_snap(cell, PowerUp.Kind.MINE), DT)
+	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), DT)
+	brain.update(_burial_snap(cell, PowerUp.Kind.NONE), brain._profile.mine_memory_max)
+	check(not brain._mine_cells.has(cell), "forgotten after a while")
+
+
+func test_walks_around_a_seen_enemy_mine() -> void:
+	var cells: Array[Vector2i] = []
+	for x: int in range(1, 8):
+		cells.append(Vector2i(x, 1))
+	var sim := _sim(_closed_arena(cells), Vector2i(1, 1))
+	sim.brain._profile.mine_notice_chance = 1.0
+	sim.add_enemy(Vector2i(4, 1), PowerUp.Kind.MINE)
+	sim.step(DT)
+	sim.enemy_items[0] = PowerUp.Kind.NONE
+	sim.step(DT)
+	sim.enemies[0] = ArenaGrid.cell_to_world(Vector2i(7, 1))
+	sim.power_ups[Vector2i(6, 1)] = PowerUp.Kind.FLAME
+	sim.run(3.0)
+	check_eq(sim.picked, 0, "did not walk over the mine for a power-up")
+	check(ArenaGrid.world_to_cell(sim.position).x < 4, "stayed on its side")
