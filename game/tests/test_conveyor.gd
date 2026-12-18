@@ -1,18 +1,14 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
 const CELL := ArenaGrid.CELL_SIZE
 
 var _grid: ArenaGrid
 
 
 func _init() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4
-	_grid = MapGen.generate(MapGen.Kind.RIVER, rng)
-	for cell: Vector2i in MapGen.river_cells():
-		for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-			if _grid.get_cell(cell + direction) == ArenaGrid.Cell.BRICK:
-				_grid.set_cell(cell + direction, ArenaGrid.Cell.FLOOR)
+	_grid = ArenaHelper.open_arena()
+	MapGen._add_river(_grid)
 
 
 func test_player_drifts_around_the_loop() -> void:

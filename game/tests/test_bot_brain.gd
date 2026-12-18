@@ -749,20 +749,17 @@ func test_plays_a_brick_arena_without_dying() -> void:
 
 func test_mine_holder_keeps_fighting() -> void:
 	# Holding a mine at the start must not make the bot bury it where it walls itself in.
-	# Seeds picked so that some starts leave room to bury the mine (most do not).
-	var fighting := 0
-	for seed_value: int in range(8, 16):
+	for seed_value: int in 3:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed_value
-		var sim := _sim(MapGen.generate(seed_value % 3 as MapGen.Kind, rng), ArenaGrid.spawn_cells()[0])
+		var sim := _sim(MapGen.generate(seed_value as MapGen.Kind, rng), ArenaGrid.spawn_cells()[0])
 		sim.capacity = 2
 		sim.give(PowerUp.Kind.MINE)
 		sim.run(30.0)
 		check(sim.alive, "seed %d survived with its mine" % seed_value)
 		check(not sim.stepped_on_mine, "seed %d never stepped on its mine" % seed_value)
-		if sim.drops > 0:
-			fighting += 1
-	check(fighting >= 2, "some mine holders still bomb (%d of 8)" % fighting)
+		check_eq(sim.item, PowerUp.Kind.NONE, "seed %d buried its mine" % seed_value)
+		check(sim.drops >= 2, "seed %d still bombs (%d bombs)" % [seed_value, sim.drops])
 
 
 func test_walks_around_ice() -> void:
@@ -968,16 +965,17 @@ func test_river_maps_without_dying() -> void:
 func test_steady_steering_on_water() -> void:
 	var moves := 0
 	var turns := 0
-	for seed_value: int in [4, 5, 6, 7]:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = seed_value
-		var sim := _sim(MapGen.generate(MapGen.Kind.RIVER, rng), ArenaGrid.spawn_cells()[seed_value % 4])
-		sim.brain.set_seed(seed_value)
-		sim.capacity = 2
+	for corner: int in 4:
+		var grid := _river_arena()
+		for tree: Vector2i in [Vector2i(6, 4), Vector2i(6, 6)]:
+			grid.set_cell(tree, ArenaGrid.Cell.TREE)
+		var sim := _sim(grid, ArenaGrid.spawn_cells()[corner])
+		sim.brain.set_seed(corner)
 		sim.run(20.0)
+		check_eq(sim.trees_hit, 2, "crossed the river to shake the trees of the island")
 		moves += sim.water_moves
 		turns += sim.water_turns
-	check(moves > 60, "walked on water (%d frames)" % moves)
+	check(moves > 200, "walked on water (%d frames)" % moves)
 	check(turns * 8 < moves, "few turns on water (%d turns in %d frames)" % [turns, moves])
 
 

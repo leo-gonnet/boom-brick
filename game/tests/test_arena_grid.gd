@@ -32,7 +32,8 @@ func test_spawn_corners_free() -> void:
 		var grid := _make(seed_value)
 		for cell: Vector2i in ArenaGrid.spawn_safe_cells():
 			check(grid.get_cell(cell) == ArenaGrid.Cell.FLOOR, "seed %d: %s not free" % [seed_value, cell])
-	check_eq(ArenaGrid.spawn_safe_cells().size(), 12, "12 safe cells")
+	check_eq(ArenaGrid.spawn_safe_cells().size(), 16, "16 safe cells")
+	check(ArenaGrid.spawn_safe_cells().has(Vector2i(9, 9)), "bottom-right, two steps along the row")
 	check(ArenaGrid.spawn_safe_cells().has(Vector2i(10, 9)), "bottom-right neighbour")
 	check(ArenaGrid.spawn_safe_cells().has(Vector2i(11, 8)), "bottom-right neighbour")
 
@@ -43,12 +44,12 @@ func test_spawn_order() -> void:
 
 
 func test_brick_ratio() -> void:
-	# 11 x 9 inner cells - 20 pillars - 12 safe cells = 67 candidates; 70 % -> 47.
+	# 11 x 9 inner cells - 20 pillars - 16 safe cells = 63 candidates; 70 % -> 44.
 	for seed_value: int in 10:
-		check_eq(_make(seed_value).count(ArenaGrid.Cell.BRICK), 47, "brick count, seed %d" % seed_value)
+		check_eq(_make(seed_value).count(ArenaGrid.Cell.BRICK), 44, "brick count, seed %d" % seed_value)
 	var rng := RandomNumberGenerator.new()
 	check_eq(ArenaHelper.generate(rng, 0.0).count(ArenaGrid.Cell.BRICK), 0, "ratio 0")
-	check_eq(ArenaHelper.generate(rng, 1.0).count(ArenaGrid.Cell.BRICK), 67, "ratio 1")
+	check_eq(ArenaHelper.generate(rng, 1.0).count(ArenaGrid.Cell.BRICK), 63, "ratio 1")
 
 
 func test_same_seed_same_grid() -> void:

@@ -22,6 +22,7 @@ var keeper_system: KeeperSystem
 var hazard_system: HazardSystem
 var presence_system: PresenceSystem
 var power_up_system: PowerUpSystem
+var map_maker: MapMaker
 
 var _state := MatchState.new()
 var _map_kind := MapGen.Kind.JUNGLE
@@ -64,6 +65,7 @@ func _init() -> void:
 	hazard_system = HazardSystem.new(self, _state)
 	presence_system = PresenceSystem.new(self, _state, _clock)
 	power_up_system = PowerUpSystem.new(self, _state)
+	map_maker = MapMaker.new(_state)
 	_freeze = EndFreeze.new(_state)
 
 
@@ -104,10 +106,11 @@ func _ready() -> void:
 	print("[Match] ready with %d players" % Net.players.size())
 	if Net.is_host():
 		_state.rng.seed = int(DevFlags.get_value("seed", str(randi())))
-		print("[Match] seed=%d (single player: add --seed=%d to the same flags to replay)" % [_state.rng.seed, _state.rng.seed])
+		print("[Match] seed=%d (single player, first match after the launch: add --seed=%d to the same flags to replay)" % [_state.rng.seed, _state.rng.seed])
 		_target_score = maxi(1, int(DevFlags.get_value("target-score", str(Net.target_score))))
 		_started_with_several = Net.players.size() > 1
 		_ready_peers[Net.HOST_ID] = true
+		map_maker.start()
 		get_tree().create_timer(READY_TIMEOUT).timeout.connect(_host_start_first_round)
 		_host_check_ready()
 	else:
@@ -133,6 +136,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	map_maker.finish()
 	get_tree().paused = false
 	_clock.end_showdown()
 	Net.admit_now = false
@@ -569,11 +573,7 @@ func _host_start_first_round() -> void:
 
 
 func _host_start_round() -> void:
-	var kind := MapGen.pick_kind(_state.rng, _map_kind if _state.round_number > 0 else -1, Net.map_kinds)
-	var forced := MapGen.NAMES.find(DevFlags.get_value("map").capitalize())
-	if forced >= 0:
-		kind = forced as MapGen.Kind
-	var grid := MapGen.generate(kind, _state.rng)
+	var grid := map_maker.take()
 	var final_area := SuddenDeath.pick_final_area(grid, _state.rng)
 	var closing := PackedInt32Array([final_area.position.x, final_area.position.y,
 			_state.rng.randi_range(0, SuddenDeath.Corner.size() - 1), _state.rng.randi_range(0, 1)])
@@ -582,8 +582,9 @@ func _host_start_round() -> void:
 		colors.append(Net.get_color_index(peer_id))
 	var corners := Seats.spawn_corners(colors, Net.MAX_PLAYERS, _state.rng)
 	presence_system.end_missed_starts(_ready_peers)
-	_rpc_start_round.rpc(_state.round_number + 1, kind, grid.to_array(), _scores.duplicate(), _target_score,
+	_rpc_start_round.rpc(_state.round_number + 1, map_maker.kind, grid.to_array(), _scores.duplicate(), _target_score,
 			_host_round_seconds(), closing, corners)
+	map_maker.start()
 
 
 func _host_round_seconds() -> float:

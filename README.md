@@ -12,7 +12,7 @@ A party game for friends in the same room. Everyone joins from their own phone o
 
 ![A cannon shot sweeps the pirate deck and takes out the green monkey](docs/screenshot.jpg)
 
-| ![Zoo: the keeper rises from the wall, his landing cells glowing](docs/screenshot-zoo.jpg) | ![Christmas: gift boxes, snowmen and two frozen ponds](docs/screenshot-christmas.jpg) |
+| ![Zoo: the keeper rises from the wall, his landing cells glowing](docs/screenshot-zoo.jpg) | ![Christmas: gift boxes, snowmen and frozen ponds](docs/screenshot-christmas.jpg) |
 |---|---|
 
 </div>

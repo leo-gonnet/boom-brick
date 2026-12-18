@@ -15,16 +15,38 @@ const BOMB_SLIDE_SPEED := 7.0
 const CONVEYOR_SPEED := 1.0
 const CONVEYOR_SIDE_PUSH := 0.5  # most it pushes a player walking out sideways, as a share of their speed
 const ICE_SLIDE_SPEED := 4.0
-const POND_SIZE := 3
+## Christmas: ice cells in all, and the number of patches they are spread over.
+const ICE_CELLS := Vector2i(30, 50)
+const ICE_PATCHES := Vector2i(2, 5)
+## Rocks taken off the ice once the walls are up, left empty: room to slide from the start.
+const ICE_THAWED_ROCKS := 4
 
-const ROCK_COUNT := 20
-const RIVER_ROCK_COUNT := ROCK_COUNT - 6
-const JUNGLE_ROCK_COUNT := ROCK_COUNT + 4
-const JUNGLE_MIN_OPEN_LANES := 1
-const PIRATE_ROCK_COUNT := ROCK_COUNT - 4
-const PIRATE_SECOND_CHEST_CHANCE := 0.2
-const BRICK_RATIO := 0.75
-const MAX_BANANA_TREES := 2
+## Most 2x2 squares free of rocks: few of them means corridors everywhere once the bricks are gone.
+const MAP_MAX_OPEN_SQUARES: Dictionary[MapGen.Kind, int] = {
+	MapGen.Kind.JUNGLE: 14,
+	MapGen.Kind.RIVER: 24,
+	MapGen.Kind.CHRISTMAS: 16,
+	MapGen.Kind.PIRATE: 14,
+	MapGen.Kind.ZOO: 16,
+}
+const MAP_MAX_WALL := 4
+const MAP_MAX_NOOK_CELLS := 6
+const MAP_NOOK_LENGTH := 2
+## The least and the most cells left without a brick, as a share.
+const MAP_GAPS: Dictionary[MapGen.Kind, Vector2] = {
+	MapGen.Kind.JUNGLE: Vector2(0.04, 0.12),
+	MapGen.Kind.RIVER: Vector2(0.0, 0.08),
+	MapGen.Kind.CHRISTMAS: Vector2(0.0, 0.08),
+	MapGen.Kind.PIRATE: Vector2(0.0, 0.08),
+	MapGen.Kind.ZOO: Vector2(0.0, 0.08),
+}
+## How long a player with one bomb needs to break a brick and walk on.
+const MAP_BRICK_SECONDS := 4.5
+const MAP_MIN_CONTACT := 7.0
+const MAP_ATTEMPTS := 400
+const NO_TREE_CHANCE := 0.1
+const TWO_TREES_CHANCE := 0.05
+const TREE_MIN_STEPS := 5
 const TREE_REGROW_TIME := 6.0
 
 const CANNON_FIRST := 12.0
@@ -84,6 +106,7 @@ const CLOSE_SLOW_INTERVAL := 0.6
 const CLOSE_SLOW_AFTER := 45
 const CLOSE_WARNING := 0.75
 const FINAL_AREA := 3
+const FINAL_AREA_MIN_OPEN := 5
 const FINAL_AREA_TIME := 15.0
 const SHOWDOWN_DELAY := 0.7
 const SHOWDOWN_SPEED := 3.0

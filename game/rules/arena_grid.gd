@@ -68,6 +68,7 @@ static func spawn_safe_cells() -> Array[Vector2i]:
 		var step_y := 1 if spawn.y < HEIGHT / 2.0 else -1
 		result.append(spawn)
 		result.append(spawn + Vector2i(step_x, 0))
+		result.append(spawn + Vector2i(2 * step_x, 0))
 		result.append(spawn + Vector2i(0, step_y))
 	return result
 

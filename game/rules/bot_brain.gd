@@ -671,7 +671,7 @@ func _is_blocked(cell: Vector2i) -> bool:
 			or _blocked_cells.has(cell)
 
 
-## Christmas: bots walk around the ponds, as a slide would carry them off their plan. A bot
+## Christmas: bots walk around the ice, as a slide would carry them off their plan. A bot
 ## already on the ice may walk on it, or it could be stuck there.
 func _walk_blocked(cell: Vector2i) -> bool:
 	return _is_blocked(cell) or (_snap.grid.is_ice(cell) and not _snap.grid.is_ice(_cell))
