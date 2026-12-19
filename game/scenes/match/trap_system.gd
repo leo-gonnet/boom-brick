@@ -29,13 +29,11 @@ func host_check(actor_id: int, before: BotBrain.Snapshot) -> void:
 		if not built:
 			after_danger = _danger(after)
 			built = true
-		var cell := ArenaGrid.world_to_cell(player.latest_position)
-		var step := 1.0 / _state.stats_of(peer_id).speed()
-		if Trap.can_escape(_state.arena.grid, after_danger, cell, step, _blocked(after, cell)):
+		if _can_escape(peer_id, after, after_danger):
 			continue
 		if before_danger.is_empty():
 			before_danger = _danger(before)
-		if not Trap.can_escape(_state.arena.grid, before_danger, cell, step, _blocked(before, cell)):
+		if not _can_escape(peer_id, before, before_danger):
 			continue
 		_state.sealed_by[peer_id] = actor_id
 		_state.sealed_until[peer_id] = _state.round_time + Tuning.TRAP_CREDIT_TIME
@@ -53,9 +51,7 @@ func host_tick() -> void:
 		if player == null or not player.alive or _state.round_time > _state.sealed_until[peer_id]:
 			_unseal(peer_id)
 			continue
-		var cell := ArenaGrid.world_to_cell(player.latest_position)
-		var step := 1.0 / _state.stats_of(peer_id).speed()
-		if Trap.can_escape(_state.arena.grid, danger, cell, step, _blocked(snap, cell)):
+		if _can_escape(peer_id, snap, danger):
 			_unseal(peer_id)
 			print("[Match] player %d no longer sealed in" % peer_id)
 
@@ -67,6 +63,13 @@ func host_killer(victim: int, owner_id: int) -> int:
 	if _state.round_time > _state.sealed_until[victim]:
 		return owner_id
 	return _state.sealed_by[victim]
+
+
+func _can_escape(peer_id: int, snap: BotBrain.Snapshot,
+		danger: Dictionary[Vector2i, PackedVector2Array]) -> bool:
+	var position := _state.players[peer_id].latest_position
+	var blocked := _blocked(snap, ArenaGrid.world_to_cell(position))
+	return Trap.can_escape(_state.arena.grid, danger, position, 1.0 / _state.stats_of(peer_id).speed(), blocked)
 
 
 func _unseal(peer_id: int) -> void:

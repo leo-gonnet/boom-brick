@@ -16,11 +16,16 @@ static func threats(bombs: Array[BotBrain.BombInfo],
 	return result
 
 
-## Walking one cell every `step_time` seconds from `start`, without stopping: a player is on a cell
-## from half a step before reaching its centre to half a step after.
-static func can_escape(grid: ArenaGrid, danger: Dictionary[Vector2i, PackedVector2Array], start: Vector2i,
+## Walking one cell every `step_time` seconds from `position`, without stopping, after first going back
+## to its cell's centre: a player is on a cell from half a step before reaching its centre to half a step
+## after.
+static func can_escape(grid: ArenaGrid, danger: Dictionary[Vector2i, PackedVector2Array], position: Vector2,
 		step_time: float, blocked: Dictionary[Vector2i, bool]) -> bool:
-	var arrival: Dictionary[Vector2i, float] = {start: 0.0}
+	var start := ArenaGrid.world_to_cell(position)
+	var start_delay := position.distance_to(ArenaGrid.cell_to_world(start)) / ArenaGrid.CELL_SIZE * step_time
+	if _burns_during(danger, start, 0.0, start_delay + step_time * 0.5):
+		return false
+	var arrival: Dictionary[Vector2i, float] = {start: start_delay}
 	var queue: Array[Vector2i] = [start]
 	var index := 0
 	while index < queue.size():

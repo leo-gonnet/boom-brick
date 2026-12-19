@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 
 const STEP := 0.5
+const START := Vector2(1.5, 5.5) * ArenaGrid.CELL_SIZE
 const NO_BLOCKS: Dictionary[Vector2i, bool] = {}
 
 
@@ -33,34 +34,53 @@ func _danger(grid: ArenaGrid, bombs: Array[BotBrain.BombInfo]) -> Dictionary[Vec
 func test_own_bomb_with_a_way_out() -> void:
 	var grid := _corridor()
 	var danger := _danger(grid, [_bomb(Vector2i(1, 5), 2, 4.0)] as Array[BotBrain.BombInfo])
-	check(Trap.can_escape(grid, danger, Vector2i(1, 5), STEP, NO_BLOCKS), "runs out of the corridor")
+	check(Trap.can_escape(grid, danger, START, STEP, NO_BLOCKS), "runs out of the corridor")
 
 
 func test_enemy_bomb_seals_the_corridor() -> void:
 	var grid := _corridor()
 	var bombs: Array[BotBrain.BombInfo] = [_bomb(Vector2i(1, 5), 2, 4.0), _bomb(Vector2i(3, 5), 2, 3.0)]
 	var blocked: Dictionary[Vector2i, bool] = {Vector2i(3, 5): true}
-	check(not Trap.can_escape(grid, _danger(grid, bombs), Vector2i(1, 5), STEP, blocked), "the way out is a bomb")
+	check(not Trap.can_escape(grid, _danger(grid, bombs), START, STEP, blocked), "the way out is a bomb")
 
 
 func test_kicking_the_seal_away_opens_the_corridor() -> void:
 	var grid := _corridor()
 	var bombs: Array[BotBrain.BombInfo] = [_bomb(Vector2i(1, 5), 2, 3.0), _bomb(Vector2i(8, 5), 2, 2.0)]
 	var blocked: Dictionary[Vector2i, bool] = {Vector2i(8, 5): true}
-	check(Trap.can_escape(grid, _danger(grid, bombs), Vector2i(1, 5), STEP, blocked), "the seal slid to the far end")
+	check(Trap.can_escape(grid, _danger(grid, bombs), START, STEP, blocked), "the seal slid to the far end")
 
 
 func test_too_slow_to_outrun_the_blast() -> void:
 	var grid := _corridor()
 	var danger := _danger(grid, [_bomb(Vector2i(2, 5), 4, 1.0)] as Array[BotBrain.BombInfo])
-	check(Trap.can_escape(grid, danger, Vector2i(1, 5), 0.1, NO_BLOCKS), "fast: out in time")
-	check(not Trap.can_escape(grid, danger, Vector2i(1, 5), 0.5, NO_BLOCKS), "slow: caught in the corridor")
+	check(Trap.can_escape(grid, danger, START, 0.1, NO_BLOCKS), "fast: out in time")
+	check(not Trap.can_escape(grid, danger, START, 0.5, NO_BLOCKS), "slow: caught in the corridor")
 
 
 func test_a_calm_start_is_safe() -> void:
 	var grid := _corridor()
 	var danger := _danger(grid, [_bomb(Vector2i(8, 5), 1, 1.0)] as Array[BotBrain.BombInfo])
-	check(Trap.can_escape(grid, danger, Vector2i(1, 5), STEP, NO_BLOCKS), "out of reach")
+	check(Trap.can_escape(grid, danger, START, STEP, NO_BLOCKS), "out of reach")
+
+
+func test_the_start_cell_burns_before_the_player_is_off_it() -> void:
+	var grid := _corridor()
+	grid.set_cell(Vector2i(1, 4), ArenaGrid.Cell.FLOOR)
+	var blocked: Dictionary[Vector2i, bool] = {Vector2i(1, 4): true}
+	var late := _danger(grid, [_bomb(Vector2i(1, 4), 1, 0.6)] as Array[BotBrain.BombInfo])
+	var early := _danger(grid, [_bomb(Vector2i(1, 4), 1, 0.2)] as Array[BotBrain.BombInfo])
+	check(Trap.can_escape(grid, late, START, STEP, blocked), "off the start before the blast")
+	check(not Trap.can_escape(grid, early, START, STEP, blocked), "still half on the start")
+
+
+func test_a_player_past_a_cell_edge_is_further_from_safety() -> void:
+	var grid := _corridor()
+	var danger := _danger(grid, [_bomb(Vector2i(1, 5), 6, 2.9)] as Array[BotBrain.BombInfo])
+	var centre := Vector2(2.5, 5.5) * ArenaGrid.CELL_SIZE
+	var edge := Vector2(2.0, 5.5) * ArenaGrid.CELL_SIZE + Vector2.RIGHT
+	check(Trap.can_escape(grid, danger, centre, STEP, NO_BLOCKS), "from the centre: out in time")
+	check(not Trap.can_escape(grid, danger, edge, STEP, NO_BLOCKS), "from the far edge: caught in the corridor")
 
 
 func test_threats_keep_the_first_blast_on_a_cell() -> void:
