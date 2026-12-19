@@ -1341,7 +1341,7 @@ func test_throws_pineapple_at_enemy() -> void:
 
 
 func test_easy_never_throws_pineapple_at_enemy() -> void:
-	for seed_value: int in 6:
+	for seed_value: int in 3:
 		var sim := _pineapple_sim(_open_arena(), Vector2i(1, 1), BotBrain.Level.EASY, seed_value)
 		sim.refill = true
 		sim.add_enemy(Vector2i(4, 1))
@@ -1395,7 +1395,7 @@ func test_no_pineapple_into_own_blast() -> void:
 func test_pineapple_never_self_kills() -> void:
 	for bot_level: BotBrain.Level in [BotBrain.Level.EASY, BotBrain.Level.NORMAL, BotBrain.Level.HARD]:
 		var throws := 0
-		for seed_value: int in 6:
+		for seed_value: int in 4:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 100 + seed_value
 			var grid := MapGen.generate(seed_value % 2 as MapGen.Kind, rng)

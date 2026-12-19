@@ -1258,6 +1258,29 @@ def draw_mine_marker():
     return down(img)
 
 
+def draw_trap_lock():
+    """Kill feed icon for a seal-in: a shut padlock."""
+    img = new()
+    shackle, sd = mask((HI, HI))
+    sd.rounded_rectangle((36, 18, 92, 78), radius=28, fill=255)
+    hole, hd = mask((HI, HI))
+    hd.rounded_rectangle((48, 30, 80, 78), radius=16, fill=255)
+    shackle = minus(shackle, hole)
+    body, bd = mask((HI, HI))
+    bd.rounded_rectangle((24, 56, 104, 114), radius=14, fill=255)
+    paint(img, dilate(union(shackle, body), OUTLINE), PAL["ink"])
+    paint(img, shackle, PAL["stone_light"])
+    bottom_shade(img, shackle, PAL["stone_dark"], 6)
+    paint(img, body, PAL["spark"])
+    top_highlight(img, body, PAL["banana_light"], 10, alpha=200)
+    bottom_shade(img, body, PAL["banana_dark"], 10, alpha=220)
+    key, kd = mask((HI, HI))
+    kd.ellipse((56, 72, 72, 88), fill=255)
+    kd.polygon([(60, 82), (68, 82), (71, 102), (57, 102)], fill=255)
+    paint(img, key, PAL["ink"])
+    return down(img)
+
+
 def draw_skateboard_ride():
     """Small board seen from above, 4 facings (down, up, left, right) x 2 roll phases, 40x20 each.
 
@@ -3797,7 +3820,7 @@ def build_arena():
     names = ("floor", "floor_alt", "wall", *(f"border_{side}" for side in EDGE_SIDES), "brick", "bomb", "powerup_bomb",
              "powerup_flame", "powerup_speed", "powerup_glove", "powerup_skate",
              "powerup_blowgun", "powerup_mine", "powerup_hammer", "dart",
-             "blowgun_held", "mine_marker", "skateboard_ride", "banana_tree",
+             "blowgun_held", "mine_marker", "trap_lock", "skateboard_ride", "banana_tree",
              "banana_tree_empty", "rock", "player_dead", "bomb_spark")
     t = {n: Image.open(OUT / f"{n}.png").convert("RGBA") for n in names}
     sheet = Image.open(OUT / "explosion.png").convert("RGBA")
@@ -3954,6 +3977,7 @@ def main():
     save(draw_blowgun_held(), "blowgun_held.png")
     save(draw_confused_stars(), "confused_stars.png")
     save(draw_mine_marker(), "mine_marker.png")
+    save(draw_trap_lock(), "trap_lock.png")
     save(draw_hammer_swing(), "hammer_swing.png")
     save(draw_powerup_pineapple(), "powerup_pineapple.png")
     save(draw_pineapple(), "pineapple.png")

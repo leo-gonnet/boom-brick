@@ -44,10 +44,11 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 }
 
 # A full 1v1 match over the network: discovery, join, the host away, a late join held, results, host leaving.
+# On Reef, with sudden death late enough that the air runs out: air meters and drowning go over the network.
 group_match() {
 	# One round is enough to reach the results (--max-rounds=1: ties and draws would add rounds).
 	SCALE=3 LIMIT=120 run_godot host --auto-host --name=Hosty --auto-start=2 --bot --fast-rounds \
-		--sudden-death=5 --max-rounds=1 --quit-after-results --fake-pause=0.3:2
+		--map=Reef --sudden-death=24 --max-rounds=1 --quit-after-results --fake-pause=0.3:2
 	check "host is hosting" host "[Net] hosting on port $PORT" 15
 
 	SCALE=3 LIMIT=120 run_godot client --auto-discover --name=Clienty --bot --fast-rounds
@@ -82,17 +83,18 @@ group_rejoin() {
 	local bobby_pid=${PIDS[-1]}
 	check "Bobby plays round 1" bobby "[Match] round 1 grid"
 
-	check "host sees Ally away" rhost "'Ally' is away"
-	check "autopilot plays Ally's seat" rhost "[Match] autopilot on for"
-	check "host sees Ally back" rhost "'Ally' is back"
-	check "Ally's phone takes over again" rhost "[Match] autopilot off for"
-
+	# Right away, so Bobby comes back while round 1 still runs, even on a busy machine.
 	# Like Android killing the app: no goodbye (the game process, not its timeout wrapper).
 	pkill -9 -P "$bobby_pid" 2>/dev/null
 	# Same name, so the same test token: the host knows this phone.
 	SCALE=3 LIMIT=120 run_godot bobby2 --auto-join=127.0.0.1 --name=Bobby --bot --fast-rounds
 	check "host keeps Bobby's seat" rhost "'Bobby' dropped, seat kept"
 	check "Bobby waits for the next round" bobby2 "[Net] waiting for the next round"
+
+	check "host sees Ally away" rhost "'Ally' is away"
+	check "autopilot plays Ally's seat" rhost "[Match] autopilot on for"
+	check "host sees Ally back" rhost "'Ally' is back"
+	check "Ally's phone takes over again" rhost "[Match] autopilot off for"
 	check "host gives Bobby his seat back" rhost "'Bobby' is back in seat" 30
 	check "Ally holds the round break" rhost "[Match] round break held by" 30
 	check "Bobby sees the round break, not an empty screen" bobby2 "[Match] joined at the round break" 30

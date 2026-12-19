@@ -41,7 +41,7 @@ func host_try_place(peer_id: int, cell: Vector2i) -> void:
 	var known := ArenaGrid.world_to_cell(player.latest_position)
 	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE:
 		return
-	var before := _match.trap_system.host_threats()
+	var before := _match.trap_system.host_threats(peer_id, cell, _state.stats[peer_id].flame_range)
 	_match._rpc_bomb_placed.rpc(_state.next_bomb_id, cell, peer_id, _state.stats[peer_id].flame_range)
 	_state.next_bomb_id += 1
 	_match.trap_system.host_check(peer_id, before)
@@ -61,7 +61,7 @@ func host_try_push(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 		return
 	var end := BombSlide.end_cell(cell, direction, _slide_blocked)
 	if end != cell:
-		var before := _match.trap_system.host_threats()
+		var before := _match.trap_system.host_threats(peer_id, end, bomb.flame_range)
 		_match._rpc_bomb_pushed.rpc(bomb.id, cell, direction, end)
 		_state.record.line(peer_id).pushes += 1
 		_match.trap_system.host_check(peer_id, before)

@@ -1,5 +1,6 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
 const BotTests := preload("res://tests/test_bot_brain.gd")
 
 const WEST := Vector2i(2, 5)
@@ -116,6 +117,23 @@ func test_digs_to_a_vent_when_boxed_in() -> void:
 		sim.grid.set_cell(brick, ArenaGrid.Cell.BRICK)
 	check(_breathes_at(sim, WEST, Tuning.AIR_MAX), "bombs its way out and breathes")
 	check(not sim.drowned, "in time")
+
+
+func test_digs_out_of_a_reef_start_in_one_breath() -> void:
+	var sim := _reef_sim(Vector2i(11, 1), Tuning.AIR_MAX, 0.0)
+	sim.capacity = 1
+	sim.grid = ArenaHelper.from_rows([
+		"...bb.#b...",
+		".b##...#.b.",
+		"bb#b#.b#b#b",
+		"#.#b#.##b.b",
+		"...........",
+		"#.###.#b#.b",
+		"bb#bb.bbb#b",
+		".b##...#bb.",
+		"...bb.b#...",
+	])
+	check(_breathes_at(sim, EAST, Tuning.AIR_MAX + Tuning.GASP_TIME), "two bricks from the vent: bombs its way to it")
 
 
 func test_never_bombs_a_vent() -> void:

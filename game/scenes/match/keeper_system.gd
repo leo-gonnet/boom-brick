@@ -94,7 +94,7 @@ func _host_send_mad(visit: int) -> void:
 
 func _host_act() -> void:
 	var mad_visit := _state.keeper_mad_visit
-	if mad_visit >= 0 and _state.round_time >= Keeper.aim_time(mad_visit):
+	if mad_visit >= 0 and _state.round_time >= Keeper.aim_send_time(mad_visit):
 		_state.keeper_mad_visit = -1
 		if _state.round_time < Keeper.visit_time(mad_visit):
 			_host_send_mad(mad_visit)

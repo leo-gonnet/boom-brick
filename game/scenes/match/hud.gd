@@ -53,6 +53,7 @@ const CAUSE_ICONS: Dictionary[MatchRecord.Cause, Texture2D] = {
 	MatchRecord.Cause.CANNON: preload("res://assets/sprites/pirate_cannon.png"),
 	MatchRecord.Cause.WALL: preload("res://assets/sprites/stone_block.png"),
 	MatchRecord.Cause.DROWN: preload("res://assets/sprites/reef_bubble.png"),
+	MatchRecord.Cause.TRAP: preload("res://assets/sprites/trap_lock.png"),
 }
 
 var _target_score := 3
@@ -353,7 +354,7 @@ func add_kill(killer_id: int, victim_id: int, cause: MatchRecord.Cause) -> void:
 	if killer_id != 0:
 		row.add_child(_feed_name(killer_id))
 	var icon := TextureRect.new()
-	icon.texture = CAUSE_ICONS.get(cause, CAUSE_ICONS[MatchRecord.Cause.BOMB])
+	icon.texture = CAUSE_ICONS[cause]
 	icon.custom_minimum_size = Vector2(FEED_ICON_SIZE, FEED_ICON_SIZE)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -406,12 +407,16 @@ func _free_queued_lines() -> void:
 func show_death_cause(killer_id: int, victim_id: int, cause: MatchRecord.Cause, chain: PackedInt32Array) -> void:
 	var thing: String = CAUSE_NAMES[cause]
 	var text := "The %s got you" % thing
-	if killer_id == victim_id:
+	if cause == MatchRecord.Cause.DROWN:
+		text = "You ran out of air"
+	elif cause == MatchRecord.Cause.TRAP:
+		text = "Trapped: no way out"
+		if Net.players.has(killer_id):
+			text = "%s trapped you: no way out" % _death_name(killer_id, victim_id)
+	elif killer_id == victim_id:
 		text = "Your own %s got you" % thing
 	elif killer_id != 0 and Net.players.has(killer_id):
 		text = "%s's %s got you" % [_death_name(killer_id, victim_id), thing]
-		if cause == MatchRecord.Cause.TRAP:
-			text = "%s trapped you: no way out" % _death_name(killer_id, victim_id)
 	if chain.size() >= 2 and chain[chain.size() - 1] == killer_id:
 		text = _chain_story(chain, victim_id, thing)
 	_death_text.text = "[center]%s[/center]" % text

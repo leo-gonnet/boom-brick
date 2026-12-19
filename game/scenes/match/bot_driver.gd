@@ -140,7 +140,8 @@ func build_shared_snapshot() -> BotBrain.Snapshot:
 		var shot_in := Cannons.fire_time(_state.cannon_shots) - _state.round_time
 		if shot_in <= Tuning.BOMB_FUSE:
 			snap.add_pineapple(Cannons.cell(_state.cannon_shots), Cannons.RANGE, shot_in)
-	if _state.has_keeper and _state.keeper_mood == Keeper.Mood.MAD and _state.keeper_visit >= 0:
+	if _state.has_keeper and _state.keeper_mood == Keeper.Mood.MAD and _state.keeper_visit >= 0 \
+			and _state.round_time >= Keeper.aim_time(_state.keeper_visit):
 		var time_left := Keeper.visit_time(_state.keeper_visit) - _state.round_time
 		if time_left >= -Keeper.RANGE / Tuning.KEEPER_DART_SPEED:
 			snap.keeper_post = _state.keeper_post
