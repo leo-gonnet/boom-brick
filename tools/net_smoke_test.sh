@@ -44,10 +44,11 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 }
 
 # A full 1v1 match over the network: discovery, join, the host away, a late join held, results, host leaving.
+# On Reef, with sudden death late enough that the air runs out: air meters and drowning go over the network.
 group_match() {
 	# One round is enough to reach the results (--max-rounds=1: ties and draws would add rounds).
 	SCALE=3 LIMIT=120 run_godot host --auto-host --name=Hosty --auto-start=2 --bot --fast-rounds \
-		--sudden-death=5 --max-rounds=1 --quit-after-results --fake-pause=0.3:2
+		--map=Reef --sudden-death=24 --max-rounds=1 --quit-after-results --fake-pause=0.3:2
 	check "host is hosting" host "[Net] hosting on port $PORT" 15
 
 	SCALE=3 LIMIT=120 run_godot client --auto-discover --name=Clienty --bot --fast-rounds
