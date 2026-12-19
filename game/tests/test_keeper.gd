@@ -99,6 +99,8 @@ func test_never_aims_point_blank() -> void:
 func test_mad_visit_aims_briefly_then_fires_and_leaves() -> void:
 	check_near(Keeper.aim_time(0), Tuning.KEEPER_FIRST - Tuning.KEEPER_AIM, "aims just before his visit")
 	check(Keeper.plan_time(0) < Keeper.aim_time(0), "picks his lane after the visit is planned")
+	check(Keeper.plan_time(0) < Keeper.aim_send_time(0) and Keeper.aim_send_time(0) < Keeper.aim_time(0),
+			"his aim goes out before he shows it, after the visit is planned")
 	check_near(Keeper.arrive_time(0, Keeper.Mood.MAD), Keeper.aim_time(0), "mad: shows up as he aims")
 	check_near(Keeper.arrive_time(0, Keeper.Mood.FEED), Keeper.plan_time(0), "feeding: shows up with the warning")
 	check_near(Keeper.leave_time(0, Keeper.Mood.MAD), Keeper.visit_time(0) + Tuning.KEEPER_MAD_LINGER, "after the shot")

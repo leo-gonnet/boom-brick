@@ -64,6 +64,7 @@ const KEEPER_FEED_MIN := 2
 const KEEPER_FEED_MAX := 3
 const KEEPER_THROW_FLIGHT := 0.6
 const KEEPER_AIM := 0.5
+const KEEPER_AIM_SEND_LEAD := 0.25  # the mad keeper's aim goes out this early, so Wi-Fi delay does not eat the warning
 const KEEPER_DART_SPEED := 7.0
 const KEEPER_MIN_DISTANCE := 4
 const KEEPER_MAD_LINGER := 0.6
