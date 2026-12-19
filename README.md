@@ -1,18 +1,19 @@
 <div align="center">
 
-# 💣 Boom Brick
+<img src="docs/banner.png" alt="Boom Brick" width="100%">
 
 **Drop bombs. Blast crates. Be the last monkey standing.**
 
 A party game for friends in the same room. Everyone joins from their own phone or laptop over the local Wi-Fi, with no accounts and no setup.
 
-[![Download](https://img.shields.io/github/v/release/leo-gonnet/boom-brick?label=download&style=for-the-badge&color=f59e0b)](https://github.com/leo-gonnet/boom-brick/releases)
+[![Download](https://img.shields.io/github/v/release/leo-gonnet/boom-brick?label=download&style=for-the-badge&color=f59e0b)](https://github.com/leo-gonnet/boom-brick/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/leo-gonnet/boom-brick/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/leo-gonnet/boom-brick/actions/workflows/ci.yml)
-![Android | Linux | Windows](https://img.shields.io/badge/Android%20%7C%20Linux%20%7C%20Windows-Godot%204-478cbf?style=for-the-badge)
+[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](LICENSE)
+[![Made with Godot](https://img.shields.io/badge/made%20with-Godot-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
 
-![A cannon shot sweeps the pirate deck and takes out the green monkey](docs/screenshot.jpg)
+![Monkeys drop bombs in the jungle, blasts crack crates open and everyone runs for cover](docs/gameplay.gif)
 
-| ![Zoo: the keeper rises from the wall, his landing cells glowing](docs/screenshot-zoo.jpg) | ![Christmas: gift boxes, snowmen and frozen ponds](docs/screenshot-christmas.jpg) |
+| ![Pirate: a cannon shot sweeps the deck from wall to wall](docs/screenshot-pirate.jpg) | ![Christmas: gift boxes, snowmen and slippery ice ponds](docs/screenshot-christmas.jpg) |
 |---|---|
 
 </div>
@@ -20,44 +21,58 @@ A party game for friends in the same room. Everyone joins from their own phone o
 ## Why you'll love it
 - **One button.** Move, drop a bomb. Anyone gets it at once.
 - **Short rounds.** Then stone blocks spiral in and close the arena.
-- **A new map every round.** Each brings its own twist: river currents, ice, cannons, a moody zoo keeper, a reef where you swim from vent to vent for air.
+- **A new map every round.** Each brings its own twist: river currents, ice, cannons, a moody zoo keeper and more.
 - **Items with attitude.** Blowguns, hidden mines, hammers, throwable pineapples and more.
 - **Bots that play fair.** Several levels. They fill empty seats and see only what you see.
 - **Made for phones.** Lost Wi-Fi, a call, a killed app: you rejoin and keep your seat.
 - **All home-made.** Every sprite, sound and song comes from scripts in `tools/`.
 
+## Download
+
+<div align="center">
+
+[![Android](https://img.shields.io/badge/Android-APK-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/leo-gonnet/boom-brick/releases/latest/download/boom-brick-android.apk)
+[![Windows](https://img.shields.io/badge/Windows-EXE-0078d4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/leo-gonnet/boom-brick/releases/latest/download/boom-brick-windows.exe)
+[![Linux](https://img.shields.io/badge/Linux-x86__64-fcc624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/leo-gonnet/boom-brick/releases/latest/download/boom-brick-linux.x86_64)
+
+</div>
+
+Everyone in the game needs the same version. Older versions are on the [Releases](https://github.com/leo-gonnet/boom-brick/releases) page.
+
+- **Android:** open the APK and allow your browser to install apps when asked.
+- **Windows:** the game is not signed. At "Windows protected your PC", click **More info → Run anyway**.
+- **Linux:** make the file executable (`chmod +x boom-brick-linux.x86_64`), then run it.
+
 ## Play
-1. Grab the APK, Linux or Windows file from [Releases](https://github.com/leo-gonnet/boom-brick/releases). Everyone needs the same version.
+1. Join the same Wi-Fi. A phone's hotspot works too.
 2. One player taps **Multiplayer → Host**. The others tap **Join** and pick the game.
 3. Or play **Single player** against bots.
 
-On Windows, the game is not signed: at "Windows protected your PC", click **More info → Run anyway**. When the firewall asks, allow access on private networks, or nobody can find your game. Your Wi-Fi must be a private network too: **Settings → Network & internet → Wi-Fi → your network → Network profile type → Private**.
-
 Keys: arrows or WASD to move, Space to drop. Gamepads and touch work too.
 
-## Develop
-Needs Godot (exact version in [`AGENTS.md`](AGENTS.md)). Android builds also need a JDK and the Android SDK.
-```sh
-godot --headless --path game --import    # once per fresh clone
-tools/test.sh                            # all tests (what CI runs)
-tools/build.sh Linux                     # or Windows, or: tools/build.sh Android debug
-```
-Release: push a tag like `v0.3.0`. CI builds and publishes it. Versions come from git only.
+## Troubleshooting
+<details>
+<summary><b>The game doesn't show up in Join</b></summary>
 
-Contributors and agents: read [`AGENTS.md`](AGENTS.md) and [`docs/design.md`](docs/design.md).
+- Check that everyone is on the same Wi-Fi network, not a guest network: guest and public Wi-Fi often keep devices from seeing each other. A phone's hotspot is a good fallback.
+- On Windows, allow the game through the firewall on private networks, and make your Wi-Fi a private network: **Settings → Network & internet → Wi-Fi → your network → Network profile type → Private**.
+- Still nothing? On the Join screen, type the IP address shown in the host's lobby.
+</details>
 
 <details>
-<summary>Android signing key (once)</summary>
+<summary><b>"Different version"</b></summary>
 
-Android updates an app only with the same key. Back it up outside the repo: if it is lost, every phone must reinstall.
-```sh
-keytool -genkeypair -v -keystore ~/boom-brick-release.keystore -alias boom-brick \
-  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Boom Brick"
-gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -w0 ~/boom-brick-release.keystore)
-gh secret set ANDROID_KEYSTORE_ALIAS --body boom-brick
-gh secret set ANDROID_KEYSTORE_PASSWORD
-```
+Everyone must run the same version. Download the latest one on every device.
 </details>
+
+<details>
+<summary><b>Someone dropped out mid-game</b></summary>
+
+Open the game again on the same device: it rejoins the match and takes back its seat. A bot plays for you while you're away.
+</details>
+
+## Contributing
+Bug reports and ideas are welcome in [Issues](https://github.com/leo-gonnet/boom-brick/issues). To build the game or send a change, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 [MIT](LICENSE). Fonts in `game/assets/fonts/` keep their own licenses (Apache 2.0, OFL).
