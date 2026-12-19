@@ -2136,7 +2136,7 @@ def draw_explosion_sheet():
 LOGO_MONKEY_H = 212   # height of the monkey and bomb in the 220 px tall logo
 
 
-def draw_logo():
+def draw_logo(out_size=(600, 220)):
     W, H = 600 * S, 220 * S
     img = new(W, H)
     # The app icon's monkey with its bomb, so the menu matches the launcher.
@@ -2180,7 +2180,7 @@ def draw_logo():
     bottom_shade(img, tm, "#C2410C", 5 * S, alpha=170, blur=S)
 
     img.alpha_composite(art, (0, (H - art.height) // 2))
-    return down(img, (600, 220))
+    return down(img, out_size)
 
 
 def hills_polygon(W, H, base, amp, freq, phase, seed):
@@ -2210,7 +2210,7 @@ def leaf(draw, x, y, length, width, angle, fill, vein):
     draw.line((x, y, x + length * 0.85 * ca, y + length * 0.85 * sa), fill=vein, width=max(2, int(width * 0.12)))
 
 
-def draw_menu_background():
+def draw_menu_background(out_size=(1152, 648)):
     W, H = 1152 * S, 648 * S
     img = Image.new("RGBA", (W, H))
     d = ImageDraw.Draw(img)
@@ -2284,7 +2284,7 @@ def draw_menu_background():
     for i in range(14):
         x = (i + 0.5) / 14 * W + rnd.uniform(-30, 30) * S
         leaf(d, x, 0, rnd.uniform(60, 90) * S, 20 * S, 90 + rnd.uniform(-25, 25), leafc, vein)
-    return down(img, (1152, 648))
+    return down(img, out_size)
 
 
 ICON = 256          # app icon size; the art is drawn in these units
