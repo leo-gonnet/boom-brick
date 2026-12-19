@@ -59,7 +59,7 @@ func think_item(intent: BotBrain.Intent, reachable: Array[Vector2i], reach: BotB
 		brain._set_goal(BotBrain.Goal.ITEM, BotBrain._path_to(reach.parents, spot))
 		brain._goal_follows_enemy = follows
 		return
-	if brain._item_held >= brain._profile.item_patience and dump_item(intent):
+	if (brain._item_held >= brain._profile.item_patience or brain._air.is_walled_in()) and dump_item(intent):
 		return
 	brain._wander(reachable, reach)
 

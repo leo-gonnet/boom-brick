@@ -3,6 +3,8 @@ extends RefCounted
 
 const BRICK_REACH := 20
 const BRICK_VALUE := 3.0
+const BRICK_STEP_COST := 0.7
+const BRICK_NOISE := 1.5
 const PUSH_REACH := 8
 const HUNT_GOAL_TIME := 1.5
 const PENDING_BOMB_TIME := 0.5
@@ -1059,7 +1061,7 @@ func _think(intent: Intent) -> void:
 	if best != NO_CELL:
 		_set_goal(Goal.POWER_UP, _path_to(reach.parents, best))
 		return
-	if _snap.confused:
+	if _snap.confused or _air.digs(reachable, reach):
 		return
 	if _mine_zone.has(_cell) and _items.leave_mine_zone(reachable, reach):
 		return
@@ -1079,13 +1081,9 @@ func _think(intent: Intent) -> void:
 	# bomb would drift away).
 	var best_score := -INF
 	for cell: Vector2i in reachable:
-		if depths[cell] > BRICK_REACH or _bad_spots.has(cell) or _bombs.has(cell) \
-				or _snap.grid.is_water(cell) or _air.is_vent(cell):
+		if not _is_brick_spot(cell, depths):
 			continue
-		var value := _spot_value(cell)
-		if value <= 0.0:
-			continue
-		var score := value - depths[cell] * 0.7 + _rng.randf_range(0.0, 1.5) + _air.dig_bias(cell)
+		var score := _spot_value(cell) - depths[cell] * BRICK_STEP_COST + _rng.randf_range(0.0, BRICK_NOISE)
 		if _mine_zone.has(cell):
 			score -= BRICK_VALUE
 		if score > best_score:
@@ -1319,6 +1317,11 @@ func _try_push(intent: Intent) -> bool:
 					return true
 				return false
 	return false
+
+
+func _is_brick_spot(cell: Vector2i, depths: Dictionary[Vector2i, int]) -> bool:
+	return depths[cell] <= BRICK_REACH and not _bad_spots.has(cell) and not _bombs.has(cell) \
+			and not _snap.grid.is_water(cell) and not _air.is_vent(cell) and _spot_value(cell) > 0.0
 
 
 func _spot_value(cell: Vector2i) -> float:
