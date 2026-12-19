@@ -11,6 +11,8 @@ const BASE_FLAME_RANGE := 1
 const BOMB_FUSE := 4.0
 const FLAME_LIFETIME := 0.5
 const TRAP_CREDIT_TIME := BOMB_FUSE + FLAME_LIFETIME  # how long a seal-in keeps the sealer's kill credit
+const TRAP_CHECK_CELLS := 3  # how far past its flames a new bomb or pineapple is checked for sealing anyone in
+const TRAP_RECHECK_TIME := 0.25  # how often a sealed-in player is checked for a way out again
 const BOMB_SLIDE_SPEED := 7.0
 
 const CONVEYOR_SPEED := 1.0
