@@ -31,7 +31,7 @@ A party game for friends in the same room. Everyone joins from their own phone o
 2. One player taps **Multiplayer → Host**. The others tap **Join** and pick the game.
 3. Or play **Single player** against bots.
 
-On Windows, the game is not signed: at "Windows protected your PC", click **More info → Run anyway**. When the firewall asks, allow access on private networks, or nobody can find your game.
+On Windows, the game is not signed: at "Windows protected your PC", click **More info → Run anyway**. When the firewall asks, allow access on private networks, or nobody can find your game. Your Wi-Fi must be a private network too: **Settings → Network & internet → Wi-Fi → your network → Network profile type → Private**.
 
 Keys: arrows or WASD to move, Space to drop. Gamepads and touch work too.
 
