@@ -13,8 +13,6 @@ const HANDY_TIME := 1.5
 const HANDY_AIR := 3.0
 ## Air drains while the bot walks away from the vent: spare time shrinks up to twice as fast as the clock.
 const SPARE_SHRINK := 2.0
-## Boxed in by bricks: score lost per step a brick spot is from a vent, digging through bricks.
-const DIG_PULL := 1.5
 
 
 class Vent:
@@ -72,6 +70,8 @@ func _plan(spare: float) -> bool:
 	if not _walks_to_a_vent(reach) and not _steps_to_air().has(brain._cell):
 		_dig_steps = _steps_to_air(true)
 	if not _dig_steps.is_empty():
+		# No spare air to trust: update() re-plans at every check until the bot breaks through.
+		_spare = -INF
 		return false
 	var best := _best_vent(reach)
 	if best == BotBrain.NO_CELL:
@@ -96,7 +96,7 @@ func _go(reach: BotBrain.Reach, vent: Vector2i) -> void:
 
 ## `reach`: the escape search with the bomb it is about to drop.
 func allows_bomb(reach: BotBrain.Reach) -> bool:
-	if brain._snap.air == INF or not _dig_steps.is_empty():
+	if brain._snap.air == INF or is_walled_in():
 		return true
 	if _best_vent(reach) != BotBrain.NO_CELL:
 		return _spare > 0.0
@@ -157,9 +157,28 @@ func _best_in_time(reach: BotBrain.Reach, margin: float, refill: float) -> Vecto
 	return best
 
 
-## Walled in by bricks, a spot closer to a vent is worth more to bomb.
-func dig_bias(cell: Vector2i) -> float:
-	return -DIG_PULL * _dig_steps.get(cell, 0)
+func is_walled_in() -> bool:
+	return not _dig_steps.is_empty()
+
+
+## Walled in by bricks, air comes first: bombs the brick spot closest to a vent, or waits by it while its bombs are
+## out. True when it has a goal.
+func digs(reachable: Array[Vector2i], reach: BotBrain.Reach) -> bool:
+	if not is_walled_in() or brain._snap.item != PowerUp.Kind.NONE:
+		return false
+	var can_bomb := brain._can_bomb()
+	var best := BotBrain.NO_CELL
+	for cell: Vector2i in reachable:
+		if not _dig_steps.has(cell) or (can_bomb and not brain._is_brick_spot(cell, reach.depths)):
+			continue
+		if best == BotBrain.NO_CELL or _dig_steps[cell] < _dig_steps[best] \
+				or (_dig_steps[cell] == _dig_steps[best] and reach.depths[cell] < reach.depths[best]):
+			best = cell
+	if best == BotBrain.NO_CELL:
+		return false
+	var goal := BotBrain.Goal.BRICK if can_bomb else BotBrain.Goal.WANDER
+	brain._set_goal(goal, BotBrain._path_to(reach.parents, best))
+	return true
 
 
 func _walks_to_a_vent(reach: BotBrain.Reach) -> bool:

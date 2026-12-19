@@ -83,6 +83,29 @@ func test_a_player_past_a_cell_edge_is_further_from_safety() -> void:
 	check(not Trap.can_escape(grid, danger, edge, STEP, NO_BLOCKS), "from the far edge: caught in the corridor")
 
 
+func test_confusion_wears_off_on_the_way_out() -> void:
+	var grid := _corridor()
+	var danger := _danger(grid, [_bomb(Vector2i(1, 5), 7, 3.0)] as Array[BotBrain.BombInfo])
+	check(Trap.can_escape(grid, danger, START, 0.25, NO_BLOCKS, 1.0, 2.0), "slow for a second, then out in time")
+	check(not Trap.can_escape(grid, danger, START, 0.25, NO_BLOCKS, 3.0, 2.0), "slow too long: caught")
+
+
+func test_waits_for_a_flame_to_die_down() -> void:
+	var grid := _corridor()
+	var flames: Dictionary[Vector2i, float] = {Vector2i(3, 5): 0.8}
+	var bombs: Dictionary[Vector2i, BotBrain.BombInfo] = {Vector2i(1, 5): _bomb(Vector2i(1, 5), 7, 4.0)}
+	check(Trap.can_escape(grid, BotDanger.danger_map(grid, bombs, flames), START, 0.25, NO_BLOCKS),
+			"waits next to the flame, then runs out")
+
+
+func test_a_rekeyed_seat_keeps_its_seals() -> void:
+	var sealed_by: Dictionary[int, int] = {2: 1, 1: 3}
+	var sealed_until: Dictionary[int, float] = {2: 5.0, 1: 6.0}
+	Trap.rekey(sealed_by, sealed_until, 1, 7)
+	check_eq(sealed_by, {2: 7, 7: 3} as Dictionary[int, int], "credit and seal follow the seat")
+	check_eq(sealed_until, {2: 5.0, 7: 6.0} as Dictionary[int, float], "until follows the sealed seat")
+
+
 func test_threats_keep_the_first_blast_on_a_cell() -> void:
 	var late := _bomb(Vector2i(4, 4), 1, 3.0)
 	var early := _bomb(Vector2i(4, 4), 2, 1.0)

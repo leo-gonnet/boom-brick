@@ -26,6 +26,7 @@ var _post := Keeper.NO_POST
 var _cells: Array[Vector2i] = []
 var _landed := true
 var _thrown := -1
+var _heard := -1
 var _keeper := Sprite2D.new()
 var _flight := Node2D.new()
 var _peek: Tween
@@ -60,6 +61,7 @@ func reset(on: bool) -> void:
 	_cells.clear()
 	_landed = true
 	_thrown = -1
+	_heard = -1
 	_keeper.hide()
 	queue_redraw()
 	_flight.queue_redraw()
@@ -92,7 +94,6 @@ func show_visit(visit: int, mood: Keeper.Mood, post: Vector2i, cells: Array[Vect
 	_landed = mood == Keeper.Mood.MAD
 	_keeper.position = ArenaGrid.cell_to_world(post)
 	_keeper.flip_h = Keeper.direction(post) == Vector2i.LEFT
-	Audio.play("keeper_whistle" if mood == Keeper.Mood.FEED else "keeper_angry", 0.03, _pan())
 
 
 func bananas_landed() -> void:
@@ -106,6 +107,9 @@ func advance(time: float) -> void:
 		return
 	_stop_peek()
 	_time = time
+	if _visit >= 0 and _heard != _visit and time >= Keeper.arrive_time(_visit, _mood):
+		_heard = _visit
+		Audio.play("keeper_whistle" if _mood == Keeper.Mood.FEED else "keeper_angry", 0.03, _pan())
 	if _visit >= 0 and _mood == Keeper.Mood.FEED and _thrown != _visit and time >= Keeper.visit_time(_visit):
 		_thrown = _visit
 		Audio.play("pineapple_throw", 0.06, _pan())

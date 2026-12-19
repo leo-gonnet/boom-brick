@@ -5,6 +5,7 @@ extends RefCounted
 
 var _match: Match
 var _state: MatchState
+var _recheck_in := 0.0
 
 
 func _init(match_node: Match, state: MatchState) -> void:
@@ -12,28 +13,32 @@ func _init(match_node: Match, state: MatchState) -> void:
 	_state = state
 
 
-## Take this just before the action, then pass it to host_check.
-func host_threats() -> BotBrain.Snapshot:
-	return _match.bot_driver.build_shared_snapshot()
-
-
-func host_check(actor_id: int, before: BotBrain.Snapshot) -> void:
-	var after := _match.bot_driver.build_shared_snapshot()
-	var after_danger: Dictionary[Vector2i, PackedVector2Array] = {}
-	var before_danger: Dictionary[Vector2i, PackedVector2Array] = {}
-	var built := false
+## Take this just before the action on `cell`, then pass it to host_check.
+func host_threats(actor_id: int, cell: Vector2i, flame_range: int) -> Before:
+	var before := Before.new()
 	for peer_id: int in _state.players:
 		var player := _state.players[peer_id]
-		if peer_id == actor_id or not player.alive:
-			continue
-		if not built:
-			after_danger = _danger(after)
-			built = true
-		if _can_escape(peer_id, after, after_danger):
+		var at := ArenaGrid.world_to_cell(player.latest_position)
+		if peer_id != actor_id and player.alive \
+				and absi(at.x - cell.x) + absi(at.y - cell.y) <= flame_range + Tuning.TRAP_CHECK_CELLS:
+			before.near.append(peer_id)
+	if not before.near.is_empty():
+		before.snap = _match.bot_driver.build_shared_snapshot()
+	return before
+
+
+func host_check(actor_id: int, before: Before) -> void:
+	if before.near.is_empty():
+		return
+	var after := _match.bot_driver.build_shared_snapshot()
+	var after_danger := _danger(after)
+	var before_danger: Dictionary[Vector2i, PackedVector2Array] = {}
+	for peer_id: int in before.near:
+		if not _state.players[peer_id].alive or _can_escape(peer_id, after, after_danger):
 			continue
 		if before_danger.is_empty():
-			before_danger = _danger(before)
-		if not _can_escape(peer_id, before, before_danger):
+			before_danger = _danger(before.snap)
+		if not _can_escape(peer_id, before.snap, before_danger):
 			continue
 		_state.sealed_by[peer_id] = actor_id
 		_state.sealed_until[peer_id] = _state.round_time + Tuning.TRAP_CREDIT_TIME
@@ -41,9 +46,13 @@ func host_check(actor_id: int, before: BotBrain.Snapshot) -> void:
 
 
 ## A seal ends once the player has a way out again (a kick, a hammer, a power-up) or its time is up.
-func host_tick() -> void:
+func host_tick(delta: float) -> void:
 	if _state.sealed_by.is_empty():
 		return
+	_recheck_in -= delta
+	if _recheck_in > 0.0:
+		return
+	_recheck_in = Tuning.TRAP_RECHECK_TIME
 	var snap := _match.bot_driver.build_shared_snapshot()
 	var danger := _danger(snap)
 	for peer_id: int in _state.sealed_by.keys():
@@ -54,6 +63,10 @@ func host_tick() -> void:
 		if _can_escape(peer_id, snap, danger):
 			_unseal(peer_id)
 			print("[Match] player %d no longer sealed in" % peer_id)
+
+
+func rekey(old_id: int, new_id: int) -> void:
+	Trap.rekey(_state.sealed_by, _state.sealed_until, old_id, new_id)
 
 
 ## Who gets the kill when `owner_id`'s flame kills `victim`.
@@ -69,7 +82,9 @@ func _can_escape(peer_id: int, snap: BotBrain.Snapshot,
 		danger: Dictionary[Vector2i, PackedVector2Array]) -> bool:
 	var position := _state.players[peer_id].latest_position
 	var blocked := _blocked(snap, ArenaGrid.world_to_cell(position))
-	return Trap.can_escape(_state.arena.grid, danger, position, 1.0 / _state.stats_of(peer_id).speed(), blocked)
+	var stats := _state.stats_of(peer_id)
+	return Trap.can_escape(_state.arena.grid, danger, position, 1.0 / stats.walk_speed(false), blocked,
+			stats.confused_left, 1.0 / stats.speed())
 
 
 func _unseal(peer_id: int) -> void:
@@ -91,3 +106,10 @@ func _blocked(snap: BotBrain.Snapshot, start: Vector2i) -> Dictionary[Vector2i, 
 		if bomb.cell != start:
 			blocked[bomb.cell] = true
 	return blocked
+
+
+class Before:
+	extends RefCounted
+	## Alive enemies of the actor near enough to be sealed in.
+	var near: Array[int] = []
+	var snap: BotBrain.Snapshot

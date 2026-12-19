@@ -123,7 +123,11 @@ func speed_bonus() -> float:
 
 
 func speed() -> float:
-	var walk := CONFUSED_SPEED if is_confused() else BASE_SPEED + speed_bonus()
+	return walk_speed(is_confused())
+
+
+func walk_speed(confused: bool) -> float:
+	var walk := CONFUSED_SPEED if confused else BASE_SPEED + speed_bonus()
 	return walk * GASP_SPEED_FACTOR if gasping else walk
 
 

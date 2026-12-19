@@ -29,6 +29,11 @@ static func aim_time(visit: int) -> float:
 	return visit_time(visit) - Tuning.KEEPER_AIM
 
 
+## The host sends a mad keeper's aim ahead of aim_time; every peer shows it only from aim_time.
+static func aim_send_time(visit: int) -> float:
+	return aim_time(visit) - Tuning.KEEPER_AIM_SEND_LEAD
+
+
 static func land_time(visit: int) -> float:
 	return visit_time(visit) + Tuning.KEEPER_THROW_FLIGHT
 

@@ -666,7 +666,7 @@ func _host_tick(delta: float) -> void:
 				_rpc_player_died.rpc(peer_id, 0, MatchRecord.Cause.BOMB, PackedInt32Array())
 			continue
 		power_up_system.host_pick_up(peer_id, cell)
-	trap_system.host_tick()
+	trap_system.host_tick(delta)
 
 	if _showdown_wait > 0.0:
 		_showdown_wait = maxf(_showdown_wait - delta, 0.0)
@@ -880,6 +880,7 @@ func _remove_round_player(peer_id: int) -> void:
 		_state.players.erase(peer_id)
 	_state.stats.erase(peer_id)
 	_state.item_actions.erase(peer_id)
+	_state.air.erase(peer_id)
 	_hud.remove_player(peer_id)
 
 
@@ -900,6 +901,7 @@ func _on_player_rekeyed(old_id: int, new_id: int) -> void:
 		_scores[new_id] = _scores[old_id]
 		_scores.erase(old_id)
 	_state.record.rekey(old_id, new_id)
+	trap_system.rekey(old_id, new_id)
 	_ready_peers.erase(old_id)
 	if _state.players.has(old_id) and _state.phase != Phase.ROUND_OVER:
 		_remove_round_player(old_id)

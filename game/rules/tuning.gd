@@ -11,6 +11,8 @@ const BASE_FLAME_RANGE := 1
 const BOMB_FUSE := 4.0
 const FLAME_LIFETIME := 0.5
 const TRAP_CREDIT_TIME := BOMB_FUSE + FLAME_LIFETIME  # how long a seal-in keeps the sealer's kill credit
+const TRAP_CHECK_CELLS := 3  # how far past its flames a new bomb or pineapple is checked for sealing anyone in
+const TRAP_RECHECK_TIME := 0.25  # how often a sealed-in player is checked for a way out again
 const BOMB_SLIDE_SPEED := 7.0
 
 const CONVEYOR_SPEED := 1.0
@@ -64,6 +66,7 @@ const KEEPER_FEED_MIN := 2
 const KEEPER_FEED_MAX := 3
 const KEEPER_THROW_FLIGHT := 0.6
 const KEEPER_AIM := 0.5
+const KEEPER_AIM_SEND_LEAD := 0.25  # the mad keeper's aim goes out this early, so Wi-Fi delay does not eat the warning
 const KEEPER_DART_SPEED := 7.0
 const KEEPER_MIN_DISTANCE := 4
 const KEEPER_MAD_LINGER := 0.6
