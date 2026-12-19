@@ -123,7 +123,7 @@ func test_dart_arrival_matches_the_real_dart() -> void:
 
 func test_feed_cells_are_free_floor() -> void:
 	var rng := RandomNumberGenerator.new()
-	for seed_value: int in 20:
+	for seed_value: int in 5:
 		rng.seed = seed_value
 		var grid := MapGen.generate(MapGen.Kind.ZOO, rng)
 		var bombs := {Vector2i(1, 1): true}

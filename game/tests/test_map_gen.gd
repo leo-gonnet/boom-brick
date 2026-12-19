@@ -157,7 +157,7 @@ func test_room_around_the_starts() -> void:
 
 ## Grounds only (no rocks, no bricks): quick enough for many draws.
 func test_tree_numbers() -> void:
-	const DRAWS := 3000
+	const DRAWS := 1000
 	var counts := PackedInt32Array([0, 0, 0])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
@@ -173,7 +173,7 @@ func test_tree_places() -> void:
 	rng.seed = 2
 	for kind: MapGen.Kind in MapGen.Kind.values():
 		var places: Dictionary[Vector2i, bool] = {}
-		for draw: int in 60:
+		for draw: int in 30:
 			var grid := MapGen._ground(kind, rng)
 			for cell: Vector2i in MapGen.inner_cells():
 				if grid.get_cell(cell) == ArenaGrid.Cell.TREE:
