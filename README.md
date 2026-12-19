@@ -10,9 +10,9 @@ A party game for friends in the same room. Everyone joins from their own phone o
 [![CI](https://img.shields.io/github/actions/workflow/status/leo-gonnet/boom-brick/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/leo-gonnet/boom-brick/actions/workflows/ci.yml)
 ![Android | Linux | Windows](https://img.shields.io/badge/Android%20%7C%20Linux%20%7C%20Windows-Godot%204-478cbf?style=for-the-badge)
 
-![A cannon shot sweeps the pirate deck and takes out the green monkey](docs/screenshot.jpg)
+![Jungle: two blasts crack open crates while four monkeys scramble for power-ups](docs/screenshot.jpg)
 
-| ![Zoo: the keeper rises from the wall, his landing cells glowing](docs/screenshot-zoo.jpg) | ![Christmas: gift boxes, snowmen and frozen ponds](docs/screenshot-christmas.jpg) |
+| ![Pirate: a cannon shot sweeps the deck from wall to wall](docs/screenshot-pirate.jpg) | ![Christmas: gift boxes, snowmen and slippery ice ponds](docs/screenshot-christmas.jpg) |
 |---|---|
 
 </div>
