@@ -2,6 +2,8 @@
 
 Push a tag like `v0.3.0`. CI builds Android, Windows and Linux and publishes them as a GitHub Release. Versions come from git only.
 
+No computer at hand? Publish the release on GitHub with a new tag like `v0.3.0` on `main`. CI builds the files and adds them to it, keeping your text.
+
 The files have no version in their names, so the README's download links always point at the latest release.
 
 ## Android signing key (once)
