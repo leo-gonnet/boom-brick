@@ -136,16 +136,41 @@ func test_own_bomb_solid_after_leaving() -> void:
 	check(Movement.still_overlapping(pos, [bomb]).is_empty(), "never overlaps it again")
 
 
-func test_other_overlapping_player_passes() -> void:
+func test_player_on_a_dropped_bomb_passes() -> void:
 	var bomb := Vector2i(5, 5)
 	var solid := Movement.solid_check(_open_grid(), {bomb: true})
 	var ignored: Array[Vector2i] = [bomb]
-	var other := ArenaGrid.cell_to_world(bomb) + Vector2(0.0, 0.5 * CELL + 5.0)
+	var other := ArenaGrid.cell_to_world(bomb) + Vector2(0.0, 0.5 * CELL - 5.0)
 	var pos := _walk(other, Vector2i.UP, 40, solid, ignored)
 	check(ignored.is_empty() and pos.y < 4.5 * CELL, "walked up through the bomb (pos=%s)" % pos)
 	var outsider := ArenaGrid.cell_to_world(bomb + Vector2i.LEFT)
 	check_near(Movement.move(outsider, Vector2i.RIGHT, 40.0, solid).x, 4.5 * CELL,
 			"a player not on the bomb is blocked", 0.01)
+
+
+func test_bomb_on_a_player_edge_only_lets_them_back_off() -> void:
+	var bomb := Vector2i(5, 5)
+	var solid := _corridor(bomb)
+	var ignored: Array[Vector2i] = [bomb]
+	var start := ArenaGrid.cell_to_world(bomb + Vector2i.LEFT) + Vector2(20.0, 0.0)
+	var pos := _walk(start, Vector2i.RIGHT, 40, solid, ignored)
+	check_eq(pos, start, "cannot go deeper into the bomb")
+	pos = _walk(pos, Vector2i.LEFT, 10, solid, ignored)
+	check(pos.x < start.x and ignored.is_empty(), "backed off (x=%f)" % pos.x)
+	pos = _walk(pos, Vector2i.RIGHT, 40, solid, ignored)
+	check_near(pos.x, 4.5 * CELL, "then blocked by the bomb", 0.01)
+
+
+func test_bomb_on_a_player_edge_never_frees_a_trapped_player() -> void:
+	var grid := _open_grid()
+	for x: int in range(1, ArenaGrid.WIDTH - 1):
+		grid.set_cell(Vector2i(x, 4), ArenaGrid.Cell.ROCK)
+		grid.set_cell(Vector2i(x, 6), ArenaGrid.Cell.ROCK)
+	var solid := Movement.solid_check(grid, {Vector2i(3, 5): true, Vector2i(5, 5): true})
+	for nudge: float in [7.0, 15.0, 25.0, 31.0]:
+		var ignored: Array[Vector2i] = [Vector2i(5, 5)]
+		var pos := _walk(Vector2(4.5 * CELL + nudge, 5.5 * CELL), Vector2i.RIGHT, 60, solid, ignored)
+		check(ArenaGrid.world_to_cell(pos) == Vector2i(4, 5), "still trapped after a %.0f px nudge (x=%f)" % [nudge, pos.x])
 
 
 func test_overlap_rule_never_traps_against_a_wall() -> void:

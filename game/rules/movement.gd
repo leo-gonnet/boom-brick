@@ -55,6 +55,8 @@ static func move(
 		elif recentre and absf(offset) > EPSILON:
 			target[side] += signf(offset) * minf(minf(remaining, absf(offset)), MAX_STEP)
 		else:
+			if _goes_deeper(pos, axis, direction, skip):
+				break
 			if recentre:
 				target[side] = centre[side]
 			target[axis] += direction[axis] * minf(remaining, MAX_STEP)
@@ -107,6 +109,19 @@ static func _is_blocking(cell: Vector2i, is_solid: Callable, ignored: Array[Vect
 		return false
 	var solid: bool = is_solid.call(cell)
 	return solid
+
+
+# A passable cell the player only reaches into (centre outside it) can be backed out of, never
+# walked deeper into: a bomb that lands on a player's edge is not a way through.
+static func _goes_deeper(position: Vector2, axis: int, direction: Vector2i, skip: Array[Vector2i]) -> bool:
+	var half := ArenaGrid.CELL_SIZE * 0.5 + EPSILON
+	for cell: Vector2i in skip:
+		var offset := ArenaGrid.cell_to_world(cell) - position
+		if absf(offset.x) <= half and absf(offset.y) <= half:
+			continue
+		if offset[axis] * direction[axis] > EPSILON and _overlaps_cell(position, cell):
+			return true
+	return false
 
 
 static func _overlaps_cell(position: Vector2, cell: Vector2i) -> bool:

@@ -334,6 +334,8 @@ func apply_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: 
 		var bomb := _state.find_bomb(bomb_id)
 		if bomb != null:
 			_state.bombs.erase(bomb.cell)
+			for pilot: PilotController.Pilot in _state.pilots.values():
+				pilot.ignored.erase(bomb.cell)
 			_state.bomb_ids.erase(bomb_id)
 			bomb.queue_free()
 		elif _state.mine_markers.has(bomb_id):
