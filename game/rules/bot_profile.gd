@@ -22,9 +22,6 @@ const HUNT_REACH := 8
 const HUNT_CHANCE := 0.3
 const HUNT_CHANCE_GROWTH := 0.01
 const HUNT_CHANCE_MAX := 0.8
-const AIR_MARGIN := 3.0
-const AIR_CHECK := 0.3
-const AIR_TOP_UP := 3.5
 
 var safety_margin := SAFETY_MARGIN
 var reaction_min := REACTION_MIN
@@ -86,10 +83,6 @@ var doubt_above := 1
 var doubt_cost := 2.0
 var chain_blind_chance := 0.5
 var bad_escape_chance := 0.0
-## Reef: air_margin is the air left on reaching a vent.
-var air_margin := AIR_MARGIN
-var air_check := AIR_CHECK
-var air_top_up := AIR_TOP_UP
 
 
 static func for_level(level: BotBrain.Level) -> BotProfile:
@@ -135,9 +128,6 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.doubt_cost = 1.0
 			profile.chain_blind_chance = 1.0
 			profile.bad_escape_chance = 0.25
-			profile.air_margin = 1.5
-			profile.air_check = 0.6
-			profile.air_top_up = 2.5
 		BotBrain.Level.HARD:
 			profile.safety_margin = 0.25
 			profile.reaction_min = 0.05
@@ -179,7 +169,4 @@ static func for_level(level: BotBrain.Level) -> BotProfile:
 			profile.chain_blind_chance = 0.0
 			profile.pineapple_reaction = 0.0
 			profile.pineapple_windup = 0.0
-			profile.air_check = 0.15
-			profile.air_top_up = 4.0
-			profile.air_margin = 3.5
 	return profile

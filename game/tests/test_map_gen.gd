@@ -229,14 +229,6 @@ func test_reef_keeps_the_vents_open() -> void:
 		for cell: Vector2i in MapGen.inner_cells():
 			check(not grid.is_water(cell) and not grid.is_ice(cell), "%s: %s no flow, no ice" % [label, cell])
 		check(grid.count(BRICK) >= MIN_BRICKS, "%s: %d bricks" % [label, grid.count(BRICK)])
-		check(MapGen.gives_first_breath(grid), "%s: a first breath from every start" % label)
-	var far := ArenaHelper.open_arena()
-	for cell: Vector2i in MapGen.inner_cells():
-		if cell.y == 3:
-			far.set_cell(cell, BRICK)
-			far.set_cell(cell + Vector2i.DOWN, BRICK)
-			far.set_cell(cell + Vector2i(0, 2), BRICK)
-	check(not MapGen.gives_first_breath(far), "three rows of bricks between the top starts and the vents")
 	check_eq(maps.values()[0].count(ArenaGrid.Cell.SEA), 0, "no sea on the reef")
 
 

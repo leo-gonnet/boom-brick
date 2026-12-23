@@ -173,21 +173,6 @@ func test_cockroach_in_seconds() -> void:
 	check_eq(found.get("cockroach", {}).get("text"), "150 s alive in sudden death", "sudden death seconds")
 
 
-func test_drowning_twice_is_a_bronze() -> void:
-	var record := MatchRecord.new()
-	record.start_round(IDS)
-	record.add_death(2, 0, Cause.DROWN, 30.0, 90.0)
-	check(not _award_ids(record).has("drowned"), "drowning once earns nothing")
-	record.start_round(IDS)
-	record.add_death(2, 0, Cause.DROWN, 40.0, 90.0)
-	var found := {}
-	for award: Dictionary in record.awards(IDS, 1, 20):
-		found[award["id"]] = award
-	check_eq(found.get("drowned", {}).get("peer_id"), 2, "twice: Forgot to breathe")
-	check_eq(found.get("drowned", {}).get("medal"), MatchRecord.Medal.BRONZE_FUNNY, "a funny mishap")
-	check_eq(record.line(2).kills + record.line(2).own_goals, 0, "nobody gets the kill")
-
-
 func _award_ids(record: MatchRecord) -> Array[String]:
 	var ids: Array[String] = []
 	for award: Dictionary in record.awards(IDS, 1, 20):

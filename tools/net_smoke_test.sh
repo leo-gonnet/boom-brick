@@ -44,7 +44,7 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 }
 
 # A full 1v1 match over the network: discovery, join, the host away, a late join held, results, host leaving.
-# On Reef, with sudden death late enough that the air runs out: air meters and drowning go over the network.
+# On Reef, with sudden death late enough that the first vents open: both phones must see them open.
 group_match() {
 	# One round is enough to reach the results (--max-rounds=1: ties and draws would add rounds).
 	SCALE=3 LIMIT=120 run_godot host --auto-host --name=Hosty --auto-start=2 --bot --fast-rounds \
@@ -64,6 +64,8 @@ group_match() {
 	run_godot late --auto-join=127.0.0.1 --name=Latey
 	check "join during the match is held" late "[Rejoin] Waiting for the next round"
 
+	check "vents open on the host" host "[Match] vents open pair=0" 30
+	check "vents open on the client" client "[Match] vents open pair=0"
 	check "host shows results" host "rows=4" 90
 	check "client shows results" client "rows=4" 15
 	check "held join enters the lobby after the match" late "[Main] screen: lobby" 15

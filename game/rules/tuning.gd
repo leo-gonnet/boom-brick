@@ -74,17 +74,12 @@ const KEEPER_FEED_LINGER := 0.4
 const KEEPER_DART_MUZZLE := 0.3
 const SLEEP_TIME := 2.0
 
-const AIR_MAX := 15.0
-const AIR_REFILL_TIME := 5.0
-## Most seconds from a start to the first vents, bricks broken on the way: a fair first breath.
-const REEF_FIRST_BREATH := 12.0
-const AIR_LOW := 4.0
-const AIR_LOW_REARM := 6.0
-const GASP_TIME := 3.0
-const GASP_SPEED_FACTOR := 0.75
+## Reef: the vents stay shut for a calm start, then their pairs take turns.
+const VENT_FIRST := 10.0
 const VENT_INTERVAL := 20.0
 const VENT_WARNING := 3.0
-const AIR_SEND_RATE := 8.0
+const BUBBLE_TIME := 0.4
+const BUBBLE_CATCH := 0.3  # how near the middle of an open vent, in cells, a monkey is caught
 
 const POWER_UP_DROP_CHANCE := 0.3
 const WEIGHT_BOMB := 25

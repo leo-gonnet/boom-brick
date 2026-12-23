@@ -25,7 +25,7 @@ static func generate(kind: Kind, rng: RandomNumberGenerator, attempts := Tuning.
 			continue
 		var thawed := _thaw_rocks(grid, rng) if kind == Kind.CHRISTMAS else ([] as Array[Vector2i])
 		_add_bricks(grid, kind, rng, thawed)
-		if keeps_rivals_apart(grid) and (kind != Kind.REEF or gives_first_breath(grid)):
+		if keeps_rivals_apart(grid):
 			return grid
 	push_warning("[MapGen] no %s map found" % NAMES[kind])
 	_add_bricks(ground, kind, rng)
@@ -56,17 +56,6 @@ static func has_loops(grid: ArenaGrid) -> bool:
 
 static func keeps_rivals_apart(grid: ArenaGrid) -> bool:
 	return Array(MapQuality.contact_seconds(MapQuality.cells_of(grid))).min() >= Tuning.MAP_MIN_CONTACT
-
-
-## Reef: from every start, a vent of the first pair is near enough to breathe, bricks broken on the way.
-static func gives_first_breath(grid: ArenaGrid) -> bool:
-	var cells := MapQuality.cells_of(grid)
-	return Array(MapQuality.spawn_indexes()).all(func(spawn: int) -> bool:
-		var seconds := MapQuality.travel_seconds(cells, spawn)
-		return range(Oxygen.CELLS.size()).any(func(vent: int) -> bool:
-			var cell := Oxygen.CELLS[vent]
-			return Oxygen.pair_of(vent) == 0 \
-					and seconds[cell.y * ArenaGrid.WIDTH + cell.x] <= Tuning.REEF_FIRST_BREATH))
 
 
 ## Never the map just played, unless it is the only one; among the others, one of the least played.
@@ -127,12 +116,12 @@ static func pirate_open_cells() -> Array[Vector2i]:
 	return result
 
 
-## Reef: bare sand around each vent and in a cross that links every vent through the centre, so air is always a
-## walk away once out of the start corner.
+## Reef: bare sand around each vent and in a cross that links them all through the centre, so every way out
+## of a tunnel leads somewhere.
 static func reef_open_cells() -> Array[Vector2i]:
 	var centre := Vector2i(ArenaGrid.WIDTH / 2, ArenaGrid.HEIGHT / 2)
 	var result: Array[Vector2i] = [centre]
-	for vent: Vector2i in Oxygen.CELLS:
+	for vent: Vector2i in Tunnels.CELLS:
 		for direction: Vector2i in _DIRECTIONS:
 			result.append(vent + direction)
 		var cell := vent

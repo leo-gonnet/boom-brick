@@ -42,7 +42,6 @@ const CAUSE_NAMES: Dictionary[MatchRecord.Cause, String] = {
 	MatchRecord.Cause.HAMMER: "hammer",
 	MatchRecord.Cause.CANNON: "cannon",
 	MatchRecord.Cause.WALL: "walls",
-	MatchRecord.Cause.DROWN: "sea",
 	MatchRecord.Cause.TRAP: "trap",
 }
 const CAUSE_ICONS: Dictionary[MatchRecord.Cause, Texture2D] = {
@@ -52,7 +51,6 @@ const CAUSE_ICONS: Dictionary[MatchRecord.Cause, Texture2D] = {
 	MatchRecord.Cause.HAMMER: preload("res://assets/sprites/powerup_hammer.png"),
 	MatchRecord.Cause.CANNON: preload("res://assets/sprites/pirate_cannon.png"),
 	MatchRecord.Cause.WALL: preload("res://assets/sprites/stone_block.png"),
-	MatchRecord.Cause.DROWN: preload("res://assets/sprites/reef_bubble.png"),
 	MatchRecord.Cause.TRAP: preload("res://assets/sprites/trap_lock.png"),
 }
 
@@ -407,9 +405,7 @@ func _free_queued_lines() -> void:
 func show_death_cause(killer_id: int, victim_id: int, cause: MatchRecord.Cause, chain: PackedInt32Array) -> void:
 	var thing: String = CAUSE_NAMES[cause]
 	var text := "The %s got you" % thing
-	if cause == MatchRecord.Cause.DROWN:
-		text = "You ran out of air"
-	elif cause == MatchRecord.Cause.TRAP:
+	if cause == MatchRecord.Cause.TRAP:
 		text = "Trapped: no way out"
 		if Net.players.has(killer_id):
 			text = "%s trapped you: no way out" % _death_name(killer_id, victim_id)

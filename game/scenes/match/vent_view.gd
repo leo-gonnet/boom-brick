@@ -64,17 +64,17 @@ var _time := 0.0
 var _sudden_death_at := INF
 var _anim := 0.0
 var _running := false
-var _states: Array[Oxygen.Vent] = []
+var _states: Array[Tunnels.Vent] = []
 ## One node per vent, y-sorted with the monkeys and blocks: a column rises over whatever stands north of it.
 var _columns: Array[Node2D] = []
 
 
 func _ready() -> void:
 	y_sort_enabled = true
-	for vent: int in Oxygen.CELLS.size():
+	for vent: int in Tunnels.CELLS.size():
 		var column := Node2D.new()
 		column.name = "Column%d" % vent
-		column.position = ArenaGrid.cell_to_world(Oxygen.CELLS[vent]) + HOLE_OFFSET
+		column.position = ArenaGrid.cell_to_world(Tunnels.CELLS[vent]) + HOLE_OFFSET
 		column.draw.connect(_draw_column.bind(column, vent))
 		add_child(column)
 		_columns.append(column)
@@ -91,8 +91,8 @@ func reset(on: bool) -> void:
 	_anim = 0.0
 	_sudden_death_at = INF
 	_states.clear()
-	for vent: int in Oxygen.CELLS.size():
-		_states.append(Oxygen.vent_state(vent, 0.0, INF))
+	for vent: int in Tunnels.CELLS.size():
+		_states.append(Tunnels.vent_state(vent, 0.0, INF))
 	_redraw()
 
 
@@ -101,21 +101,25 @@ func advance(time: float, sudden_death_at: float) -> void:
 		return
 	_time = time
 	_sudden_death_at = sudden_death_at
-	for vent: int in Oxygen.CELLS.size():
-		var state := Oxygen.vent_state(vent, time, sudden_death_at)
+	for vent: int in Tunnels.CELLS.size():
+		var state := Tunnels.vent_state(vent, time, sudden_death_at)
 		var was := _states[vent]
 		_states[vent] = state
 		if state == was:
 			continue
-		var pan := _state.pan_at(ArenaGrid.cell_to_world(Oxygen.CELLS[vent]))
-		if state == Oxygen.Vent.ON:
+		var pan := _state.pan_at(ArenaGrid.cell_to_world(Tunnels.CELLS[vent]))
+		if state == Tunnels.Vent.ON:
 			Audio.play("vent_start", 0.05, pan)
-		elif state == Oxygen.Vent.STARTING:
+		elif state == Tunnels.Vent.STARTING:
 			Audio.play("vent_rumble", 0.05, pan)
 
 
 func stop() -> void:
 	_running = false
+
+
+func burst(_from: Vector2i, _to: Vector2i) -> void:
+	pass
 
 
 func _process(delta: float) -> void:
@@ -131,31 +135,31 @@ func _redraw() -> void:
 
 
 func _shown(vent: int) -> bool:
-	return _state != null and _state.arena.grid.get_cell(Oxygen.CELLS[vent]) == ArenaGrid.Cell.FLOOR
+	return _state != null and _state.arena.grid.get_cell(Tunnels.CELLS[vent]) == ArenaGrid.Cell.FLOOR
 
 
 func _blocked(vent: int) -> bool:
-	return _state.bombs.has(Oxygen.CELLS[vent])
+	return _state.bombs.has(Tunnels.CELLS[vent])
 
 
 func _draw() -> void:
-	for vent: int in Oxygen.CELLS.size():
+	for vent: int in Tunnels.CELLS.size():
 		if not _shown(vent):
 			continue
-		var cell := Oxygen.CELLS[vent]
+		var cell := Tunnels.CELLS[vent]
 		var state := _states[vent]
 		var hole := ArenaGrid.cell_to_world(cell) + HOLE_OFFSET
 		var blocked := _blocked(vent)
-		if not blocked and Oxygen.is_open(state) and _halo_lit(state):
+		if not blocked and Tunnels.is_open(state) and _halo_lit(state):
 			_draw_halo(hole)
-		draw_texture(VENT_TEXTURE, Vector2(cell) * ArenaGrid.CELL_SIZE, OFF_TINT if state == Oxygen.Vent.OFF else Color.WHITE)
-		if state == Oxygen.Vent.STARTING and not blocked:
+		draw_texture(VENT_TEXTURE, Vector2(cell) * ArenaGrid.CELL_SIZE, OFF_TINT if state == Tunnels.Vent.OFF else Color.WHITE)
+		if state == Tunnels.Vent.STARTING and not blocked:
 			_draw_starting_glow(hole, vent)
 			_draw_dashes(hole, vent)
 
 
-func _halo_lit(state: Oxygen.Vent) -> bool:
-	return state == Oxygen.Vent.ON or fmod(_anim * SPUTTER_BLINK_HZ, 1.0) < 0.5
+func _halo_lit(state: Tunnels.Vent) -> bool:
+	return state == Tunnels.Vent.ON or fmod(_anim * SPUTTER_BLINK_HZ, 1.0) < 0.5
 
 
 func _draw_halo(center: Vector2) -> void:
@@ -196,10 +200,10 @@ func _draw_column(column: Node2D, vent: int) -> void:
 	if vent >= _states.size() or not _shown(vent):
 		return
 	var state := _states[vent]
-	if state == Oxygen.Vent.OFF:
+	if state == Tunnels.Vent.OFF:
 		return
 	if _blocked(vent):
-		if Oxygen.is_open(state):
+		if Tunnels.is_open(state):
 			_draw_choked(column, vent)
 		return
 	var count := BUBBLES
@@ -207,15 +211,15 @@ func _draw_column(column: Node2D, vent: int) -> void:
 	var rise := RISE_TIME
 	var scale_max := BUBBLE_SCALE_MAX
 	var alpha := 1.0
-	var sputter := state == Oxygen.Vent.SPUTTERING
-	if state == Oxygen.Vent.STARTING:
+	var sputter := state == Tunnels.Vent.SPUTTERING
+	if state == Tunnels.Vent.STARTING:
 		count = STARTING_BUBBLES
 		height = STARTING_HEIGHT
 		rise = STARTING_RISE_TIME
 		scale_max = STARTING_SCALE
 		alpha = STARTING_ALPHA
 	elif sputter:
-		var left := minf(Oxygen.next_swap(_time), _sudden_death_at) - _time
+		var left := minf(Tunnels.next_swap(_time), _sudden_death_at) - _time
 		var share := clampf(left / Tuning.VENT_WARNING, MIN_SPUTTER, 1.0)
 		count = maxi(ceili(BUBBLES * share), STARTING_BUBBLES + 1)
 		height = COLUMN_HEIGHT * share
@@ -233,7 +237,7 @@ func _draw_column(column: Node2D, vent: int) -> void:
 		column.draw_texture_rect(BUBBLE_TEXTURE, Rect2(at, bubble), false, Color(1.0, 1.0, 1.0, alpha * _fade(phase)))
 
 
-## Short sideways squirts from under the bomb, in bursts: the air is there but cannot get out.
+## Short sideways squirts from under the bomb, in bursts: the vent is open but corked.
 func _draw_choked(column: Node2D, vent: int) -> void:
 	var size := BUBBLE_TEXTURE.get_size()
 	for index: int in CHOKED_BUBBLES:

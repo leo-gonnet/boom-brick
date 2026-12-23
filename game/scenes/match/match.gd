@@ -22,7 +22,7 @@ var keeper_system: KeeperSystem
 var hazard_system: HazardSystem
 var presence_system: PresenceSystem
 var power_up_system: PowerUpSystem
-var oxygen_system: OxygenSystem
+var tunnel_system: TunnelSystem
 var trap_system: TrapSystem
 var map_maker: MapMaker
 
@@ -67,7 +67,7 @@ func _init() -> void:
 	hazard_system = HazardSystem.new(self, _state)
 	presence_system = PresenceSystem.new(self, _state, _clock)
 	power_up_system = PowerUpSystem.new(self, _state)
-	oxygen_system = OxygenSystem.new(self, _state)
+	tunnel_system = TunnelSystem.new(self, _state)
 	trap_system = TrapSystem.new(self, _state)
 	map_maker = MapMaker.new(_state)
 	_freeze = EndFreeze.new(_state)
@@ -100,7 +100,7 @@ func _ready() -> void:
 	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
 	var cannons := hazard_system.add_view(_world, _arena, _closing)
 	var zoo := keeper_system.add_view(_world, cannons)
-	oxygen_system.add_views(_world, zoo)
+	tunnel_system.add_views(_world, zoo)
 	if DevFlags.has("fast-rounds"):
 		_pace = Tuning.FAST_ROUNDS_PACE
 	_set_arena_visible(false)
@@ -172,7 +172,7 @@ func _tick(delta: float) -> void:
 		_sync_round_clock()
 		hazard_system.advance(delta)
 		keeper_system.advance()
-		oxygen_system.advance(delta)
+		tunnel_system.advance(delta)
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
@@ -278,7 +278,7 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_state.has_keeper = _map_kind == MapGen.Kind.ZOO
 	_state.has_reef = _map_kind == MapGen.Kind.REEF
 	keeper_system.reset_round()
-	oxygen_system.reset_round()
+	tunnel_system.reset_round()
 	_state.is_solid = Movement.solid_check(grid, _state.bombs)
 	hazard_system.reset_round(round_seconds, SuddenDeath.closing_order(final_area, closing[2], closing[3] == 1))
 	Audio.set_music_speed(1.0)
@@ -435,7 +435,6 @@ func _rpc_player_died(peer_id: int, killer_id: int, cause: int, chain: PackedInt
 			Audio.play("kill_confirm", 0.0)
 		var known_cause := clampi(cause, 0, MatchRecord.Cause.size() - 1) as MatchRecord.Cause
 		_hud.add_kill(killer_id, peer_id, known_cause)
-		oxygen_system.on_death(peer_id, known_cause)
 		if peer_id == Net.my_id():
 			_hud.show_death_cause(killer_id, peer_id, known_cause, chain)
 		if Net.is_host():
@@ -473,7 +472,7 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 		bomb.set_process(false)
 	hazard_system.stop()
 	keeper_system.stop()
-	oxygen_system.stop()
+	tunnel_system.stop()
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
 	var names := PackedStringArray()
@@ -614,18 +613,6 @@ func _sync_round_clock() -> void:
 	var host: Player = _state.players.get(Net.HOST_ID)
 	var host_offset := host.clock_offset() if host != null and not Net.is_host() else INF
 	_state.round_time = _clock.now(float(Time.get_ticks_msec()), host_offset)
-
-
-@rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_air(round_number: int, ids: PackedInt32Array, levels: PackedFloat32Array) -> void:
-	if round_number == _state.round_number and ids.size() == levels.size():
-		oxygen_system.apply_air(ids, levels)
-
-
-@rpc("authority", "call_local", "reliable")
-func _rpc_gasp(round_number: int, peer_id: int, on: bool) -> void:
-	if round_number == _state.round_number:
-		oxygen_system.apply_gasp(peer_id, on)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -880,7 +867,6 @@ func _remove_round_player(peer_id: int) -> void:
 		_state.players.erase(peer_id)
 	_state.stats.erase(peer_id)
 	_state.item_actions.erase(peer_id)
-	_state.air.erase(peer_id)
 	_hud.remove_player(peer_id)
 
 

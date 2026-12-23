@@ -172,18 +172,6 @@ func test_item_slot_replace() -> void:
 	check_eq(stats.bomb_capacity, 2, "and still applies")
 
 
-func test_gasping_slows_down() -> void:
-	var stats := PlayerStats.new()
-	stats.speed_bonuses = 2
-	stats.gasping = true
-	check_near(stats.speed(), (Tuning.BASE_SPEED + 2 * Tuning.SPEED_STEP) * Tuning.GASP_SPEED_FACTOR,
-			"gasping: a share of the speed", 0.0001)
-	stats.confused_left = 1.0
-	check_near(stats.speed(), Tuning.CONFUSED_SPEED * Tuning.GASP_SPEED_FACTOR, "confused and gasping", 0.0001)
-	stats.reset()
-	check(not stats.gasping, "reset breathes again")
-
-
 func test_confusion_overrides_speed() -> void:
 	var stats := PlayerStats.new()
 	stats.apply(PowerUp.Kind.SKATE)

@@ -51,6 +51,7 @@ var alive := true
 var facing := Facing.DOWN
 var latest_position := Vector2.ZERO
 var color_index := 0
+var in_bubble := false
 
 var _snapshot_times: Array[float] = []
 var _snapshot_positions: Array[Vector2] = []

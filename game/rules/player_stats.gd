@@ -8,7 +8,6 @@ const SPEED_STEP := Tuning.SPEED_STEP
 const MAX_SPEED_BONUSES := Tuning.MAX_SPEED_BONUSES
 const SKATE_BONUS := Tuning.SKATE_BONUS
 const CONFUSED_SPEED := Tuning.CONFUSED_SPEED
-const GASP_SPEED_FACTOR := Tuning.GASP_SPEED_FACTOR
 const STATS: Array[PowerUp.Kind] = [PowerUp.Kind.BOMB, PowerUp.Kind.FLAME, PowerUp.Kind.SPEED,
 		PowerUp.Kind.GLOVE, PowerUp.Kind.SKATE]
 
@@ -21,7 +20,6 @@ var item := PowerUp.Kind.NONE
 var item_uses := 0
 var confused_left := 0.0
 var sleep_left := 0.0
-var gasping := false
 
 
 func apply(kind: PowerUp.Kind) -> bool:
@@ -127,8 +125,7 @@ func speed() -> float:
 
 
 func walk_speed(confused: bool) -> float:
-	var walk := CONFUSED_SPEED if confused else BASE_SPEED + speed_bonus()
-	return walk * GASP_SPEED_FACTOR if gasping else walk
+	return CONFUSED_SPEED if confused else BASE_SPEED + speed_bonus()
 
 
 func speed_pixels() -> float:
@@ -145,4 +142,3 @@ func reset() -> void:
 	item_uses = 0
 	confused_left = 0.0
 	sleep_left = 0.0
-	gasping = false

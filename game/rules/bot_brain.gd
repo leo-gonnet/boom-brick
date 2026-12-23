@@ -28,7 +28,7 @@ const KEEP_EPSILON := 0.004
 const NO_CELL := Vector2i(-9999, -9999)
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
-enum Goal { NONE, ESCAPE, POWER_UP, BRICK, HUNT, WANDER, ITEM, DODGE, AIR }
+enum Goal { NONE, ESCAPE, POWER_UP, BRICK, HUNT, WANDER, ITEM, DODGE }
 enum Level { EASY, NORMAL, HARD }
 
 
@@ -91,9 +91,9 @@ class Snapshot:
 	var sliding := false
 	var closing: Dictionary[Vector2i, float] = {}
 	var hurry := false
-	## Reef: INF when it lasts until sudden death (BotAir.planned_air).
-	var air := INF
-	var vents: Array[BotAir.Vent] = []
+	## Reef: open or starting vents -> seconds until each opens and closes.
+	var tunnels: Dictionary[Vector2i, Vector2] = {}
+	var vent_armed := true
 
 	func add_enemy(enemy_id: int, enemy_position: Vector2, enemy_facing: Vector2i,
 			enemy_item := PowerUp.Kind.NONE) -> void:
@@ -119,13 +119,6 @@ class Snapshot:
 		info.id = pineapple_id
 		info.owner_id = owner
 		pineapples.append(info)
-
-	func add_vent(cell: Vector2i, opens_in: float, closes_in: float) -> void:
-		var vent := BotAir.Vent.new()
-		vent.cell = cell
-		vent.opens_in = opens_in
-		vent.closes_in = closes_in
-		vents.append(vent)
 
 	func add_bomb(bomb_id: int, cell: Vector2i, bomb_range: int, time_left: float, owner: int,
 			drift_left := -1.0) -> void:
@@ -244,7 +237,6 @@ var _mine_ranges: Dictionary[Vector2i, int] = {}
 var _enemy_items: Dictionary[int, PowerUp.Kind] = {}
 var _enemy_mines: Dictionary[Vector2i, float] = {}
 var _items := BotItems.new()
-var _air := BotAir.new()
 
 
 func _init(bot_level := Level.NORMAL) -> void:
@@ -270,12 +262,10 @@ func goal() -> Goal:
 
 
 func update(snapshot: Snapshot, delta: float) -> Intent:
-	# The helpers hold the brain only during the update (no reference cycle).
+	# The helper holds the brain only during the update (no reference cycle).
 	_items.brain = self
-	_air.brain = self
 	var intent := _update(snapshot, delta)
 	_items.brain = null
-	_air.brain = null
 	return intent
 
 
@@ -345,8 +335,6 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 		_items.try_blowgun(intent)
 	if intent.use_item:
 		return intent
-	if not threatened and _goal != Goal.ESCAPE and _goal != Goal.DODGE:
-		_air.update(delta)
 
 	_follow_path(intent)
 	_hold_for_flames(intent)
@@ -1030,8 +1018,6 @@ func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:
 
 func _think(intent: Intent) -> void:
 	_roll_think()
-	if _air.top_up():
-		return
 	if _snap.can_push and _try_push(intent):
 		return
 	if _snap.item != PowerUp.Kind.NONE and not _items.item_ready():
@@ -1061,7 +1047,7 @@ func _think(intent: Intent) -> void:
 	if best != NO_CELL:
 		_set_goal(Goal.POWER_UP, _path_to(reach.parents, best))
 		return
-	if _snap.confused or _air.digs(reachable, reach):
+	if _snap.confused:
 		return
 	if _mine_zone.has(_cell) and _items.leave_mine_zone(reachable, reach):
 		return
@@ -1194,7 +1180,7 @@ func _wander(reachable: Array[Vector2i], reach: Reach) -> void:
 
 func _on_goal_reached(intent: Intent) -> void:
 	var kind := _goal
-	if kind == Goal.NONE or (kind == Goal.AIR and _air.keeps_breathing()):
+	if kind == Goal.NONE:
 		return
 	_drop_goal()
 	_think_left = _rng.randf_range(_profile.think_min, _profile.think_max)
@@ -1209,7 +1195,7 @@ func _on_goal_reached(intent: Intent) -> void:
 
 
 func _try_drop(intent: Intent, only_trap := false) -> bool:
-	if _bombs.has(_cell) or not _can_bomb() or _in_danger(_cell) or _air.is_vent(_cell):
+	if _bombs.has(_cell) or not _can_bomb() or _in_danger(_cell):
 		return false
 	var mine := BombInfo.new()
 	mine.cell = _cell
@@ -1238,7 +1224,7 @@ func _try_drop(intent: Intent, only_trap := false) -> bool:
 		reach = _search(true)
 		best = _best_stay(reach)
 		_margin = _profile.safety_margin
-	var dropped := best != NO_CELL and _air.allows_bomb(reach)
+	var dropped := best != NO_CELL
 	if dropped and only_trap:
 		_bombs[_cell] = mine
 		dropped = _traps_enemy()
@@ -1321,7 +1307,7 @@ func _try_push(intent: Intent) -> bool:
 
 func _is_brick_spot(cell: Vector2i, depths: Dictionary[Vector2i, int]) -> bool:
 	return depths[cell] <= BRICK_REACH and not _bad_spots.has(cell) and not _bombs.has(cell) \
-			and not _snap.grid.is_water(cell) and not _air.is_vent(cell) and _spot_value(cell) > 0.0
+			and not _snap.grid.is_water(cell) and _spot_value(cell) > 0.0
 
 
 func _spot_value(cell: Vector2i) -> float:

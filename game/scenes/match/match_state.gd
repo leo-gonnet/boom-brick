@@ -25,8 +25,6 @@ var keeper_mad_visit := -1
 var keeper_fired := true
 var keeper_fed := true
 var has_reef := false
-## Reef: from the host's air updates, predicted in between.
-var air: Dictionary[int, float] = {}
 var round_player_count := 0
 var rng := RandomNumberGenerator.new()
 var awaiting_handover := false
@@ -121,10 +119,6 @@ func alive_positions(except_id: int) -> Dictionary[int, Vector2]:
 	return result
 
 
-func air_of(peer_id: int) -> float:
-	return air.get(peer_id, Tuning.AIR_MAX)
-
-
 func count_bombs(peer_id: int) -> int:
 	var total := 0
 	for cell: Vector2i in bombs:
@@ -169,7 +163,6 @@ func clear_round() -> void:
 	keeper_mad_visit = -1
 	keeper_fired = true
 	keeper_fed = true
-	air.clear()
 	closed = 0
 
 
