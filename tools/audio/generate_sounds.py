@@ -557,6 +557,21 @@ def vent_rumble():
     return (rumble * 2.0 + hum + gurgle * 0.8) * adsr(d, 0.3, 1.8, 0.3)
 
 
+def bubble_in():
+    """A bubble swallows a monkey: a wet slurp sliding up, chased by a few bubbles."""
+    d = 0.36
+    slurp = osc(sweep(170, 620, d)) * adsr(d, 0.03, 0.2, 0.1) * 0.8
+    return slurp + svf(noise(d, 201), sweep(400, 1800, d), 3.0) * adsr(d, 0.05, 0.18, 0.1) * 0.35 \
+        + bubble_stream(d, 202, 6, 600, 1100, start=0.08) * 0.6
+
+
+def bubble_out():
+    """A bubble bursts open: a round pop, then droplets."""
+    d = 0.32
+    pop = bubble(330, 0.1, 2.6) + click(d, 211, 2400, 1.4, 0.006)[: len(silence(0.1))] * 0.5
+    return place(silence(d), pop, 0.0) + bubble_stream(d, 212, 7, 900, 1700, start=0.06, density=lambda at: 1.0 - 2.5 * at) * 0.7
+
+
 SOUNDS = {
     "bomb_place": (bomb_place, "hit", 0.0),
     "explosion_1": (lambda: explosion(1001, 1.0, 1.0), "boom", 0.0),
@@ -596,6 +611,8 @@ SOUNDS = {
     "banana_land": (banana_land, "hit", -3.0),
     "vent_start": (vent_start, "fx", -1.0),
     "vent_rumble": (vent_rumble, "soft", 2.0),
+    "bubble_in": (bubble_in, "fx", 0.0),
+    "bubble_out": (bubble_out, "hit", -1.0),
     "block_land_1": (lambda: block_land(4001, 1.0), "fx", 0.0),
     "block_land_2": (lambda: block_land(4002, 0.9), "fx", 0.0),
     "block_land_3": (lambda: block_land(4003, 1.1), "fx", 0.0),

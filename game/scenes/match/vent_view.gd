@@ -2,26 +2,28 @@ class_name VentView
 extends Node2D
 ## Reef bubble vents. On: a tall bubble column and a bright halo on the floor. Starting: a pulsing glow, a
 ## spinning dashed ring and a thin trickle of small bubbles, not open yet. Sputtering: the column breaks up
-## and the halo blinks. Off: a dimmed, quiet grate. Blocked by a bomb: no halo, only bubbles squirting out
-## round the bomb.
+## and the halo blinks. Off: a dimmed, quiet grate. Corked by a bomb: no halo, bubbles squirt out round the
+## bomb and the partner looks off. A monkey on its way: the exit boils. Each pair has its colour, and an
+## arrow on each vent points at its partner.
 
 const VENT_TEXTURE := preload("res://assets/sprites/reef_vent.png")
 const BUBBLE_TEXTURE := preload("res://assets/sprites/reef_bubble.png")
 const OFF_TINT := Color(0.8, 0.84, 0.88)
 const HOLE_OFFSET := Vector2(0.0, 4.5)
 const HOLE_SQUASH := 0.82
-const STARTING_GLOW := Color(0.45, 0.95, 1.0)
 const STARTING_GLOW_RADIUS := 33.0
 const STARTING_CORE_RADIUS := 20.0
 const STARTING_GLOW_MIN := 0.2
 const STARTING_GLOW_MAX := 0.55
 
-const HALO_RADIUS := 30.0
+const HALO_RADIUS := 33.0
 const HALO_WIDTH := 5.0
 const HALO_INK_WIDTH := 10.0
-const HALO_COLOR := Color(0.85, 1.0, 1.0)
 const HALO_INK := Color(0.02, 0.2, 0.3, 0.85)
-const HALO_GLOW := Color(0.45, 0.95, 1.0, 0.45)
+const HALO_GLOW_ALPHA := 0.45
+## By pair, told apart by the colour-blind too: blue and yellow.
+const PAIR_COLORS: Array[Color] = [Color(0.72, 0.97, 1.0), Color(1.0, 0.86, 0.3)]
+const PAIR_GLOWS: Array[Color] = [Color(0.3, 0.85, 1.0), Color(1.0, 0.78, 0.15)]
 const HALO_BREATH := 2.0
 const HALO_BREATH_HZ := 1.5
 const SPUTTER_BLINK_HZ := 5.0
@@ -32,10 +34,22 @@ const DASH_PULSE_HZ := 2.0
 const DASH_ALPHA_MIN := 0.45
 const ARC_POINTS := 40
 const DASH_ARC_POINTS := 6
+const ARROW_REACH := 38.0
+const ARROW_TRAVEL := 5.0
+const ARROW_HZ := 1.2
+const ARROW_LENGTH := 12.0
+const ARROW_HALF_WIDTH := 10.0
+const ARROW_INK_GROW := 3.5
 
 const BUBBLES := 9
 const RISE_TIME := 1.1
 const COLUMN_HEIGHT := 1.5 * ArenaGrid.CELL_SIZE
+const BOIL_BUBBLES := 22
+const BOIL_RISE_TIME := 0.45
+const BOIL_SCALE := 1.5
+const BOIL_WOBBLE := 20.0
+const BOIL_HALO_HZ := 6.0
+const BOIL_HALO_BREATH := 5.0
 const STARTING_BUBBLES := 5
 const STARTING_RISE_TIME := 1.4
 const STARTING_HEIGHT := 0.7 * ArenaGrid.CELL_SIZE
@@ -67,6 +81,7 @@ var _running := false
 var _states: Array[Tunnels.Vent] = []
 ## One node per vent, y-sorted with the monkeys and blocks: a column rises over whatever stands north of it.
 var _columns: Array[Node2D] = []
+var _travel := TravelView.new()
 
 
 func _ready() -> void:
@@ -78,10 +93,13 @@ func _ready() -> void:
 		column.draw.connect(_draw_column.bind(column, vent))
 		add_child(column)
 		_columns.append(column)
+	_travel.name = "Travel"
+	add_child(_travel)
 
 
 func setup(state: MatchState) -> void:
 	_state = state
+	_travel.setup(state)
 
 
 func reset(on: bool) -> void:
@@ -90,6 +108,7 @@ func reset(on: bool) -> void:
 	_time = 0.0
 	_anim = 0.0
 	_sudden_death_at = INF
+	_travel.clear()
 	_states.clear()
 	for vent: int in Tunnels.CELLS.size():
 		_states.append(Tunnels.vent_state(vent, 0.0, INF))
@@ -116,15 +135,18 @@ func advance(time: float, sudden_death_at: float) -> void:
 
 func stop() -> void:
 	_running = false
+	_travel.clear()
 
 
-func burst(_from: Vector2i, _to: Vector2i) -> void:
-	pass
+## A pushed bomb goes through.
+func burst(from: Vector2i, to: Vector2i) -> void:
+	_travel.burst(from, to)
 
 
 func _process(delta: float) -> void:
 	if visible and _running:
 		_anim += delta
+		_travel.follow(delta)
 		_redraw()
 
 
@@ -138,8 +160,18 @@ func _shown(vent: int) -> bool:
 	return _state != null and _state.arena.grid.get_cell(Tunnels.CELLS[vent]) == ArenaGrid.Cell.FLOOR
 
 
-func _blocked(vent: int) -> bool:
+func _has_bomb(vent: int) -> bool:
 	return _state.bombs.has(Tunnels.CELLS[vent])
+
+
+## Neither vent of a corked pair carries.
+func _corked(vent: int) -> bool:
+	var exit := Tunnels.EXITS[vent]
+	return _has_bomb(vent) or _has_bomb(exit) or not _shown(exit)
+
+
+func _boils(vent: int) -> bool:
+	return _travel.is_expected_at(Tunnels.CELLS[vent])
 
 
 func _draw() -> void:
@@ -149,26 +181,44 @@ func _draw() -> void:
 		var cell := Tunnels.CELLS[vent]
 		var state := _states[vent]
 		var hole := ArenaGrid.cell_to_world(cell) + HOLE_OFFSET
-		var blocked := _blocked(vent)
-		if not blocked and Tunnels.is_open(state) and _halo_lit(state):
-			_draw_halo(hole)
-		draw_texture(VENT_TEXTURE, Vector2(cell) * ArenaGrid.CELL_SIZE, OFF_TINT if state == Tunnels.Vent.OFF else Color.WHITE)
-		if state == Tunnels.Vent.STARTING and not blocked:
+		var corked := _corked(vent)
+		var boils := _boils(vent)
+		if boils or (not corked and Tunnels.is_open(state) and _halo_lit(state)):
+			_draw_halo(hole, vent, boils)
+		var dim := not boils and (state == Tunnels.Vent.OFF or corked)
+		draw_texture(VENT_TEXTURE, Vector2(cell) * ArenaGrid.CELL_SIZE, OFF_TINT if dim else Color.WHITE)
+		if dim:
+			continue
+		if state == Tunnels.Vent.STARTING:
 			_draw_starting_glow(hole, vent)
 			_draw_dashes(hole, vent)
+		_draw_arrow(hole, vent)
 
 
 func _halo_lit(state: Tunnels.Vent) -> bool:
 	return state == Tunnels.Vent.ON or fmod(_anim * SPUTTER_BLINK_HZ, 1.0) < 0.5
 
 
-func _draw_halo(center: Vector2) -> void:
-	var radius := HALO_RADIUS + sin(_anim * TAU * HALO_BREATH_HZ) * HALO_BREATH
+func _draw_halo(center: Vector2, vent: int, boils: bool) -> void:
+	var breath := BOIL_HALO_BREATH if boils else HALO_BREATH
+	var radius := HALO_RADIUS + sin(_anim * TAU * (BOIL_HALO_HZ if boils else HALO_BREATH_HZ)) * breath
 	draw_set_transform(center, 0.0, Vector2(1.0, HOLE_SQUASH))
-	draw_circle(Vector2.ZERO, radius, HALO_GLOW)
+	draw_circle(Vector2.ZERO, radius, Color(PAIR_GLOWS[Tunnels.pair_of(vent)], HALO_GLOW_ALPHA))
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, ARC_POINTS, HALO_INK, HALO_INK_WIDTH, true)
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, ARC_POINTS, HALO_COLOR, HALO_WIDTH, true)
+	draw_arc(Vector2.ZERO, radius, 0.0, TAU, ARC_POINTS, PAIR_COLORS[Tunnels.pair_of(vent)], HALO_WIDTH, true)
 	draw_set_transform(Vector2.ZERO)
+
+
+## On the rim, pointing across the map at the vent this one leads to.
+func _draw_arrow(center: Vector2, vent: int) -> void:
+	var direction := Vector2((Tunnels.CELLS[Tunnels.EXITS[vent]] - Tunnels.CELLS[vent]).sign())
+	var side := direction.orthogonal()
+	var base := center + direction * (ARROW_REACH + ARROW_TRAVEL * (sin(_anim * TAU * ARROW_HZ) * 0.5 + 0.5))
+	var ink := side * (ARROW_HALF_WIDTH + ARROW_INK_GROW * 1.5)
+	draw_colored_polygon(PackedVector2Array([base - direction * ARROW_INK_GROW + ink,
+			base + direction * (ARROW_LENGTH + ARROW_INK_GROW * 1.5), base - direction * ARROW_INK_GROW - ink]), HALO_INK)
+	draw_colored_polygon(PackedVector2Array([base + side * ARROW_HALF_WIDTH, base + direction * ARROW_LENGTH,
+			base - side * ARROW_HALF_WIDTH]), PAIR_COLORS[Tunnels.pair_of(vent)])
 
 
 func _pulse(vent: int) -> float:
@@ -176,7 +226,7 @@ func _pulse(vent: int) -> float:
 
 
 func _draw_starting_glow(center: Vector2, vent: int) -> void:
-	var glow := Color(STARTING_GLOW, lerpf(STARTING_GLOW_MIN, STARTING_GLOW_MAX, _pulse(vent)))
+	var glow := Color(PAIR_GLOWS[Tunnels.pair_of(vent)], lerpf(STARTING_GLOW_MIN, STARTING_GLOW_MAX, _pulse(vent)))
 	draw_set_transform(center, 0.0, Vector2(1.0, HOLE_SQUASH))
 	draw_circle(Vector2.ZERO, STARTING_GLOW_RADIUS, glow)
 	draw_circle(Vector2.ZERO, STARTING_CORE_RADIUS, glow)
@@ -192,18 +242,19 @@ func _draw_dashes(center: Vector2, vent: int) -> void:
 		var from := spin + index * step
 		var to := from + step * DASH_SHARE
 		draw_arc(Vector2.ZERO, HALO_RADIUS, from, to, DASH_ARC_POINTS, Color(HALO_INK, HALO_INK.a * pulse), HALO_INK_WIDTH, true)
-		draw_arc(Vector2.ZERO, HALO_RADIUS, from, to, DASH_ARC_POINTS, Color(HALO_COLOR, pulse), HALO_WIDTH, true)
+		draw_arc(Vector2.ZERO, HALO_RADIUS, from, to, DASH_ARC_POINTS, Color(PAIR_COLORS[Tunnels.pair_of(vent)], pulse), HALO_WIDTH, true)
 	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_column(column: Node2D, vent: int) -> void:
-	if vent >= _states.size() or not _shown(vent):
+	if vent >= _states.size() or not _shown(vent) or _travel.is_leaving(Tunnels.CELLS[vent]):
 		return
 	var state := _states[vent]
-	if state == Tunnels.Vent.OFF:
+	var boils := _boils(vent)
+	if state == Tunnels.Vent.OFF and not boils:
 		return
-	if _blocked(vent):
-		if Tunnels.is_open(state):
+	if _corked(vent) and not boils:
+		if _has_bomb(vent) and Tunnels.is_open(state):
 			_draw_choked(column, vent)
 		return
 	var count := BUBBLES
@@ -211,8 +262,14 @@ func _draw_column(column: Node2D, vent: int) -> void:
 	var rise := RISE_TIME
 	var scale_max := BUBBLE_SCALE_MAX
 	var alpha := 1.0
-	var sputter := state == Tunnels.Vent.SPUTTERING
-	if state == Tunnels.Vent.STARTING:
+	var wobble := WOBBLE
+	var sputter := state == Tunnels.Vent.SPUTTERING and not boils
+	if boils:
+		count = BOIL_BUBBLES
+		rise = BOIL_RISE_TIME
+		scale_max = BOIL_SCALE
+		wobble = BOIL_WOBBLE
+	elif state == Tunnels.Vent.STARTING:
 		count = STARTING_BUBBLES
 		height = STARTING_HEIGHT
 		rise = STARTING_RISE_TIME
@@ -227,7 +284,7 @@ func _draw_column(column: Node2D, vent: int) -> void:
 	for index: int in count:
 		var cycle := _anim / rise + float(index) / count + vent * VENT_PHASE
 		var phase := fmod(cycle, 1.0)
-		var sway := sin((phase * 2.0 + index * 0.5 + vent) * PI) * WOBBLE
+		var sway := sin((phase * 2.0 + index * 0.5 + vent) * PI) * wobble
 		if sputter:
 			if (floori(cycle) * 7 + index * 3 + vent) % SPUTTER_GAPS == 0:
 				continue
