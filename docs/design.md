@@ -8,7 +8,7 @@
 - A bomb party game for friends in the same room, one phone each, on the same Wi-Fi.
 - Simple: move and drop a bomb. Every other idea must fit on one button.
 - Short and tense: quick rounds, then the arena closes in. One survivor.
-- Varied: a new map every round. Each map adds one twist, never a new control. A twist that can kill on its own, like Reef's air, stops when the walls close in: the walls decide the end.
+- Varied: a new map every round. Each map adds one twist, never a new control. A twist that lets players slip away, like Reef's tunnels, stops when the walls close in: the walls decide the end.
 - Readable at a glance on a phone: a player always knows where they are and what can kill them.
 
 ## Fairness
@@ -16,7 +16,7 @@
 - No corner or colour is better: start corners are drawn each round.
 - Bots see only what a player sees. Levels differ in judgement, never in cheating.
 - Going away never helps: an away seat plays on as an Easy bot and keeps its score.
-- Kill credit goes to whoever set the deadly cause, like a bomb or a trap. Drowning and arena hazards credit nobody.
+- Kill credit goes to whoever set the deadly cause, like a bomb or a trap. Arena hazards credit nobody.
 
 ## Feel
 - Monkeys stay on lane centres: no sideways nudge in corridors. Corner assist and a turn buffer forgive steering. The hammer hits players in front of the monkey's body, off-grid; blocks break by cell.
