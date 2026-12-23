@@ -44,6 +44,8 @@ const THROW_LEAN := 6.0
 # Keeps the walk cycle steady across frames without a physics step.
 const WALK_HOLD := 0.15
 const WALKING_FLAG := 4
+const BUBBLE_FLAG := 8
+const FACING_BITS := 3
 
 var peer_id := 0
 var is_local := false
@@ -52,6 +54,8 @@ var facing := Facing.DOWN
 var latest_position := Vector2.ZERO
 var color_index := 0
 var in_bubble := false
+## `in_bubble` is what this screen shows, a little late for remote monkeys; this is the last word heard.
+var latest_in_bubble := false
 
 var _snapshot_times: Array[float] = []
 var _snapshot_positions: Array[Vector2] = []
@@ -224,6 +228,7 @@ func reset_snapshots() -> void:
 	_snapshot_positions.clear()
 	_snapshot_facings.clear()
 	_clock_offset = INF
+	set_in_bubble(false)
 
 
 func set_local_state(new_position: Vector2, new_facing: Facing) -> void:
@@ -239,7 +244,12 @@ func mark_walking() -> void:
 
 
 func sync_facing() -> int:
-	return facing | (WALKING_FLAG if _walk_hold > 0.0 else 0)
+	return facing | (WALKING_FLAG if _walk_hold > 0.0 else 0) | (BUBBLE_FLAG if in_bubble else 0)
+
+
+func set_in_bubble(on: bool) -> void:
+	in_bubble = on
+	latest_in_bubble = on
 
 
 func clock_offset() -> float:
@@ -252,12 +262,13 @@ func push_snapshot(snapshot_position: Vector2, snapshot_facing: int, sender_time
 		return
 	_snapshot_times.append(sender_time_ms)
 	_snapshot_positions.append(snapshot_position)
-	_snapshot_facings.append(clampi(snapshot_facing, 0, WALKING_FLAG | (Facing.size() - 1)))
+	_snapshot_facings.append(snapshot_facing & (FACING_BITS | WALKING_FLAG | BUBBLE_FLAG))
 	if _snapshot_times.size() > MAX_SNAPSHOTS:
 		_snapshot_times.pop_front()
 		_snapshot_positions.pop_front()
 		_snapshot_facings.pop_front()
 	latest_position = snapshot_position
+	latest_in_bubble = snapshot_facing & BUBBLE_FLAG != 0
 
 
 func cheer(seconds: float) -> void:
@@ -269,6 +280,7 @@ func die() -> void:
 	if not alive:
 		return
 	alive = false
+	set_in_bubble(false)
 	_body.hide()
 	if _skate != null:
 		_skate.hide()
@@ -448,7 +460,8 @@ func _interpolate() -> void:
 
 
 func _apply_facing(value: int, walking: bool = true) -> void:
-	facing = (value & ~WALKING_FLAG) as Facing
+	facing = (value & FACING_BITS) as Facing
+	in_bubble = value & BUBBLE_FLAG != 0
 	if walking and value & WALKING_FLAG:
 		mark_walking()
 

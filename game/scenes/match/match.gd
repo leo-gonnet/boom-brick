@@ -525,6 +525,11 @@ func _rpc_bomb_stopped(bomb_id: int, cell: Vector2i) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
+func _rpc_bomb_tunnelled(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
+	bomb_system.apply_tunnelled(bomb_id, from, to)
+
+
+@rpc("authority", "call_local", "reliable")
 func _rpc_explosion(flames: PackedInt32Array, bombs: PackedInt32Array, bricks: PackedInt32Array,
 		trees: PackedInt32Array, lost_power_ups: PackedInt32Array, new_power_ups: PackedInt32Array) -> void:
 	bomb_system.apply_explosion(flames, bombs, bricks, trees, lost_power_ups, new_power_ups)

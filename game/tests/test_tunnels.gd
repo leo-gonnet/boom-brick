@@ -115,6 +115,142 @@ func test_a_pushed_bomb_meets_the_vent_as_it_is_on_arrival() -> void:
 			RIGHT_END, "sudden death during the slide")
 
 
+func test_comes_out_at_the_entry_when_the_exit_is_blocked() -> void:
+	check_eq(Tunnels.landing_of(WEST, _blocked([])), EAST, "a free exit")
+	check_eq(Tunnels.landing_of(WEST, _blocked([WEST])), EAST, "only the exit counts")
+	check_eq(Tunnels.landing_of(WEST, _blocked([EAST])), WEST, "a blocked exit")
+
+
+func test_a_request_from_the_bubble_comes_from_the_exit() -> void:
+	check_eq(Tunnels.acting_cell(WEST, true), EAST, "its position is late")
+	check_eq(Tunnels.acting_cell(WEST, false), WEST, "out of the bubble")
+	check_eq(Tunnels.acting_cell(CENTRE, true), Tunnels.NO_CELL, "no bubble off the vents")
+
+
+func test_a_monkey_rides_a_bubble() -> void:
+	var ride := Ride.new()
+	ride.step()
+	check(not ride.player.in_bubble, "still at the edge of the vent")
+	ride.walk_in()
+	check(ride.player.in_bubble and ride.pilot.is_held(), "caught")
+	check(ride.player.sync_facing() & Player.BUBBLE_FLAG != 0, "and the others hear of it")
+	var held := ride.player.position
+	ride.game.pilot_controller.drive(ride.player.peer_id, Vector2i.UP, Vector2i.ZERO, 0.1)
+	ride.game.pilot_controller.drive_straight(ride.player.peer_id, Vector2i.UP, INF, 0.1)
+	ride.game.pilot_controller.turn(ride.player.peer_id, Vector2i.UP)
+	check_eq(ride.player.position, held, "held still")
+	check_eq(ride.player.facing, Player.Facing.LEFT, "and cannot turn")
+	ride.wait(Tuning.BUBBLE_TIME)
+	check_eq(ride.player.position, ArenaGrid.cell_to_world(EAST), "out at the far side")
+	check(not ride.player.in_bubble and not ride.pilot.is_held(), "free")
+	ride.wait(1.0)
+	check(not ride.player.in_bubble, "not caught again before it leaves the vent")
+	ride.end()
+
+
+func test_a_cork_during_the_ride_pops_the_bubble() -> void:
+	var ride := Ride.new()
+	ride.walk_in()
+	ride.blocked.append(EAST)
+	ride.wait(Tuning.BUBBLE_TIME)
+	check_eq(ride.player.position, ArenaGrid.cell_to_world(WEST), "back at the entry")
+	ride.blocked.clear()
+	ride.wait(1.0)
+	check(not ride.player.in_bubble, "must step off before it is caught again")
+	ride.end()
+
+
+func test_a_ride_ends_after_the_vent_closes() -> void:
+	var ride := Ride.new()
+	ride.walk_in()
+	ride.state.sudden_death_at = ride.state.round_time
+	ride.wait(Tuning.BUBBLE_TIME)
+	check_eq(ride.player.position, ArenaGrid.cell_to_world(EAST), "out at the far side")
+	ride.end()
+
+
+func test_a_monkey_on_a_closed_vent_rides_when_it_opens() -> void:
+	var ride := Ride.new()
+	ride.state.round_time = FIRST - 0.5
+	ride.walk_in()
+	check(not ride.player.in_bubble, "still closed")
+	ride.state.round_time = FIRST
+	ride.pilot.busy = 1.0
+	ride.step()
+	check(not ride.player.in_bubble, "asleep or in the middle of an item: later")
+	ride.pilot.busy = 0.0
+	ride.step()
+	check(ride.player.in_bubble, "caught as it opens")
+	ride.player.die()
+	check(not ride.player.in_bubble, "death ends it")
+	ride.end()
+
+
+func test_remote_monkeys_jump_and_keep_their_facing() -> void:
+	var player := Ride.make_player()
+	player.push_snapshot(ArenaGrid.cell_to_world(WEST), Player.Facing.RIGHT | Player.WALKING_FLAG | Player.BUBBLE_FLAG, 0.0)
+	check(player.latest_in_bubble, "heard at once")
+	player._apply_facing(Player.Facing.RIGHT | Player.WALKING_FLAG | Player.BUBBLE_FLAG)
+	check_eq(player.facing, Player.Facing.RIGHT, "the flags do not leak into the facing")
+	check(player.in_bubble, "shown")
+	player.reset_snapshots()
+	check(not player.in_bubble and not player.latest_in_bubble, "forgotten with the snapshots")
+	player.free()
+
+
+class Ride:
+	extends RefCounted
+	## A monkey just east of the west vent, walking left into it.
+	const PEER := -1
+	const DT := 1.0 / 60.0
+
+	var game := Match.new()
+	var state := game._state
+	var player: Player
+	var pilot := PilotController.Pilot.new()
+	var blocked: Array[Vector2i] = []
+
+	func _init() -> void:
+		player = make_player()
+		player.setup(PEER, 0, 0, ArenaGrid.cell_to_world(WEST + Vector2i.RIGHT), true)
+		player.set_local_state(player.position, Player.Facing.LEFT)
+		state.is_solid = func(cell: Vector2i) -> bool: return blocked.has(cell)
+		state.round_time = FIRST
+		state.players[PEER] = player
+		state.stats[PEER] = PlayerStats.new()
+		state.pilots[PEER] = pilot
+
+	static func make_player() -> Player:
+		var made := (load("res://scenes/match/player.tscn") as PackedScene).instantiate() as Player
+		(Engine.get_main_loop() as SceneTree).root.add_child(made)
+		return made
+
+	func step() -> void:
+		game.tunnel_system._carry_monkeys(DT)
+
+	func walk_in() -> void:
+		for frame: int in 60:
+			if not player.in_bubble:
+				game.pilot_controller.drive_straight(PEER, Vector2i.LEFT,
+						player.position.x - ArenaGrid.cell_to_world(WEST).x, DT)
+				step()
+
+	func wait(seconds: float) -> void:
+		for frame: int in ceili(seconds / DT) + 1:
+			step()
+
+	func end() -> void:
+		player.free()
+		state.is_solid = Callable()
+		game.tunnel_system._vents.free()
+		game.hazard_system._cannons.free()
+		var zoo := game.keeper_system._view
+		zoo._keeper.free()
+		zoo._flight.free()
+		zoo.free()
+		game.free()
+
+
 func _catches(position: Vector2, blocked: Array[Vector2i] = [], time := FIRST) -> bool:
 	return Tunnels.catches(position, time, NEVER, _blocked(blocked))
 

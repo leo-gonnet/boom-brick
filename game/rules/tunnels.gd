@@ -78,6 +78,19 @@ static func catches(position: Vector2, time: float, sudden_death_at: float, is_b
 	return not entry_blocked and not exit_blocked
 
 
+## Where a request comes from, seen from the host: a monkey last heard of in its bubble cannot act until it is
+## out, and its position may arrive after its request.
+static func acting_cell(known: Vector2i, in_bubble: bool) -> Vector2i:
+	return exit_of(known) if in_bubble else known
+
+
+## Where a monkey caught at `entry` comes out: `entry` itself when the exit is blocked by then.
+static func landing_of(entry: Vector2i, is_blocked: Callable) -> Vector2i:
+	var exit := exit_of(entry)
+	var exit_blocked: bool = is_blocked.call(exit)
+	return entry if exit_blocked else exit
+
+
 ## Where a bomb pushed at `time` stops on its slide to `end`: the first vent that takes it, else `end`.
 static func bomb_stop(from: Vector2i, end: Vector2i, direction: Vector2i, time: float, sudden_death_at: float,
 		is_blocked: Callable) -> Vector2i:
