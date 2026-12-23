@@ -3,7 +3,7 @@ extends Node2D
 ## Reef bubble vents. On: a low bubble column and a bright halo on the floor. Starting: a pulsing glow, a
 ## spinning dashed ring and a thin trickle of small bubbles, not open yet. Sputtering: the column breaks up
 ## and the halo blinks. Off: a dimmed, quiet grate. Corked by a bomb: no halo, bubbles squirt out round the
-## bomb and the partner looks off. A monkey on its way: the exit boils. Each pair has its colour, and an
+## bomb and the partner looks off. A monkey or a bomb on its way: the exit boils. Each pair has its colour, and an
 ## arrow on each vent points at its partner.
 
 const VENT_TEXTURE := preload("res://assets/sprites/reef_vent.png")
@@ -171,7 +171,12 @@ func _corked(vent: int) -> bool:
 
 
 func _boils(vent: int) -> bool:
-	return _travel.is_expected_at(Tunnels.CELLS[vent])
+	return _travel.is_expected_at(Tunnels.CELLS[vent]) or _bomb_slides_into(Tunnels.EXITS[vent])
+
+
+func _bomb_slides_into(vent: int) -> bool:
+	return Tunnels.is_open(_states[vent]) and _state.bombs.values().any(func(bomb: Bomb) -> bool:
+		return bomb.sliding and bomb.slide_end == Tunnels.CELLS[vent])
 
 
 func _draw() -> void:

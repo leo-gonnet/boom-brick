@@ -271,6 +271,12 @@ func push_snapshot(snapshot_position: Vector2, snapshot_facing: int, sender_time
 	latest_in_bubble = snapshot_facing & BUBBLE_FLAG != 0
 
 
+## Out of a tunnel, the drawn position is still at the other end for a moment.
+func skip_to_latest_jump() -> void:
+	if position.distance_to(latest_position) > SNAP_DISTANCE:
+		position = latest_position
+
+
 func cheer(seconds: float) -> void:
 	_cheer_time = 0.0
 	_cheer_length = maxi(1, roundi(seconds / CHEER_HOP_TIME)) * CHEER_HOP_TIME

@@ -21,8 +21,6 @@ const POP_TIME := 0.35
 const POP_REACH := 26.0
 const DROPS := 8
 const DROP_REACH := 46.0
-## A remote monkey is drawn late: how long its bubble waits for it to show up at the exit.
-const LATE_TIME := 3.0 * Player.INTERPOLATION_DELAY_MS / 1000.0
 
 var _state: MatchState
 var _trips: Dictionary[int, Trip] = {}
@@ -80,18 +78,14 @@ func burst(from: Vector2i, to: Vector2i) -> void:
 func _follow_trip(peer_id: int, delta: float) -> void:
 	var trip := _trips[peer_id]
 	var player: Player = _state.players.get(peer_id)
-	if player == null or not player.alive:
-		_trips.erase(peer_id)
-		_pop(trip.entry)
-		return
 	trip.age += delta
 	var exit := Tunnels.exit_of(trip.entry)
-	if ArenaGrid.world_to_cell(player.position) == exit:
-		_end_trip(peer_id, exit)
-	elif not player.in_bubble:
-		trip.late += delta
-		if player.is_local or trip.late >= LATE_TIME:
-			_end_trip(peer_id, trip.entry)
+	var is_out := player != null and ArenaGrid.world_to_cell(player.position) == exit
+	if player == null or not player.alive:
+		_trips.erase(peer_id)
+		_pop(exit if is_out else trip.entry)
+	elif is_out or not player.in_bubble:
+		_end_trip(peer_id, exit if is_out else trip.entry)
 
 
 func _end_trip(peer_id: int, cell: Vector2i) -> void:
@@ -147,7 +141,6 @@ class Trip:
 	extends RefCounted
 	var entry := Vector2i.ZERO
 	var age := 0.0
-	var late := 0.0
 
 
 class Pop:

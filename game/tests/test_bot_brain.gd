@@ -260,7 +260,8 @@ class Sim:
 
 	func _enter_vent() -> void:
 		vent_armed = vent_armed or not Tunnels.is_vent(ArenaGrid.world_to_cell(position))
-		if vent_armed and Tunnels.catches(position, time, sudden_death_at, _corks):
+		if vent_armed and Tunnels.catches(position, time, sudden_death_at,
+				func(cell: Vector2i) -> bool: return _corks(cell) or flames.has(cell)):
 			bubble = Tuning.BUBBLE_TIME
 			vent_armed = false
 			position = ArenaGrid.cell_to_world(ArenaGrid.world_to_cell(position))

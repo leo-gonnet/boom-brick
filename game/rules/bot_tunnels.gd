@@ -66,7 +66,7 @@ func _caught_between(cell: Vector2i, from: float, to: float) -> float:
 	return caught if caught <= to and caught < brain._snap.tunnels[cell].y else NOT_CAUGHT
 
 
-## A bomb shuts the tunnel only until it goes off: whoever is on the other vent then rides into its flames.
+## A bomb or flames shut the tunnel only until they are gone: whoever is on the other vent then rides.
 func _opens_at(cell: Vector2i) -> float:
 	return maxf(brain._snap.tunnels[cell].x, maxf(_corked_for(cell), _corked_for(Tunnels.exit_of(cell))))
 
@@ -74,7 +74,8 @@ func _opens_at(cell: Vector2i) -> float:
 func _way_out(cell: Vector2i, enter: float, caught: float, escaping: bool) -> float:
 	var exit := Tunnels.exit_of(cell)
 	var out := caught + Tuning.BUBBLE_TIME
-	if brain._is_blocked(exit) or not brain._cell_ok(cell, enter, out, escaping) \
+	# A cork is gone by the time the vent catches.
+	if (brain._is_blocked(exit) and not brain._bombs.has(exit)) or not brain._cell_ok(cell, enter, out, escaping) \
 			or brain._entry_wait(exit, out, 0.5 * _cell_time()) > 0.0:
 		return DEADLY
 	return out
@@ -85,8 +86,8 @@ func _corked_for(cell: Vector2i) -> float:
 		return INF
 	# A bomb under the bot itself is known at once, even one it only thinks of dropping.
 	if not brain._bombs.has(cell) and not (cell == brain._cell and brain._solid_bombs.has(cell)):
-		return 0.0
-	return minf(brain._burn_start(cell), Tuning.BOMB_FUSE)
+		return brain._snap.flames.get(cell, 0.0)
+	return minf(brain._burn_start(cell), Tuning.BOMB_FUSE) + Tuning.FLAME_LIFETIME
 
 
 func _catch_time() -> float:

@@ -86,10 +86,11 @@ func test_a_corked_vent_is_no_way_out() -> void:
 		_release(brain)
 
 
-func test_does_not_linger_on_a_vent_whose_cork_blows_up() -> void:
+func test_a_vent_is_shut_while_its_cork_burns() -> void:
 	var brain := _looks(_two_pockets(), Vector2i(3, 5), 0.0, true, EAST, 0.6)
 	var past: Array[Vector2i] = [Vector2i(3, 5), WEST, Vector2i(1, 5)]
-	check(not brain._path_is_safe(past, true), "it would be carried into the blast")
+	check(brain._path_is_safe(past, true), "walks past while the far end burns")
+	check(brain._can_stay(WEST, 0.5), "rides once the flames are out")
 	_release(brain)
 	var early := _looks(_two_pockets(), Vector2i(3, 5), 0.0, true, EAST, 3.0)
 	check(early._path_is_safe(past, true), "walks past long before the blast")

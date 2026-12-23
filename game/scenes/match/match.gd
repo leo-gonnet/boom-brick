@@ -427,6 +427,7 @@ func _rpc_player_died(peer_id: int, killer_id: int, cause: int, chain: PackedInt
 	if not _state.players.has(peer_id):
 		return
 	if _state.players[peer_id].alive:
+		_state.players[peer_id].skip_to_latest_jump()
 		Audio.play("player_death", 0.05, _state.pan_at(_state.players[peer_id].position))
 		if peer_id == Net.my_id():
 			Settings.vibrate(Settings.VIBRATION_DEATH_MS)

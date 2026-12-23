@@ -1,5 +1,6 @@
 extends "res://tests/test_case.gd"
 
+const ArenaHelper := preload("res://tests/arena_helper.gd")
 const STEP := 0.5
 const START := Vector2(1.5, 5.5) * ArenaGrid.CELL_SIZE
 const NO_BLOCKS: Dictionary[Vector2i, bool] = {}
@@ -110,6 +111,20 @@ func test_a_tunnel_is_a_way_out() -> void:
 	bombs.append(_bomb(Vector2i(10, 5), 1, 4.0))
 	check(not Trap.can_escape(grid, danger, START, STEP, blocked, 0.0, 0.0, Trap.uncorked(open, bombs)),
 			"a bomb on the far end corks it")
+
+
+func test_walks_past_a_vent_while_its_far_end_burns() -> void:
+	var grid := ArenaHelper.from_rows([
+		"RRRRRRRRRRR", "RRRRRRRRRRR", "RRRRRRRRRRR", "RRRRRRRRRRR", "...RRRRR...",
+		"RRRRRRRRRRR", "RRRRRRRRRRR", "RRRRRRRRRRR", "RRRRRRRRRRR"] as Array[String])
+	var danger: Dictionary[Vector2i, PackedVector2Array] = {
+		Vector2i(3, 5): PackedVector2Array([Vector2(1.0, INF)]),
+		Vector2i(2, 5): PackedVector2Array([Vector2(1.0, INF)]),
+		Vector2i(10, 5): PackedVector2Array([Vector2(0.0, INF)]),
+	}
+	var open: Dictionary[Vector2i, Vector2] = {Vector2i(2, 5): Vector2(0.0, 9.0), Vector2i(10, 5): Vector2(0.0, 9.0)}
+	check(Trap.can_escape(grid, danger, ArenaGrid.cell_to_world(Vector2i(3, 5)), STEP, NO_BLOCKS, 0.0, 0.0, open),
+			"past the vent to the calm cell")
 
 
 func test_a_rekeyed_seat_keeps_its_seals() -> void:

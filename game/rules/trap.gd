@@ -53,7 +53,7 @@ static func can_escape(grid: ArenaGrid, danger: Dictionary[Vector2i, PackedVecto
 				if grid.is_solid(next) or blocked.has(next):
 					continue
 				if direction != Vector2i.ZERO and tunnels.has(next) and tunnels[next].x <= enter \
-						and tunnels[next].y > leave:
+						and tunnels[next].y > leave and not _burns_during(danger, Tunnels.exit_of(next), enter, leave):
 					var out := _time(steps + 1.0 + ride_steps, step_time, slow_steps, slow_step_time)
 					if not _burns_during(danger, next, enter, out):
 						var landings: Array = riding.get_or_add(turn + 1 + ride_steps, [])
