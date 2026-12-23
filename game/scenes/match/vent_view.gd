@@ -1,6 +1,6 @@
 class_name VentView
 extends Node2D
-## Reef bubble vents. On: a tall bubble column and a bright halo on the floor. Starting: a pulsing glow, a
+## Reef bubble vents. On: a low bubble column and a bright halo on the floor. Starting: a pulsing glow, a
 ## spinning dashed ring and a thin trickle of small bubbles, not open yet. Sputtering: the column breaks up
 ## and the halo blinks. Off: a dimmed, quiet grate. Corked by a bomb: no halo, bubbles squirt out round the
 ## bomb and the partner looks off. A monkey on its way: the exit boils. Each pair has its colour, and an
@@ -43,7 +43,7 @@ const ARROW_INK_GROW := 3.5
 
 const BUBBLES := 9
 const RISE_TIME := 1.1
-const COLUMN_HEIGHT := 1.5 * ArenaGrid.CELL_SIZE
+const COLUMN_HEIGHT := 0.85 * ArenaGrid.CELL_SIZE  # low enough to show a bomb behind it
 const BOIL_BUBBLES := 22
 const BOIL_RISE_TIME := 0.45
 const BOIL_SCALE := 1.5
