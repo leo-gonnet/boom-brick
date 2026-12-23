@@ -51,7 +51,7 @@ func follow(delta: float) -> void:
 		_follow_trip(peer_id, delta)
 	for peer_id: int in _state.players:
 		var player := _state.players[peer_id]
-		var entry := ArenaGrid.world_to_cell(player.latest_position)
+		var entry := ArenaGrid.world_to_cell(player.position)
 		if player.alive and player.in_bubble and not _trips.has(peer_id) and Tunnels.is_vent(entry):
 			var trip := Trip.new()
 			trip.entry = entry
