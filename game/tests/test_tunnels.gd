@@ -242,6 +242,7 @@ class Ride:
 	func end() -> void:
 		player.free()
 		state.is_solid = Callable()
+		game.tunnel_system._vents._travel.free()
 		game.tunnel_system._vents.free()
 		game.hazard_system._cannons.free()
 		var zoo := game.keeper_system._view
