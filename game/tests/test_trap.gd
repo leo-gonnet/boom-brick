@@ -98,6 +98,20 @@ func test_waits_for_a_flame_to_die_down() -> void:
 			"waits next to the flame, then runs out")
 
 
+func test_a_tunnel_is_a_way_out() -> void:
+	var grid := _corridor()
+	var bombs: Array[BotBrain.BombInfo] = [_bomb(Vector2i(1, 5), 2, 3.0), _bomb(Vector2i(3, 5), 2, 3.0)]
+	var blocked: Dictionary[Vector2i, bool] = {Vector2i(3, 5): true}
+	var danger := _danger(grid, bombs)
+	var open: Dictionary[Vector2i, Vector2] = {Vector2i(2, 5): Vector2(0.0, 9.0), Vector2i(10, 5): Vector2(0.0, 9.0)}
+	var closing: Dictionary[Vector2i, Vector2] = {Vector2i(2, 5): Vector2(0.0, 0.5), Vector2i(10, 5): Vector2(0.0, 0.5)}
+	check(Trap.can_escape(grid, danger, START, STEP, blocked, 0.0, 0.0, Trap.uncorked(open, bombs)), "rides away")
+	check(not Trap.can_escape(grid, danger, START, STEP, blocked, 0.0, 0.0, closing), "the vent closes too soon")
+	bombs.append(_bomb(Vector2i(10, 5), 1, 4.0))
+	check(not Trap.can_escape(grid, danger, START, STEP, blocked, 0.0, 0.0, Trap.uncorked(open, bombs)),
+			"a bomb on the far end corks it")
+
+
 func test_a_rekeyed_seat_keeps_its_seals() -> void:
 	var sealed_by: Dictionary[int, int] = {2: 1, 1: 3}
 	var sealed_until: Dictionary[int, float] = {2: 5.0, 1: 6.0}

@@ -56,7 +56,7 @@ func think_item(intent: BotBrain.Intent, reachable: Array[Vector2i], reach: BotB
 			spot = _pineapple_spot(reachable, reach.depths)
 	if spot != BotBrain.NO_CELL:
 		var follows := brain._goal_follows_enemy
-		brain._set_goal(BotBrain.Goal.ITEM, BotBrain._path_to(reach.parents, spot))
+		brain._set_goal(BotBrain.Goal.ITEM, brain._path_to(reach.parents, spot))
 		brain._goal_follows_enemy = follows
 		return
 	if brain._item_held >= brain._profile.item_patience and dump_item(intent):
@@ -464,7 +464,7 @@ func leave_mine_zone(reachable: Array[Vector2i], reach: BotBrain.Reach) -> bool:
 			best = cell
 	if best == BotBrain.NO_CELL:
 		return false
-	brain._set_goal(BotBrain.Goal.WANDER, BotBrain._path_to(reach.parents, best))
+	brain._set_goal(BotBrain.Goal.WANDER, brain._path_to(reach.parents, best))
 	return true
 
 
@@ -495,4 +495,4 @@ func plan_dodge() -> void:
 	if best == BotBrain.NO_CELL:
 		brain._dodge_wait = DODGE_WAIT
 		return
-	brain._set_goal(BotBrain.Goal.DODGE, BotBrain._path_to(reach.parents, best))
+	brain._set_goal(BotBrain.Goal.DODGE, brain._path_to(reach.parents, best))
