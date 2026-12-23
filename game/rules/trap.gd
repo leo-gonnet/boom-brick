@@ -21,15 +21,25 @@ static func threats(bombs: Array[BotBrain.BombInfo],
 ## Walking one cell every `step_time` seconds from `position` (every `slow_step_time` for the first `slow_for`
 ## seconds: confused), after first going back to its cell's centre, and waiting a step on a cell when that is
 ## safer: a player is on a cell from half a step before reaching its centre to half a step after.
+## `tunnels`: open vents that nothing corks -> (opens in, closes in); stepping into one leads out of its partner.
 static func can_escape(grid: ArenaGrid, danger: Dictionary[Vector2i, PackedVector2Array], position: Vector2,
-		step_time: float, blocked: Dictionary[Vector2i, bool], slow_for := 0.0, slow_step_time := 0.0) -> bool:
+		step_time: float, blocked: Dictionary[Vector2i, bool], slow_for := 0.0, slow_step_time := 0.0,
+		tunnels: Dictionary[Vector2i, Vector2] = {}) -> bool:
 	var slow_steps := slow_for / slow_step_time if slow_for > 0.0 else 0.0
 	var start := ArenaGrid.world_to_cell(position)
 	var steps := position.distance_to(ArenaGrid.cell_to_world(start)) / ArenaGrid.CELL_SIZE
 	if _burns_during(danger, start, 0.0, _time(steps + 0.5, step_time, slow_steps, slow_step_time)):
 		return false
 	var cells: Dictionary[Vector2i, bool] = {start: true}
-	while not cells.is_empty():
+	var ride_steps := ceili(Tuning.BUBBLE_TIME / step_time)
+	var riding: Dictionary[int, Array] = {}
+	var turn := 0
+	while not cells.is_empty() or not riding.is_empty():
+		for exit: Vector2i in riding.get(turn, []):
+			if not _burns_during(danger, exit, _time(steps, step_time, slow_steps, slow_step_time),
+					_time(steps + 0.5, step_time, slow_steps, slow_step_time)):
+				cells[exit] = true
+		riding.erase(turn)
 		var calm_from := _time(steps - 0.5, step_time, slow_steps, slow_step_time)
 		for cell: Vector2i in cells:
 			if _calm_from(danger, cell, calm_from):
@@ -40,13 +50,31 @@ static func can_escape(grid: ArenaGrid, danger: Dictionary[Vector2i, PackedVecto
 		for cell: Vector2i in cells:
 			for direction: Vector2i in STAY_OR_STEP:
 				var next := cell + direction
-				if next_cells.has(next) or grid.is_solid(next) or blocked.has(next):
+				if grid.is_solid(next) or blocked.has(next):
 					continue
-				if not _burns_during(danger, next, enter, leave):
+				if direction != Vector2i.ZERO and tunnels.has(next) and tunnels[next].x <= enter \
+						and tunnels[next].y > leave:
+					var out := _time(steps + 1.0 + ride_steps, step_time, slow_steps, slow_step_time)
+					if not _burns_during(danger, next, enter, out):
+						var landings: Array = riding.get_or_add(turn + 1 + ride_steps, [])
+						landings.append(Tunnels.exit_of(next))
+					continue
+				if not next_cells.has(next) and not _burns_during(danger, next, enter, leave):
 					next_cells[next] = true
 		cells = next_cells
 		steps += 1.0
+		turn += 1
 	return false
+
+
+## The vents of `tunnels` with no bomb on either end.
+static func uncorked(tunnels: Dictionary[Vector2i, Vector2],
+		bombs: Array[BotBrain.BombInfo]) -> Dictionary[Vector2i, Vector2]:
+	var result := tunnels.duplicate()
+	for bomb: BotBrain.BombInfo in bombs:
+		result.erase(bomb.cell)
+		result.erase(Tunnels.exit_of(bomb.cell))
+	return result
 
 
 ## A seat now played by `new_id`: the seals on it and the ones it made follow it.

@@ -84,7 +84,7 @@ func _can_escape(peer_id: int, snap: BotBrain.Snapshot,
 	var blocked := _blocked(snap, ArenaGrid.world_to_cell(position))
 	var stats := _state.stats_of(peer_id)
 	return Trap.can_escape(_state.arena.grid, danger, position, 1.0 / stats.walk_speed(false), blocked,
-			stats.confused_left, 1.0 / stats.speed())
+			stats.confused_left, 1.0 / stats.speed(), Trap.uncorked(snap.tunnels, snap.bombs))
 
 
 func _unseal(peer_id: int) -> void:

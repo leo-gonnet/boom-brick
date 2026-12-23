@@ -80,6 +80,10 @@ class Sim:
 	var self_blasts := 0
 	var enemy_hits := 0
 	var refill := false
+	var reef := false
+	var vent_armed := false
+	var bubble := 0.0
+	var rides := 0
 	var sudden_death_at := INF
 	var time := 0.0
 	var closed := 0
@@ -121,7 +125,13 @@ class Sim:
 		snap.item_uses = item_uses
 		snap.confused = confused
 		snap.speed = Tuning.CONFUSED_SPEED if confused else Tuning.BASE_SPEED
-		snap.frozen_left = frozen
+		snap.frozen_left = maxf(frozen, bubble)
+		snap.vent_armed = vent_armed
+		if reef:
+			for vent: int in Tunnels.CELLS.size():
+				var window := Tunnels.shown_window(vent, time, sudden_death_at)
+				if window.x < INF:
+					snap.tunnels[Tunnels.CELLS[vent]] = window
 		snap.sliding = slide != Vector2i.ZERO
 		for index: int in enemies.size():
 			snap.add_enemy(index + 1, enemies[index], enemy_facings[index], enemy_items[index])
@@ -144,7 +154,9 @@ class Sim:
 		_last_direction = intent.direction
 
 		var walk := Vector2i.ZERO
-		if frozen > 0.0:
+		if bubble > 0.0:
+			_ride(delta)
+		elif frozen > 0.0:
 			frozen -= delta
 			if frozen <= 0.0:
 				_finish_action()
@@ -173,6 +185,8 @@ class Sim:
 		ignored = Movement.still_overlapping(position, ignored)
 		time += delta
 		_close_cells()
+		if reef and bubble <= 0.0:
+			_enter_vent()
 		var cell := ArenaGrid.world_to_cell(position)
 		if intent.drop_bomb and item != PowerUp.Kind.NONE:
 			bomb_while_holding += 1
@@ -243,6 +257,24 @@ class Sim:
 				stepped_on_mine = true
 				alive = false
 			mines[mine_cell] = mines[mine_cell] or mine_cell != cell
+
+	func _enter_vent() -> void:
+		vent_armed = vent_armed or not Tunnels.is_vent(ArenaGrid.world_to_cell(position))
+		if vent_armed and Tunnels.catches(position, time, sudden_death_at, _corks):
+			bubble = Tuning.BUBBLE_TIME
+			vent_armed = false
+			position = ArenaGrid.cell_to_world(ArenaGrid.world_to_cell(position))
+
+	func _ride(delta: float) -> void:
+		bubble -= delta
+		var exit := Tunnels.exit_of(ArenaGrid.world_to_cell(position))
+		if bubble <= 0.0 and not _corks(exit):
+			position = ArenaGrid.cell_to_world(exit)
+			ignored.clear()
+			rides += 1
+
+	func _corks(cell: Vector2i) -> bool:
+		return bombs.has(cell) or grid.is_solid(cell)
 
 	func _close_cells() -> void:
 		while closed < _order.size() and time >= SuddenDeath.land_time(closed, sudden_death_at):
