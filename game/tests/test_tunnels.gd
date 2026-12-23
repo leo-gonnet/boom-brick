@@ -186,6 +186,17 @@ func test_a_monkey_on_a_closed_vent_rides_when_it_opens() -> void:
 	ride.end()
 
 
+func test_a_burning_exit_takes_nobody() -> void:
+	var ride := Ride.new()
+	ride.state.flames[EAST] = Tuning.FLAME_LIFETIME
+	ride.walk_in()
+	check(not ride.player.in_bubble, "not into the flames")
+	ride.state.flames.clear()
+	ride.step()
+	check(ride.player.in_bubble, "caught once they are out")
+	ride.end()
+
+
 func test_remote_monkeys_jump_and_keep_their_facing() -> void:
 	var player := Ride.make_player()
 	player.push_snapshot(ArenaGrid.cell_to_world(WEST), Player.Facing.RIGHT | Player.WALKING_FLAG | Player.BUBBLE_FLAG, 0.0)

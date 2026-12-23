@@ -56,11 +56,17 @@ func _carry_monkeys(delta: float) -> void:
 		elif not Tunnels.is_vent(ArenaGrid.world_to_cell(player.position)):
 			pilot.vent_armed = true
 		elif pilot.vent_armed and pilot.busy <= 0.0 \
-				and Tunnels.catches(player.position, _state.round_time, _state.sudden_death_at, _state.is_solid):
+				and Tunnels.catches(player.position, _state.round_time, _state.sudden_death_at, _is_shut):
 			pilot.vent_armed = false
 			pilot.bubble_left = Tuning.BUBBLE_TIME
 			pilot.intent.reset()
 			player.set_in_bubble(true)
+
+
+## A burning exit takes nobody: a cork that blows up would pull whoever waits at the other end into its flames.
+func _is_shut(cell: Vector2i) -> bool:
+	var solid: bool = _state.is_solid.call(cell)
+	return solid or _state.flames.has(cell)
 
 
 func _ride(player: Player, pilot: PilotController.Pilot, delta: float) -> void:
