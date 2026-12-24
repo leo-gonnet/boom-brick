@@ -32,10 +32,6 @@ static func path(from: Vector2i, end: Vector2i) -> Array[Vector2i]:
 	return result
 
 
-static func time_to(position: Vector2, cell: Vector2i) -> float:
-	return position.distance_to(ArenaGrid.cell_to_world(cell)) / SPEED_PIXELS
-
-
 static func is_pressing(player_position: Vector2, direction: Vector2i, bomb_cell: Vector2i) -> bool:
 	if absi(direction.x) + absi(direction.y) != 1:
 		return false

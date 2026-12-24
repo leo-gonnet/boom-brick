@@ -71,10 +71,7 @@ func apply_handover(round_number: int, at: Vector2, facing: int) -> void:
 	me.set_local_state(place, clampi(facing, 0, Player.Facing.size() - 1) as Player.Facing)
 	me.reset_physics_interpolation()
 	var pilot: PilotController.Pilot = _state.pilots.get(Net.my_id())
-	me.set_in_bubble(false)
 	if pilot != null:
-		pilot.bubble_left = 0.0
-		pilot.vent_armed = false
 		pilot.ignored = _bombs_under(place)
 		# A slide or move from before the pause would carry the player off on its own.
 		pilot.slide = Vector2i.ZERO

@@ -22,7 +22,7 @@ func host_try_use(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 		return
 	if _state.item_actions.has(peer_id) or absi(direction.x) + absi(direction.y) != 1:
 		return
-	var known := Tunnels.acting_cell(ArenaGrid.world_to_cell(player.latest_position), player.latest_in_bubble)
+	var known := ArenaGrid.world_to_cell(player.latest_position)
 	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE or _state.arena.grid.is_solid(cell):
 		return
 	var kind := stats.item

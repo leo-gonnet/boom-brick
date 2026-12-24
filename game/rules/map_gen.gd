@@ -11,6 +11,7 @@ const NAMES: Array[String] = ["Jungle", "River", "Christmas", "Pirate", "Zoo", "
 const RIVER_RECT := Rect2i(4, 3, 5, 5)
 const SEA_ROW := ArenaGrid.HEIGHT / 2
 const BRIDGE_COLUMNS: Array[int] = [3, 6, 9]
+const REEF_CROSS_ENDS: Array[Vector2i] = [Vector2i(2, 5), Vector2i(10, 5), Vector2i(6, 2), Vector2i(6, 8)]
 const SPAWN_ZONE := 2
 
 const _DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
@@ -116,15 +117,14 @@ static func pirate_open_cells() -> Array[Vector2i]:
 	return result
 
 
-## Reef: bare sand around each vent and in a cross that links them all through the centre, so every way out
-## of a tunnel leads somewhere.
+## Reef: a bare cross through the centre with room at each end, where the crabs start.
 static func reef_open_cells() -> Array[Vector2i]:
 	var centre := Vector2i(ArenaGrid.WIDTH / 2, ArenaGrid.HEIGHT / 2)
 	var result: Array[Vector2i] = [centre]
-	for vent: Vector2i in Tunnels.CELLS:
+	for end: Vector2i in REEF_CROSS_ENDS:
 		for direction: Vector2i in _DIRECTIONS:
-			result.append(vent + direction)
-		var cell := vent
+			result.append(end + direction)
+		var cell := end
 		while cell != centre:
 			result.append(cell)
 			cell += (centre - cell).sign()

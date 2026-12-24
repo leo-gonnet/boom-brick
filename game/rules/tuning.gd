@@ -74,12 +74,14 @@ const KEEPER_FEED_LINGER := 0.4
 const KEEPER_DART_MUZZLE := 0.3
 const SLEEP_TIME := 2.0
 
-## Reef: the vents stay shut for a calm start, then their pairs take turns.
-const VENT_FIRST := 10.0
-const VENT_INTERVAL := 20.0
-const VENT_WARNING := 3.0
-const BUBBLE_TIME := 0.4
-const BUBBLE_CATCH := 0.3  # how near the middle of an open vent, in cells, a monkey is caught
+const CRAB_WALK_SPEED := 1.1
+const CRAB_SMELL_STEPS := 4  # how far an empty crab goes for a bomb
+const CRAB_SEEK_SPEED := 2.2
+const CRAB_TURN_CHANCE := 0.25
+const CRAB_GRAB_TIME := 0.3
+const CRAB_CARRY_SPEED := 1.2
+const CRAB_CARRY_SPEED_MAX := 1.8  # reached as the fuse runs out: always slower than a monkey
+const CRAB_DAZE_TIME := 2.0
 
 const POWER_UP_DROP_CHANCE := 0.3
 const WEIGHT_BOMB := 25

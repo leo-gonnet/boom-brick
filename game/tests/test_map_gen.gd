@@ -220,7 +220,7 @@ func test_pirate_sea_and_bridges() -> void:
 	check_eq(_maps(MapGen.Kind.ZOO).values()[0].count(ArenaGrid.Cell.SEA), 0, "no sea in the zoo")
 
 
-func test_reef_keeps_the_vents_open() -> void:
+func test_reef_keeps_the_crabs_cross_open() -> void:
 	var maps := _maps(MapGen.Kind.REEF)
 	for label: String in maps:
 		var grid := maps[label]

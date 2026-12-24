@@ -4,6 +4,7 @@ extends Node2D
 const FUSE_TIME := Tuning.BOMB_FUSE
 # The bomb sorts almost a full player reach above its centre: a player still overlapping it
 # (on it, free to walk back) draws in front, and only one blocked above it goes behind.
+const CARRIED_LIFT := 15.0
 const SORT_LIFT := ArenaGrid.CELL_SIZE / 2.0 + Movement.RADIUS - 1.0
 
 var id := 0
@@ -15,6 +16,8 @@ var sliding := false
 var slide_direction := Vector2i.ZERO
 var slide_end := Vector2i.ZERO
 var drifting := false
+var drift_speed := Conveyor.SPEED
+var carried := false
 var previous_cell := Vector2i.ZERO
 
 var _elapsed := 0.0
@@ -52,6 +55,11 @@ func stop_slide() -> void:
 	sliding = false
 	position = ArenaGrid.cell_to_world(cell)
 	reset_physics_interpolation()
+
+
+func set_carried(on: bool) -> void:
+	carried = on
+	_body.position.y = SORT_LIFT - (CARRIED_LIFT if on else 0.0)
 
 
 func is_moving() -> bool:

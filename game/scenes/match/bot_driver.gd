@@ -76,7 +76,6 @@ func _snapshot(peer_id: int) -> BotBrain.Snapshot:
 	snap.keeper_post = shared.keeper_post
 	snap.keeper_time_left = shared.keeper_time_left
 	snap.hurry = shared.hurry
-	snap.tunnels = shared.tunnels
 	snap.me_id = peer_id
 	snap.position = _state.players[peer_id].position
 	snap.speed = stats.speed()
@@ -86,9 +85,7 @@ func _snapshot(peer_id: int) -> BotBrain.Snapshot:
 	snap.item = stats.item
 	snap.item_uses = stats.item_uses
 	snap.confused = stats.is_confused()
-	var pilot: PilotController.Pilot = _state.pilots.get(peer_id)
-	snap.frozen_left = maxf(pilot.busy, pilot.bubble_left) if pilot != null else 0.0
-	snap.vent_armed = pilot != null and pilot.vent_armed
+	snap.frozen_left = _state.pilots[peer_id].busy if _state.pilots.has(peer_id) else 0.0
 	snap.sliding = _state.pilots.has(peer_id) and _state.pilots[peer_id].slide != Vector2i.ZERO
 	for other_id: int in _state.players:
 		var other := _state.players[other_id]
@@ -127,11 +124,10 @@ func build_shared_snapshot() -> BotBrain.Snapshot:
 		# Clients do not count fuses; the bomb's age gives the same value.
 		var left := bomb.fuse_left if Net.is_host() else Bomb.FUSE_TIME - bomb.age()
 		var cell := slide_stop(bomb, left) if bomb.sliding else bomb.cell
-		if bomb.sliding and cell == bomb.slide_end and left > BombSlide.time_to(bomb.position, cell):
-			cell = _match.bomb_system.tunnelled_end(bomb, cell)
 		var drift_left := 0.0
 		if bomb.drifting:
-			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / Conveyor.SPEED_PIXELS
+			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) \
+					/ (bomb.drift_speed * ArenaGrid.CELL_SIZE)
 		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id, drift_left)
 	for pineapple: Items.Pineapple in _state.pineapples.values():
 		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left, pineapple.id,
@@ -147,11 +143,6 @@ func build_shared_snapshot() -> BotBrain.Snapshot:
 		if time_left >= -Keeper.RANGE / Tuning.KEEPER_DART_SPEED:
 			snap.keeper_post = _state.keeper_post
 			snap.keeper_time_left = time_left
-	if _state.has_reef:
-		for vent: int in Tunnels.CELLS.size():
-			var window := Tunnels.shown_window(vent, _state.round_time, _state.sudden_death_at)
-			if window.x < INF:
-				snap.tunnels[Tunnels.CELLS[vent]] = window
 	if _state.round_time >= _state.sudden_death_at - BotBrain.CLOSING_HORIZON:
 		snap.hurry = _state.round_time >= _state.sudden_death_at
 		for index: int in range(_state.closed, _state.closing_order.size()):

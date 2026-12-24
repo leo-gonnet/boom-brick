@@ -38,7 +38,7 @@ func host_try_place(peer_id: int, cell: Vector2i) -> void:
 		return
 	if _state.count_bombs(peer_id) >= _state.stats[peer_id].bomb_capacity or _state.stats[peer_id].is_asleep():
 		return
-	var known := Tunnels.acting_cell(ArenaGrid.world_to_cell(player.latest_position), player.latest_in_bubble)
+	var known := ArenaGrid.world_to_cell(player.latest_position)
 	if absi(known.x - cell.x) + absi(known.y - cell.y) > Tuning.MAX_BOMB_DISTANCE:
 		return
 	var before := _match.trap_system.host_threats(peer_id, cell, _state.stats[peer_id].flame_range)
@@ -55,16 +55,13 @@ func host_try_push(peer_id: int, cell: Vector2i, direction: Vector2i) -> void:
 	if player == null or not player.alive or not _state.stats[peer_id].glove:
 		return
 	var bomb: Bomb = _state.bombs.get(cell)
-	if bomb == null or bomb.is_moving():
+	if bomb == null or bomb.is_moving() or bomb.carried:
 		return
-	var known := Tunnels.acting_cell(ArenaGrid.world_to_cell(player.latest_position), player.latest_in_bubble)
-	if not BombSlide.is_valid_push(known, cell, direction):
+	if not BombSlide.is_valid_push(ArenaGrid.world_to_cell(player.latest_position), cell, direction):
 		return
 	var end := BombSlide.end_cell(cell, direction, _slide_blocked)
-	if _state.has_reef:
-		end = Tunnels.bomb_stop(cell, end, direction, _state.round_time, _state.sudden_death_at, _slide_blocked)
 	if end != cell:
-		var before := _match.trap_system.host_threats(peer_id, tunnelled_end(bomb, end), bomb.flame_range)
+		var before := _match.trap_system.host_threats(peer_id, end, bomb.flame_range)
 		_match._rpc_bomb_pushed.rpc(bomb.id, cell, direction, end)
 		_state.record.line(peer_id).pushes += 1
 		_match.trap_system.host_check(peer_id, before)
@@ -252,7 +249,7 @@ func advance(delta: float) -> void:
 	for bomb: Bomb in _state.bombs.values():
 		if bomb.drifting:
 			var centre := ArenaGrid.cell_to_world(bomb.cell)
-			bomb.position = bomb.position.move_toward(centre, Conveyor.SPEED_PIXELS * delta)
+			bomb.position = bomb.position.move_toward(centre, bomb.drift_speed * ArenaGrid.CELL_SIZE * delta)
 			if bomb.position == centre:
 				bomb.drifting = false
 				if Net.is_host() and _state.flames.has(bomb.cell):
@@ -316,33 +313,6 @@ func apply_drift(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
 		bomb.stop_slide()
 	bomb.drifting = true
 	move_key(bomb, to)
-
-
-## Where a slide that stops on `end` leaves the bomb: at the far side when `end` is a vent that takes it.
-func tunnelled_end(bomb: Bomb, end: Vector2i) -> Vector2i:
-	if not _state.has_reef:
-		return end
-	var arrival := BombSlide.time_to(bomb.position, end)
-	if not Tunnels.is_open_at(end, _state.round_time + arrival, _state.sudden_death_at):
-		return end
-	return Tunnels.landing_of(end, func(cell: Vector2i) -> bool:
-		return _slide_blocked(cell) and _state.bombs.get(cell) != bomb)
-
-
-func apply_tunnelled(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
-	var bomb := _state.find_bomb(bomb_id)
-	if bomb == null:
-		return
-	var other: Bomb = _state.bombs.get(to)
-	if other != null and other != bomb and not _move_slide_ahead(other):
-		return
-	move_key(bomb, to)
-	bomb.stop_slide()
-	_match.tunnel_system.show_bomb_trip(from, to)
-	if Net.is_host():
-		if _state.flames.has(to):
-			bomb.fuse_left = 0.0
-		print("[Match] bomb tunnelled from=%s to=%s" % [from, to])
 
 
 func apply_stop(bomb_id: int, cell: Vector2i) -> void:
@@ -431,27 +401,17 @@ func _on_centre(bomb: Bomb, to_explode: Array[Vector2i]) -> bool:
 		return false
 	if bomb.cell == bomb.slide_end:
 		land(bomb)
-		_host_tunnel(bomb)
 		return false
 	var next := bomb.cell + bomb.slide_direction
 	if Net.is_host():
 		if _slide_blocked(next):
 			land(bomb)
 			_match._rpc_bomb_stopped.rpc(bomb.id, bomb.cell)
-			_host_tunnel(bomb)
 			return false
 	elif _state.bombs.has(next) or _state.arena.grid.is_solid(next):
 		return false
 	move_key(bomb, next)
 	return true
-
-
-func _host_tunnel(bomb: Bomb) -> void:
-	if not Net.is_host():
-		return
-	var to := tunnelled_end(bomb, bomb.cell)
-	if to != bomb.cell:
-		_match._rpc_bomb_tunnelled.rpc(bomb.id, bomb.cell, to)
 
 
 func _slide_blocked(cell: Vector2i) -> bool:

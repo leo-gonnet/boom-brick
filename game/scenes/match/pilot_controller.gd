@@ -30,7 +30,7 @@ func drive(peer_id: int, primary: Vector2i, secondary: Vector2i, delta: float) -
 	if player == null or pilot == null or not player.alive:
 		return Vector2.ZERO if player == null else player.position
 	pilot.push_cooldown -= delta
-	if pilot.slide != Vector2i.ZERO or pilot.is_in_bubble():
+	if pilot.slide != Vector2i.ZERO:
 		return player.position
 	if pilot.busy > 0.0 or (primary == Vector2i.ZERO and pilot.intent.buffered() == Vector2i.ZERO):
 		pilot.intent.stop()
@@ -50,7 +50,7 @@ func drive_straight(peer_id: int, direction: Vector2i, max_distance: float, delt
 	if player == null or pilot == null or not player.alive or direction == Vector2i.ZERO:
 		return
 	pilot.push_cooldown -= delta
-	if pilot.is_held() or pilot.slide != Vector2i.ZERO:
+	if pilot.busy > 0.0 or pilot.slide != Vector2i.ZERO:
 		return
 	var distance := minf(_state.stats_of(peer_id).speed_pixels() * delta, max_distance)
 	var moved := Movement.move(player.position, direction, distance, _state.is_solid, pilot.ignored)
@@ -61,7 +61,7 @@ func drive_straight(peer_id: int, direction: Vector2i, max_distance: float, delt
 func request_bomb(peer_id: int) -> void:
 	var player: Player = _state.players.get(peer_id)
 	var pilot: PilotController.Pilot = _state.pilots.get(peer_id)
-	if player == null or not player.alive or (pilot != null and pilot.is_held()):
+	if player == null or not player.alive or (pilot != null and pilot.busy > 0.0):
 		return
 	var cell := ArenaGrid.world_to_cell(player.position)
 	if _state.bombs.has(cell) or _state.count_bombs(peer_id) >= _state.stats_of(peer_id).bomb_capacity:
@@ -76,7 +76,7 @@ func use_item(peer_id: int) -> void:
 	var player: Player = _state.players.get(peer_id)
 	var pilot: PilotController.Pilot = _state.pilots.get(peer_id)
 	var kind := _state.stats_of(peer_id).item
-	if player == null or pilot == null or not player.alive or pilot.is_held() or kind == PowerUp.Kind.NONE:
+	if player == null or pilot == null or not player.alive or pilot.busy > 0.0 or kind == PowerUp.Kind.NONE:
 		return
 	var cell := ArenaGrid.world_to_cell(player.position)
 	var direction := Player.direction_of(player.facing)
@@ -91,7 +91,7 @@ func use_item(peer_id: int) -> void:
 func request_push(peer_id: int, direction: Vector2i) -> void:
 	var player: Player = _state.players.get(peer_id)
 	var pilot: PilotController.Pilot = _state.pilots.get(peer_id)
-	if player == null or pilot == null or not player.alive or pilot.is_in_bubble() or pilot.push_cooldown > 0.0:
+	if player == null or pilot == null or not player.alive or pilot.push_cooldown > 0.0:
 		return
 	var cell := ArenaGrid.world_to_cell(player.position) + direction
 	pilot.push_cooldown = Tuning.PUSH_REQUEST_INTERVAL
@@ -146,11 +146,7 @@ func control_local(delta: float) -> void:
 	_send_cooldown -= delta
 	if _send_cooldown <= 0.0:
 		_send_cooldown = maxf(_send_cooldown + 1.0 / Match.SEND_RATE, 0.0)
-		send_position(me)
-
-
-func send_position(me: Player) -> void:
-	_match._rpc_position.rpc(_state.round_number, me.position, me.sync_facing(), Time.get_ticks_msec())
+		_match._rpc_position.rpc(_state.round_number, me.position, me.sync_facing(), Time.get_ticks_msec())
 
 
 func _read_directions() -> Array[Vector2i]:
@@ -174,7 +170,7 @@ func _read_directions() -> Array[Vector2i]:
 
 func turn(peer_id: int, direction: Vector2i) -> void:
 	var pilot: PilotController.Pilot = _state.pilots.get(peer_id)
-	if direction == Vector2i.ZERO or pilot == null or pilot.is_held():
+	if direction == Vector2i.ZERO or pilot == null or pilot.busy > 0.0:
 		return
 	var player := _state.players[peer_id]
 	_place_player(player, pilot, player.position, direction)
@@ -234,8 +230,6 @@ func push_out(cell: Vector2i, victims: Array[int]) -> void:
 		var pushed := SuddenDeath.push_out(player.position, cell, _state.is_solid)
 		if pushed != player.position:
 			pilot.slide = Vector2i.ZERO
-			pilot.bubble_left = 0.0
-			player.set_in_bubble(false)
 			pilot.ignored = Movement.still_overlapping(pushed, pilot.ignored)
 			player.set_local_state(pushed, player.facing)
 			player.reset_physics_interpolation()
@@ -249,11 +243,3 @@ class Pilot:
 	var busy := 0.0
 	var slide := Vector2i.ZERO
 	var walk := Vector2i.ZERO
-	var bubble_left := 0.0
-	var vent_armed := false
-
-	func is_in_bubble() -> bool:
-		return bubble_left > 0.0
-
-	func is_held() -> bool:
-		return busy > 0.0 or is_in_bubble()

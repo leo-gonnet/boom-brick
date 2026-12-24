@@ -86,6 +86,13 @@ func is_live() -> bool:
 	return phase == Phase.PLAYING or phase == Phase.ENDING
 
 
+## A bomb on a crab's back blocks nobody.
+func solid_check(grid: ArenaGrid) -> Callable:
+	var by_cell := bombs  # naming the member would capture self, a reference cycle once kept in is_solid
+	return func(cell: Vector2i) -> bool:
+		return grid.is_solid(cell) or (by_cell.has(cell) and not by_cell[cell].carried)
+
+
 func find_bomb(bomb_id: int) -> Bomb:
 	return bomb_ids.get(bomb_id)
 

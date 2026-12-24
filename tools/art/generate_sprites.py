@@ -3686,6 +3686,38 @@ def draw_reef_bubble():
     return img.resize((24, 24), Image.LANCZOS)
 
 
+def draw_crab():
+    """Hermit crab without a shell, seen from above and front; it fills the lower half: the bomb sits on top."""
+    img = new()
+    legs, ld = mask((HI, HI))
+    for side in (-1, 1):
+        for (x, y) in ((40, 84), (46, 96), (40, 108)):
+            ld.line((64, 88, 64 + side * x, y - 8), fill=255, width=8)
+            ld.line((64 + side * x, y - 8, 64 + side * (x + 6), y + 4), fill=255, width=7)
+    claws, cd = mask((HI, HI))
+    for side in (-1, 1):
+        x = 64 + side * 44
+        cd.line((64 + side * 24, 84, x, 66), fill=255, width=11)
+        cd.ellipse((x - 16, 40, x + 16, 74), fill=255)
+        cd.polygon([(x, 60), (x - side * 14, 36), (x + side * 3, 36)], fill=0)
+    body, bd = mask((HI, HI))
+    bd.ellipse((32, 64, 96, 112), fill=255)
+    whole = union(union(legs, claws), body)
+    paint(img, soft(shift(whole, 0, 5), 3), "#000000", 60)
+    for part, color in ((legs, "#C9431F"), (claws, "#F2602C"), (body, "#F2602C")):
+        paint(img, dilate(part, OUTLINE), PAL["ink"])
+        paint(img, part, color)
+    soft_light(img, union(claws, body), "#FFB07A", 5, 7, 4, 190)
+    d = ImageDraw.Draw(img)
+    for side in (-1, 1):
+        x = 64 + side * 13
+        d.ellipse((x - 11, 72, x + 11, 94), fill=rgba(PAL["ink"]))
+        d.ellipse((x - 8, 75, x + 8, 91), fill=rgba("#FFFFFF"))
+        d.ellipse((x - 4, 80, x + 4, 90), fill=rgba(PAL["ink"]))
+    d.arc((54, 90, 74, 104), 20, 160, fill=rgba(PAL["ink"]), width=4)
+    return down(img)
+
+
 def save_reef():
     save(draw_reef_floor(REEF["sand"], 51), "reef_floor.png")
     save(draw_reef_floor(REEF["sand_alt"], 52), "reef_floor_alt.png")
@@ -3699,6 +3731,7 @@ def save_reef():
     save(draw_clam_base(), "reef_clam.png")
     save(draw_clam_pearl(), "reef_pearl.png")
     save(draw_vent(), "reef_vent.png")
+    save(draw_crab(), "reef_crab.png")
     save(draw_reef_bubble(), "reef_bubble.png")
 
 

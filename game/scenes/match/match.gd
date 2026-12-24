@@ -22,7 +22,7 @@ var keeper_system: KeeperSystem
 var hazard_system: HazardSystem
 var presence_system: PresenceSystem
 var power_up_system: PowerUpSystem
-var tunnel_system: TunnelSystem
+var crab_system: CrabSystem
 var trap_system: TrapSystem
 var map_maker: MapMaker
 
@@ -67,7 +67,7 @@ func _init() -> void:
 	hazard_system = HazardSystem.new(self, _state)
 	presence_system = PresenceSystem.new(self, _state, _clock)
 	power_up_system = PowerUpSystem.new(self, _state)
-	tunnel_system = TunnelSystem.new(self, _state)
+	crab_system = CrabSystem.new(self, _state)
 	trap_system = TrapSystem.new(self, _state)
 	map_maker = MapMaker.new(_state)
 	_freeze = EndFreeze.new(_state)
@@ -97,10 +97,9 @@ func _ready() -> void:
 	_state.player_layer = %Players
 	_state.dart_layer = %Darts
 	_state.pineapple_layer = %Pineapples
-	_state.is_solid = Movement.solid_check(_arena.grid, _state.bombs)
+	_state.is_solid = _state.solid_check(_arena.grid)
 	var cannons := hazard_system.add_view(_world, _arena, _closing)
-	var zoo := keeper_system.add_view(_world, cannons)
-	tunnel_system.add_views(_world, zoo)
+	keeper_system.add_view(_world, cannons)
 	if DevFlags.has("fast-rounds"):
 		_pace = Tuning.FAST_ROUNDS_PACE
 	_set_arena_visible(false)
@@ -172,7 +171,7 @@ func _tick(delta: float) -> void:
 		_sync_round_clock()
 		hazard_system.advance(delta)
 		keeper_system.advance()
-		tunnel_system.advance(delta)
+		crab_system.advance(delta)
 		if Net.is_host():
 			bot_driver.drive_bots(delta)
 		pilot_controller.drift(delta)
@@ -278,8 +277,8 @@ func _rpc_start_round(round_number: int, map_kind: int, grid_data: PackedByteArr
 	_state.has_keeper = _map_kind == MapGen.Kind.ZOO
 	_state.has_reef = _map_kind == MapGen.Kind.REEF
 	keeper_system.reset_round()
-	tunnel_system.reset_round()
-	_state.is_solid = Movement.solid_check(grid, _state.bombs)
+	crab_system.reset_round()
+	_state.is_solid = _state.solid_check(grid)
 	hazard_system.reset_round(round_seconds, SuddenDeath.closing_order(final_area, closing[2], closing[3] == 1))
 	Audio.set_music_speed(1.0)
 	Audio.play_music(MapGen.NAMES[_map_kind].to_lower())
@@ -427,7 +426,6 @@ func _rpc_player_died(peer_id: int, killer_id: int, cause: int, chain: PackedInt
 	if not _state.players.has(peer_id):
 		return
 	if _state.players[peer_id].alive:
-		_state.players[peer_id].skip_to_latest_jump()
 		Audio.play("player_death", 0.05, _state.pan_at(_state.players[peer_id].position))
 		if peer_id == Net.my_id():
 			Settings.vibrate(Settings.VIBRATION_DEATH_MS)
@@ -473,7 +471,6 @@ func _rpc_round_over(round_number: int, winners: PackedInt32Array, scores: Dicti
 		bomb.set_process(false)
 	hazard_system.stop()
 	keeper_system.stop()
-	tunnel_system.stop()
 	_scores.assign(scores)
 	_hud.set_scores(_scores)
 	var names := PackedStringArray()
@@ -520,14 +517,21 @@ func _rpc_bomb_drift(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
 	bomb_system.apply_drift(bomb_id, from, to)
 
 
-@rpc("authority", "call_remote", "reliable")
-func _rpc_bomb_stopped(bomb_id: int, cell: Vector2i) -> void:
-	bomb_system.apply_stop(bomb_id, cell)
+@rpc("authority", "call_local", "reliable")
+func _rpc_crab_step(round_number: int, crab: int, from: Vector2i, to: Vector2i, speed: float) -> void:
+	if round_number == _state.round_number:
+		crab_system.apply_step(crab, from, to, speed)
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_bomb_tunnelled(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
-	bomb_system.apply_tunnelled(bomb_id, from, to)
+func _rpc_crab_grab(round_number: int, crab: int, bomb_id: int) -> void:
+	if round_number == _state.round_number:
+		crab_system.apply_grab(crab, bomb_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bomb_stopped(bomb_id: int, cell: Vector2i) -> void:
+	bomb_system.apply_stop(bomb_id, cell)
 
 
 @rpc("authority", "call_local", "reliable")

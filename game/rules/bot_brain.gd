@@ -91,9 +91,6 @@ class Snapshot:
 	var sliding := false
 	var closing: Dictionary[Vector2i, float] = {}
 	var hurry := false
-	## Reef: open or starting vents -> seconds until each opens and closes.
-	var tunnels: Dictionary[Vector2i, Vector2] = {}
-	var vent_armed := true
 
 	func add_enemy(enemy_id: int, enemy_position: Vector2, enemy_facing: Vector2i,
 			enemy_item := PowerUp.Kind.NONE) -> void:
@@ -229,7 +226,6 @@ var _doubt_plan := false
 var _sure_in_use := false
 var _cell := Vector2i.ZERO
 var _has_ice := false
-var _has_tunnels := false
 var _speed_px := 1.0
 var _margin := BotProfile.SAFETY_MARGIN
 var _mine_cells: Dictionary[Vector2i, bool] = {}
@@ -238,7 +234,6 @@ var _mine_ranges: Dictionary[Vector2i, int] = {}
 var _enemy_items: Dictionary[int, PowerUp.Kind] = {}
 var _enemy_mines: Dictionary[Vector2i, float] = {}
 var _items := BotItems.new()
-var _tunnels := BotTunnels.new()
 
 
 func _init(bot_level := Level.NORMAL) -> void:
@@ -264,12 +259,10 @@ func goal() -> Goal:
 
 
 func update(snapshot: Snapshot, delta: float) -> Intent:
-	# The helpers hold the brain only during the update (no reference cycle).
+	# The helper holds the brain only during the update (no reference cycle).
 	_items.brain = self
-	_tunnels.brain = self
 	var intent := _update(snapshot, delta)
 	_items.brain = null
-	_tunnels.brain = null
 	return intent
 
 
@@ -280,9 +273,6 @@ func _update(snapshot: Snapshot, delta: float) -> Intent:
 	_margin = _profile.safety_margin
 	_cell = ArenaGrid.world_to_cell(snapshot.position)
 	_has_ice = snapshot.grid.has_ice()
-	_has_tunnels = not snapshot.tunnels.is_empty()
-	if _path.size() >= 2 and _path[1] == _cell and BotTunnels.is_ride(_path[0], _cell):
-		_path.pop_front()
 	_speed_px = maxf(snapshot.speed, MIN_PLAN_SPEED) * ArenaGrid.CELL_SIZE
 	_goal_age += delta
 	_age += delta
@@ -749,39 +739,18 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 		cells.push_front(_cell)
 	var enter := 0.0
 	var arrive := 0.0
-	var rode := false
 	for index: int in cells.size():
 		var cell := cells[index]
 		var sliding := false
-		if rode:
-			rode = false
-		elif index > 0:
+		if index > 0:
 			var came := cell - cells[index - 1]
 			if _is_blocked(cell):
 				return false
 			sliding = not _stops_on(cell, came)
 			if sliding and (index == cells.size() - 1 or cells[index + 1] - cell != came):
 				return false
-			if _has_tunnels and _snap.tunnels.has(cell):
-				var out := _tunnels.ride(cell, enter, arrive, escaping)
-				if out != BotTunnels.NOT_CAUGHT:
-					if out == BotTunnels.DEADLY or index == cells.size() - 1 \
-							or not BotTunnels.is_ride(cell, cells[index + 1]):
-						return false
-					enter = out
-					arrive = out
-					rode = true
-					continue
 		if index == cells.size() - 1:
 			return _can_stay(cell, enter)
-		if index == 0 and _has_tunnels and BotTunnels.is_ride(cell, cells[1]):
-			var out := _tunnels.ride_from_start(escaping)
-			if out == BotTunnels.DEADLY:
-				return false
-			enter = out
-			arrive = out
-			rode = true
-			continue
 		var direction := cells[index + 1] - cell
 		if absi(direction.x) + absi(direction.y) != 1:
 			return false
@@ -793,8 +762,7 @@ func _path_is_safe(path: Array[Vector2i], escaping: bool) -> bool:
 			return false
 		leave += wait
 		next_arrive += wait
-		if not _cell_ok(cell, enter, leave, escaping) \
-				or (_has_tunnels and not _tunnels.leaves_in_time(cell, enter, leave)):
+		if not _cell_ok(cell, enter, leave, escaping):
 			return false
 		enter = leave
 		arrive = next_arrive
@@ -824,8 +792,6 @@ func _can_hold(cell: Vector2i) -> bool:
 
 
 func _can_stay(cell: Vector2i, enter: float) -> bool:
-	if _has_tunnels and _snap.tunnels.has(cell):
-		return _tunnels.can_stay(cell, enter)
 	var current := cell
 	var time := enter
 	for drift: int in DRIFT_HORIZON:
@@ -862,15 +828,6 @@ func _search(escaping: bool) -> Reach:
 	var arrive: Dictionary[Vector2i, float] = {_cell: _start_time(_cell)}
 	var done: Dictionary[Vector2i, bool] = {}
 	var open: Array[Vector2i] = [_cell]
-	if _has_tunnels and _snap.tunnels.has(_cell):
-		var out := _tunnels.ride_from_start(escaping)
-		if out != BotTunnels.DEADLY:
-			var exit := Tunnels.exit_of(_cell)
-			arrive[exit] = out
-			reach.parents[exit] = _cell
-			reach.depths[exit] = BotTunnels.RIDE_STEPS
-			reach.enters[exit] = out
-			open.append(exit)
 	while not open.is_empty():
 		var pick := 0
 		for index: int in open.size():
@@ -885,8 +842,7 @@ func _search(escaping: bool) -> Reach:
 			# A step, or a whole slide: the bot cannot stop or wait mid-slide.
 			var from := current
 			var next := current + direction
-			if done.has(next) and _stops_on(next, direction) \
-					and not (_has_tunnels and _snap.tunnels.has(next)):
+			if done.has(next) and _stops_on(next, direction):
 				continue
 			var enter := reach.enters[current]
 			var time := arrive[current]
@@ -901,22 +857,12 @@ func _search(escaping: bool) -> Reach:
 				var leave := maxf(time - 0.5 * step, 0.0)
 				var wait := _entry_wait(next, leave, _cross_time(next, direction))
 				if wait == INF or (wait > 0.0 and (from != current or not _can_hold(from))) \
-						or not _cell_ok(from, enter, leave + wait, escaping) \
-						or (_has_tunnels and not _tunnels.leaves_in_time(from, enter, leave + wait)):
+						or not _cell_ok(from, enter, leave + wait, escaping):
 					ok = false
 					break
 				time += wait
 				enter = leave + wait
 				cells += 1
-				if _has_tunnels and _snap.tunnels.has(next):
-					var out := _tunnels.ride(next, enter, time, escaping)
-					ok = out != BotTunnels.DEADLY
-					if ok and out != BotTunnels.NOT_CAUGHT:
-						next = Tunnels.exit_of(next)
-						time = out
-						enter = out
-						cells += BotTunnels.RIDE_STEPS
-					break
 				if _stops_on(next, direction):
 					break
 				from = next
@@ -931,16 +877,10 @@ func _search(escaping: bool) -> Reach:
 	return reach
 
 
-func _path_to(parents: Dictionary[Vector2i, Vector2i], target: Vector2i) -> Array[Vector2i]:
+static func _path_to(parents: Dictionary[Vector2i, Vector2i], target: Vector2i) -> Array[Vector2i]:
 	var path: Array[Vector2i] = [target]
 	while parents[path[0]] != path[0]:
 		var parent := parents[path[0]]
-		if _has_tunnels and (path[0] - parent).length_squared() > 1:
-			var entry := Tunnels.exit_of(path[0])
-			if entry != parent:
-				path.push_front(entry)
-			path.push_front(parent)
-			continue
 		var step := (path[0] - parent).sign()
 		while path[0] - step != parent:
 			path.push_front(path[0] - step)
@@ -1065,10 +1005,6 @@ func _search_free(avoid_flames := false) -> Dictionary[Vector2i, Vector2i]:
 			var next := current + direction
 			while not _is_blocked(next) and not (avoid_flames and _burning_now(next)):
 				if _stops_on(next, direction):
-					if _has_tunnels:
-						next = _tunnels.landing(next)
-						if _is_blocked(next) or (avoid_flames and _burning_now(next)):
-							break
 					if not parents.has(next):
 						parents[next] = current
 						queue.append(next)
@@ -1326,25 +1262,13 @@ func _has_escape_from(start: Vector2i) -> bool:
 			return true
 		for direction: Vector2i in DIRECTIONS:
 			var next := current + direction
-			var is_vent := _has_tunnels and _snap.tunnels.has(next)
-			if (arrive.has(next) and not is_vent) or _is_blocked(next):
+			if arrive.has(next) or _is_blocked(next):
 				continue
 			var step := _step_time(current, direction)
 			var leave := arrive[current] + 0.5 * step
 			if not _cell_ok(current, enters[current], leave, true):
 				continue
-			var time := arrive[current] + step
-			if is_vent:
-				var out := _tunnels.ride(next, leave, time, true)
-				if out == BotTunnels.DEADLY:
-					continue
-				if out != BotTunnels.NOT_CAUGHT:
-					next = Tunnels.exit_of(next)
-					time = out
-					leave = out
-				if arrive.has(next):
-					continue
-			arrive[next] = time
+			arrive[next] = arrive[current] + step
 			enters[next] = leave
 			queue.append(next)
 	return false
@@ -1446,9 +1370,6 @@ func _follow_path(intent: Intent) -> void:
 	else:
 		_correcting = Vector2i.ZERO
 	while not _path.is_empty():
-		if _has_tunnels and BotTunnels.is_ride(_cell, _path[0]):
-			# In the vent: the bubble does the rest.
-			return
 		var target := ArenaGrid.cell_to_world(_path[0])
 		var offset := target - _snap.position
 		var passing := _path.size() >= 2 and absf(offset.x) < tolerance.x and absf(offset.y) < tolerance.y
@@ -1461,8 +1382,7 @@ func _follow_path(intent: Intent) -> void:
 			_path.pop_front()
 			_correcting = Vector2i.ZERO
 			continue
-		if _path.size() >= 2 and not BotTunnels.is_ride(_path[0], _path[1]) \
-				and _between(_snap.position, target, ArenaGrid.cell_to_world(_path[1])):
+		if _path.size() >= 2 and _between(_snap.position, target, ArenaGrid.cell_to_world(_path[1])):
 			_path.pop_front()
 			continue
 		offset -= drift
