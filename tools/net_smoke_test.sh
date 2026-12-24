@@ -44,7 +44,7 @@ check() {  # check <description> <log name> <fixed text> [seconds]
 }
 
 # A full 1v1 match over the network: discovery, join, the host away, a late join held, results, host leaving.
-# On Reef, with sudden death late enough that a crab takes a bomb: both phones must see it.
+# On Reef, with sudden death late enough that a crab comes out: both phones must see it.
 group_match() {
 	# One round is enough to reach the results (--max-rounds=1: ties and draws would add rounds).
 	SCALE=3 LIMIT=120 run_godot host --auto-host --name=Hosty --auto-start=2 --bot --fast-rounds \
@@ -64,8 +64,8 @@ group_match() {
 	run_godot late --auto-join=127.0.0.1 --name=Latey
 	check "join during the match is held" late "[Rejoin] Waiting for the next round"
 
-	check "crab takes a bomb on the host" host "grabs a bomb" 30
-	check "crab takes a bomb on the client" client "grabs a bomb"
+	check "crab comes out on the host" host "[Match] crab 1 comes out" 30
+	check "crab comes out on the client" client "[Match] crab 1 comes out"
 	check "host shows results" host "rows=4" 90
 	check "client shows results" client "rows=4" 15
 	check "held join enters the lobby after the match" late "[Main] screen: lobby" 15
