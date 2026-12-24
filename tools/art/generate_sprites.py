@@ -3718,6 +3718,17 @@ def draw_crab():
     return down(img)
 
 
+def draw_crab_scarf():
+    """White scarf under the crab's smile: the game tints it in the colour of the monkey it runs after."""
+    img = new()
+    scarf, sd = mask((HI, HI))
+    sd.chord((38, 78, 90, 118), 15, 165, fill=255)
+    sd.polygon([(56, 108), (72, 108), (64, 124)], fill=255)
+    paint(img, dilate(scarf, OUTLINE), PAL["ink"])
+    paint(img, scarf, "#FFFFFF")
+    return down(img)
+
+
 def save_reef():
     save(draw_reef_floor(REEF["sand"], 51), "reef_floor.png")
     save(draw_reef_floor(REEF["sand_alt"], 52), "reef_floor_alt.png")
@@ -3732,6 +3743,7 @@ def save_reef():
     save(draw_clam_pearl(), "reef_pearl.png")
     save(draw_vent(), "reef_vent.png")
     save(draw_crab(), "reef_crab.png")
+    save(draw_crab_scarf(), "reef_crab_scarf.png")
     save(draw_reef_bubble(), "reef_bubble.png")
 
 

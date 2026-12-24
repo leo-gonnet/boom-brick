@@ -518,6 +518,24 @@ func _rpc_bomb_drift(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
+func _rpc_crab_spawn(round_number: int, crab: int, cell: Vector2i) -> void:
+	if round_number == _state.round_number:
+		crab_system.apply_spawn(crab, cell)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_crab_target(round_number: int, crab: int, peer_id: int) -> void:
+	if round_number == _state.round_number:
+		crab_system.apply_target(crab, peer_id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_crab_gone(round_number: int, crab: int, burnt: bool) -> void:
+	if round_number == _state.round_number:
+		crab_system.apply_gone(crab, burnt)
+
+
+@rpc("authority", "call_local", "reliable")
 func _rpc_crab_step(round_number: int, crab: int, from: Vector2i, to: Vector2i, speed: float) -> void:
 	if round_number == _state.round_number:
 		crab_system.apply_step(crab, from, to, speed)

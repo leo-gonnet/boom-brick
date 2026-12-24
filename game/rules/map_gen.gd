@@ -117,7 +117,7 @@ static func pirate_open_cells() -> Array[Vector2i]:
 	return result
 
 
-## Reef: a bare cross through the centre with room at each end, where the crabs start.
+## Reef: a bare cross through the centre with room at each end, for the crabs to roam.
 static func reef_open_cells() -> Array[Vector2i]:
 	var centre := Vector2i(ArenaGrid.WIDTH / 2, ArenaGrid.HEIGHT / 2)
 	var result: Array[Vector2i] = [centre]

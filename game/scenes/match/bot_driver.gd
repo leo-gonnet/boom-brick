@@ -122,7 +122,7 @@ func build_shared_snapshot() -> BotBrain.Snapshot:
 		snap.power_ups[cell] = _state.power_ups[cell].kind
 	for bomb: Bomb in _state.bombs.values():
 		# Clients do not count fuses; the bomb's age gives the same value.
-		var left := bomb.fuse_left if Net.is_host() else Bomb.FUSE_TIME - bomb.age()
+		var left := bomb.fuse_left if Net.is_host() else bomb.fuse_time - bomb.age()
 		var cell := slide_stop(bomb, left) if bomb.sliding else bomb.cell
 		var drift_left := 0.0
 		if bomb.drifting:
