@@ -15,6 +15,7 @@ var sliding := false
 var slide_direction := Vector2i.ZERO
 var slide_end := Vector2i.ZERO
 var drifting := false
+var drift_target := Vector2i.ZERO
 var previous_cell := Vector2i.ZERO
 
 var _elapsed := 0.0

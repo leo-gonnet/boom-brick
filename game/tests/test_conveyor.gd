@@ -87,3 +87,47 @@ func test_next_cell() -> void:
 	check_eq(Conveyor.next_cell(_grid, loop[2], is_taken), loop[2], "waits behind a taken cell")
 	var land := ArenaGrid.spawn_cells()[0]
 	check_eq(Conveyor.next_cell(_grid, land, is_taken), land, "land does not move")
+
+
+# The match keys a floating bomb on the cell it is drawn in (BombSystem._cross_to_drawn_cell).
+func _walk_beside_floating_bomb(start: Vector2, walk: Vector2i, bomb_at: Vector2, frames: int) -> Vector2:
+	var bombs := {}
+	var solid := Movement.solid_check(_grid, bombs)
+	var drawn := bomb_at
+	var key := ArenaGrid.world_to_cell(drawn)
+	bombs[key] = true
+	var ignored: Array[Vector2i] = []
+	for cell: Vector2i in Movement.overlapping_cells(start):
+		if bombs.has(cell):
+			ignored.append(cell)
+	var pos := start
+	var speed := Tuning.BASE_SPEED
+	for frame: int in frames:
+		drawn.x += Conveyor.SPEED_PIXELS / 60.0
+		if ArenaGrid.world_to_cell(drawn) != key:
+			bombs.erase(key)
+			ignored.erase(key)
+			key = ArenaGrid.world_to_cell(drawn)
+			bombs[key] = true
+			if Movement.overlapping_cells(pos).has(key):
+				ignored.append(key)
+		pos = Movement.move(pos, walk, speed * CELL / 60.0, solid, ignored)
+		pos = Conveyor.drift(_grid, pos, 1.0 / 60.0, solid, ignored, walk, speed)
+		ignored = Movement.still_overlapping(pos, ignored)
+	return pos
+
+
+func test_dropper_walks_on_downstream() -> void:
+	var loop := MapGen.river_cells()
+	var drop := ArenaGrid.cell_to_world(loop[1])
+	for nudge: float in [0.0, 10.0, 25.0]:
+		var pos := _walk_beside_floating_bomb(drop + Vector2(nudge, 0.0), Vector2i.RIGHT, drop, 60)
+		check(pos.x > drop.x + 2.5 * CELL, "walked on past the bomb from %.0f px (x=%f)" % [nudge, pos.x])
+
+
+func test_walking_up_the_river_stops_at_the_drawn_bomb() -> void:
+	var loop := MapGen.river_cells()
+	var bomb := ArenaGrid.cell_to_world(loop[0])
+	var pos := _walk_beside_floating_bomb(ArenaGrid.cell_to_world(loop[3]), Vector2i.LEFT, bomb, 75)
+	check_near(pos.x, ArenaGrid.cell_to_world(loop[2]).x, "stopped beside the bomb as drawn, not a cell before it",
+			Conveyor.SPEED_PIXELS / 60.0 + 0.01)

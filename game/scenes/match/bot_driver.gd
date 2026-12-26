@@ -130,7 +130,9 @@ func build_shared_snapshot() -> BotBrain.Snapshot:
 		var cell := slide_stop(bomb, left) if bomb.sliding else bomb.cell
 		var drift_left := 0.0
 		if bomb.drifting:
-			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(bomb.cell)) / Conveyor.SPEED_PIXELS
+			# Where it floats to, and when: what the danger map counts from.
+			cell = bomb.drift_target
+			drift_left = bomb.position.distance_to(ArenaGrid.cell_to_world(cell)) / Conveyor.SPEED_PIXELS
 		snap.add_bomb(bomb.id, cell, bomb.flame_range, maxf(left, 0.0), bomb.owner_id, drift_left)
 	for pineapple: Items.Pineapple in _state.pineapples.values():
 		snap.add_pineapple(pineapple.landing, pineapple.flame_range, pineapple.time_left, pineapple.id,

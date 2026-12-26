@@ -125,6 +125,16 @@ func air_of(peer_id: int) -> float:
 	return air.get(peer_id, Tuning.AIR_MAX)
 
 
+## A floating bomb keeps its cell until it is drawn past halfway: the cell it floats to is taken already.
+func is_bomb_cell(cell: Vector2i) -> bool:
+	if bombs.has(cell):
+		return true
+	for bomb: Bomb in bombs.values():
+		if bomb.drifting and bomb.drift_target == cell:
+			return true
+	return false
+
+
 func count_bombs(peer_id: int) -> int:
 	var total := 0
 	for cell: Vector2i in bombs:

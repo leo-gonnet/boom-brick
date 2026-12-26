@@ -33,7 +33,7 @@ func host_try_place(peer_id: int, cell: Vector2i) -> void:
 	var player: Player = _state.players.get(peer_id)
 	if player == null or not player.alive:
 		return
-	if _state.bombs.has(cell) or _state.arena.grid.is_solid(cell) or _state.flames.has(cell) \
+	if _state.is_bomb_cell(cell) or _state.arena.grid.is_solid(cell) or _state.flames.has(cell) \
 			or _state.item_actions.has(peer_id):
 		return
 	if _state.count_bombs(peer_id) >= _state.stats[peer_id].bomb_capacity or _state.stats[peer_id].is_asleep():
@@ -248,8 +248,9 @@ func advance(delta: float) -> void:
 	var to_explode: Array[Vector2i] = []
 	for bomb: Bomb in _state.bombs.values():
 		if bomb.drifting:
-			var centre := ArenaGrid.cell_to_world(bomb.cell)
+			var centre := ArenaGrid.cell_to_world(bomb.drift_target)
 			bomb.position = bomb.position.move_toward(centre, Conveyor.SPEED_PIXELS * delta)
+			_cross_to_drawn_cell(bomb)
 			if bomb.position == centre:
 				bomb.drifting = false
 				if Net.is_host() and _state.flames.has(bomb.cell):
@@ -272,7 +273,7 @@ func advance(delta: float) -> void:
 
 func place(bomb_id: int, cell: Vector2i, owner_id: int, flame_range: int) -> void:
 	var other: Bomb = _state.bombs.get(cell)
-	if other != null and not _move_slide_ahead(other):
+	if other != null and not _move_ahead(other):
 		return
 	var bomb := BOMB_SCENE.instantiate() as Bomb
 	_state.bomb_layer.add_child(bomb)
@@ -306,13 +307,28 @@ func apply_drift(bomb_id: int, from: Vector2i, to: Vector2i) -> void:
 	if bomb == null:
 		return
 	var other: Bomb = _state.bombs.get(to)
-	if other != null and other != bomb and not _move_slide_ahead(other):
+	if other != null and other != bomb and not _move_ahead(other):
 		return
-	if bomb.cell != from or bomb.sliding:
+	var late_float := bomb.drifting and bomb.drift_target == from
+	if bomb.sliding or (bomb.cell != from and not late_float):
 		move_key(bomb, from)
 		bomb.stop_slide()
+	move_key(bomb, from)
 	bomb.drifting = true
-	move_key(bomb, to)
+	bomb.drift_target = to
+
+
+## A floating bomb blocks, and blows up, on the cell it is drawn in: it takes the next cell
+## once past halfway, or turns back if that cell was taken meanwhile.
+func _cross_to_drawn_cell(bomb: Bomb) -> void:
+	var drawn := ArenaGrid.world_to_cell(bomb.position)
+	if drawn == bomb.cell or drawn != bomb.drift_target:
+		return
+	var other: Bomb = _state.bombs.get(drawn)
+	if _state.arena.grid.is_solid(drawn) or (other != null and (Net.is_host() or not _move_ahead(other))):
+		bomb.drift_target = bomb.cell
+		return
+	move_key(bomb, drawn)
 
 
 func apply_stop(bomb_id: int, cell: Vector2i) -> void:
@@ -381,11 +397,15 @@ func move_key(bomb: Bomb, cell: Vector2i) -> void:
 	_match.pilot_controller.let_off(cell)
 
 
-## Client only: a glove slide shown late still holds a cell the host has already left; it is
-## further on. False when `bomb` rests there (or cannot move on).
-func _move_slide_ahead(bomb: Bomb) -> bool:
-	var ahead := bomb.cell + bomb.slide_direction
-	if not bomb.sliding or _state.bombs.has(ahead) or _state.arena.grid.is_solid(ahead):
+## Client only: a glove slide or a float shown late still holds a cell the host has already left;
+## it is further on. False when `bomb` rests there (or cannot move on).
+func _move_ahead(bomb: Bomb) -> bool:
+	var ahead := bomb.cell
+	if bomb.sliding:
+		ahead += bomb.slide_direction
+	elif bomb.drifting:
+		ahead = bomb.drift_target
+	if ahead == bomb.cell or _state.bombs.has(ahead) or _state.arena.grid.is_solid(ahead):
 		return false
 	move_key(bomb, ahead)
 	return true
@@ -417,11 +437,11 @@ func _on_centre(bomb: Bomb, to_explode: Array[Vector2i]) -> bool:
 
 
 func _slide_blocked(cell: Vector2i) -> bool:
-	return _state.arena.grid.is_solid(cell) or _state.bombs.has(cell)
+	return _state.arena.grid.is_solid(cell) or _state.is_bomb_cell(cell)
 
 
 func _has_bomb(cell: Vector2i) -> bool:
-	return _state.bombs.has(cell)
+	return _state.is_bomb_cell(cell)
 
 
 func _has_power_up(cell: Vector2i) -> bool:
