@@ -21,6 +21,7 @@
 ## Feel
 - Monkeys stay on lane centres: no sideways nudge in corridors. Corner assist and a turn buffer forgive steering. The hammer hits players in front of the monkey's body, off-grid; blocks break by cell.
 - A bomb dropped on a monkey can be stepped off, never crossed: one that lands on its edge only lets it back away, so a late bomb on a laggy phone is no escape.
+- A floating bomb blocks and blows up where it is drawn (the cell its centre is in), never a cell ahead of it.
 - Every threat warns before it hits, and the game teaches by showing, never by text: faint item aims, countdown peeks, one short line naming what got you.
 - Every action has a sound and, on phones, a short buzz when it matters.
 - Celebrate stories, not only scores: awards reward what made the match memorable.
